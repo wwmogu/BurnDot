@@ -80,7 +80,9 @@ every change small enough to review, easy to revert, and traceable to the reason
    refactor. Do not mix in drive-by fixes, renames, reformatting of untouched code, or unrelated cleanups.
    If you notice another problem while working, open a new issue for it and keep going.
 4. **Link the issue.** The pull request description contains a closing keyword for its issue, for
-   example `Fixes #9` or `Closes #11`. The `pr-policy` check fails without one.
+   example `Fixes #9` or `Closes #11`. The `pr-policy` check fails without one. Use a closing keyword only
+   for the issue this pull request closes: GitHub closes every issue named that way when it merges, so
+   mention other issues as plain `#N` or "see #N".
 5. **Squash merge.** Each pull request becomes one commit on `main`, titled
    `<type>: <summary> (#<pull request>)`. Do not push directly to `main`.
 
