@@ -49,13 +49,18 @@ RULES = (
 )
 
 OS_HEADERS = {
-    "commctrl.h", "d2d1.h", "d3d11.h", "direct.h", "dirent.h", "dlfcn.h",
-    "dwmapi.h", "dwrite.h", "fcntl.h", "grp.h", "io.h", "netdb.h",
-    "objbase.h", "oleacc.h", "oleauto.h", "poll.h", "process.h", "pthread.h",
-    "pwd.h", "semaphore.h", "share.h", "shellapi.h", "shobjidl.h",
-    "termios.h", "unistd.h", "uxtheme.h", "winbase.h", "windows.h",
-    "windowsx.h", "winhttp.h", "wininet.h", "winsock.h", "winsock2.h", "ws2tcpip.h",
+    "combaseapi.h", "commctrl.h", "d3d11.h", "direct.h", "dwmapi.h", "dxgi.h",
+    "fileapi.h", "handleapi.h", "io.h", "libloaderapi.h", "objbase.h", "objidl.h",
+    "oleacc.h", "oleauto.h", "process.h", "processthreadsapi.h", "share.h",
+    "shellapi.h", "shlobj.h", "shlwapi.h", "shobjidl.h", "synchapi.h", "unknwn.h",
+    "uxtheme.h", "winbase.h", "wincodec.h", "wincodecsdk.h", "wincrypt.h", "windef.h",
+    "windows.h", "windowsx.h", "wingdi.h", "winhttp.h", "wininet.h", "winnt.h",
+    "winsock.h", "winsock2.h", "winuser.h", "ws2tcpip.h",
+    "dirent.h", "dlfcn.h", "fcntl.h", "fnmatch.h", "getopt.h", "glob.h", "grp.h",
+    "ifaddrs.h", "libgen.h", "netdb.h", "poll.h", "pthread.h", "pwd.h", "sched.h",
+    "semaphore.h", "spawn.h", "strings.h", "syslog.h", "termios.h", "unistd.h", "utime.h",
 }
+OS_HEADER_PREFIXES = ("d2d1", "dwrite")
 OS_PREFIXES = ("arpa/", "curl/", "linux/", "mach/", "mach-o/", "net/", "netinet/", "sys/")
 # Repository include roots from CMake, excluding generated build directories.
 INCLUDE_DIRS = ("src", "third_party/yyjson", "include", "third_party/zstd/lib")
@@ -115,7 +120,11 @@ def main() -> int:
             spelling = header.replace("\\", "/")
             target = project_header(source, spelling, quoted)
             system_name = posixpath.normpath(spelling).lower()
-            os_header = system_name in OS_HEADERS or system_name.startswith(OS_PREFIXES)
+            os_header = (
+                system_name in OS_HEADERS
+                or system_name.startswith(OS_PREFIXES)
+                or (system_name.endswith(".h") and system_name.startswith(OS_HEADER_PREFIXES))
+            )
             for rule in rules:
                 if (
                     (rule.check_os and os_header and relative not in rule.exceptions)
