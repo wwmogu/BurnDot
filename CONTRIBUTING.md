@@ -141,6 +141,20 @@ code) is probably doing more than one thing. Check whether it can be split befor
 AI agents follow the same rules, plus the extra ones in [AGENTS.md](AGENTS.md#contribution-workflow).
 The person who asked the agent for the change is responsible for it and reviews it before merging.
 
+### AI attribution
+
+If an AI tool wrote part of a commit, end the commit message with one trailer per tool:
+
+```text
+Co-Authored-By: <Tool name> <the tool's no-reply address>
+```
+
+For example `Co-Authored-By: Claude <noreply@anthropic.com>`. Use the tool's plain name: no model
+version, no session or chat links, and no promotional lines. The trailer records that a tool helped; the
+person who opens the pull request is still the author and is responsible for the change. When squash
+merging, keep these trailers in the merge commit message and drop everything else except the summary
+and the issue link.
+
 ## Reporting bugs
 
 Use the bug report issue template and paste the output of `burndot-cli --diagnose`. It removes your home directory and account name, but please read it before posting. Do not attach raw logs.

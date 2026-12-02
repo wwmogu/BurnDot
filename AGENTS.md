@@ -98,9 +98,7 @@ exactly as it does to people, and these rules are added for agents:
 5. **Keep commits readable.** English, imperative subject line under 72 characters, a body that says
    why. The pull request is squash merged, so its title becomes the commit on `main`:
    `<type>: <summary>`.
-   End every commit you write with exactly one attribution trailer and nothing after it:
-   `Co-Authored-By: Claude <noreply@anthropic.com>` (adjust the name for other assistants). No model
-   name or version, no session or chat links, no tool advertisements.
+   Credit yourself with one trailer as described under "AI attribution" in `CONTRIBUTING.md`.
 6. **Explain your change to the maintainer.** The maintainer wants to understand the code, not only
    accept it. In the pull request description, say in plain words where the change sits in the
    pipeline (see "Repository map") and why this approach was chosen over the obvious alternative.
