@@ -213,3 +213,4 @@ endif()
 add_test(NAME unit COMMAND burndot_tests)
 # The privacy gate (network isolation and personal data) also runs with the tests.
 add_test(NAME privacy COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_privacy.py)
+add_test(NAME layers COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_layers.py)
