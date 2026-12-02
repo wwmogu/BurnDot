@@ -1,0 +1,19 @@
+name: Maintenance task
+description: Documentation, CI, refactoring, tooling, or data refresh (no change in behavior)
+labels: ["chore"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Every pull request links an issue. Use this template for work that is neither a bug nor a new feature. Keep it to one task; open separate issues for separate tasks.
+  - type: textarea
+    id: what
+    attributes:
+      label: What needs to be done, and why?
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: When is it done?
+      description: What the finished change looks like, so the pull request can be checked against it.

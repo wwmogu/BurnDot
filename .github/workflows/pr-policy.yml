@@ -1,0 +1,51 @@
+# Pull request policy: the description must link an open issue of this repository with a closing
+# keyword (for example "Fixes #12"). See "Contribution workflow" in CONTRIBUTING.md.
+# It reads the pull request text only; it does not check out or run any code from the pull request.
+# Make the "pr-policy" check required in the branch protection rule for main.
+name: PR policy
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  issues: read
+  pull-requests: read
+
+jobs:
+  pr-policy:
+    name: pr-policy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Description links an open issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          # Closing keywords GitHub understands, followed by #N or this repository's issue URL.
+          refs=$(printf '%s' "$PR_BODY" \
+            | perl -0pe 's/<!--.*?-->//gs' \
+            | grep -oiE "(close[sd]?|fix(e[sd])?|resolve[sd]?):?[[:space:]]+(#|https://github\.com/${REPO}/issues/)[0-9]+" \
+            | grep -oE '[0-9]+$' | sort -un || true)
+          if [ -z "$refs" ]; then
+            echo "::error::The pull request description must link its issue, for example 'Fixes #12'. Open an issue first if there is none (CONTRIBUTING.md, Contribution workflow)."
+            exit 1
+          fi
+          ok=0
+          for n in $refs; do
+            info=$(gh api "repos/${REPO}/issues/${n}" --jq '[.state, (.pull_request != null)] | @tsv' 2>/dev/null) || info=""
+            state=$(printf '%s' "$info" | cut -f1)
+            is_pr=$(printf '%s' "$info" | cut -f2)
+            if [ -z "$info" ]; then
+              echo "::error::#${n} does not exist in ${REPO}."
+            elif [ "$is_pr" = "true" ]; then
+              echo "::error::#${n} is a pull request, not an issue."
+            elif [ "$state" != "open" ]; then
+              echo "::error::Issue #${n} is closed. Reopen it or link an open issue."
+            else
+              echo "Linked issue #${n} is open."
+              ok=$((ok + 1))
+            fi
+          done
+          [ "$ok" -gt 0 ] && [ "$ok" -eq "$(printf '%s\n' $refs | wc -l)" ]

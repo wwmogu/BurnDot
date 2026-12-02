@@ -63,14 +63,61 @@ root (for example your account name, computer name, or company). The file is ign
 refuses to run if it is ever committed. The scan also looks for the account and computer name of the machine
 it runs on when they are four characters or longer.
 
-## Pull requests
+## Contribution workflow
 
-- One logical change per pull request; explain what and why.
+Everyone follows the same workflow: outside contributors, the maintainer, and AI coding agents. It keeps
+every change small enough to review, easy to revert, and traceable to the reason it was made.
+
+### The rules
+
+1. **Every change starts from an issue.** Bugs use the bug report template, new behavior the feature
+   request template, and everything else (documentation, CI, refactoring, tooling) the maintenance task
+   template. If no issue fits, open one first. A typo fix needs an issue too; it can be one line long.
+2. **One issue, one branch, one pull request.** Name the branch `<type>/<issue>-<short-name>`, for example
+   `fix/9-price-update-folder` or `docs/11-contribution-workflow`. Types: `fix`, `feat`, `refactor`,
+   `docs`, `test`, `ci`, `chore`.
+3. **One change per pull request.** A pull request fixes one bug, adds one feature, or does one
+   refactor. Do not mix in drive-by fixes, renames, reformatting of untouched code, or unrelated cleanups.
+   If you notice another problem while working, open a new issue for it and keep going.
+4. **Link the issue.** The pull request description contains a closing keyword for its issue, for
+   example `Fixes #9` or `Closes #11`. The `pr-policy` check fails without one.
+5. **Squash merge.** Each pull request becomes one commit on `main`, titled
+   `<type>: <summary> (#<pull request>)`. Do not push directly to `main`.
+
+### When one change is not possible
+
+Sometimes two changes cannot be separated: a refactor that a fix depends on, or two bugs with one root
+cause. Then either split it into a chain of pull requests (the refactor first, the fix second, each with
+its own issue), or, if even that cannot work, keep them together, link every issue (`Fixes #5, fixes #6`),
+and explain under "Why this is not a single change" in the pull request template. "It was quicker" is
+not a reason.
+
+### Size guide
+
+A pull request that changes more than about 400 lines (not counting tests, generated data, or vendored
+code) is probably doing more than one thing. Check whether it can be split before asking for review.
+
+### Before you open the pull request
+
 - Add or update a test for parser, pricing, or time behavior.
 - Only maintainers change the version (see "Releasing (maintainers)" below for the versioning rules).
 - Format C++ with `clang-format` (the repository's `.clang-format` is Google style with 4-space indent and 120 columns); `.editorconfig` covers the rest. Follow the [C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines) where the existing code does not already settle a question.
 - Warnings are errors you should not introduce (`/W4` on MSVC, `-Wall -Wextra -Wpedantic` elsewhere).
+- If the change is visible to users, add a line under "Unreleased" in `CHANGELOG.md`.
 - Be honest in the description about what you did and did not test.
+
+### Checks on every pull request
+
+| Check | What it does | Required for `main` |
+| --- | --- | --- |
+| `privacy-gate` | Personal data and network scan (see "Privacy gate" above). | Yes |
+| `pr-policy` | The description links an open issue of this repository with a closing keyword. | Yes |
+| CI (`linux`, `windows`) | Build and tests. Runs for pull requests from forks and for release tags. | No |
+
+### AI coding agents
+
+AI agents follow the same rules, plus the extra ones in [AGENTS.md](AGENTS.md#contribution-workflow).
+The person who asked the agent for the change is responsible for it and reviews it before merging.
 
 ## Reporting bugs
 
@@ -101,7 +148,12 @@ The version is written in two places and they must match:
 
 Then move the "Unreleased" items in `CHANGELOG.md` under a new `## X.Y.Z` heading with the release date.
 
+The version bump and the changelog move are one pull request like any other change, with its own issue
+(for example `chore/<issue>-release-X.Y.Z`). Tag the release only after it is merged.
+
 ### 2. Refresh dated data
+
+Each refresh is its own pull request, merged before the release pull request.
 
 - `python3 scripts/refresh_prices.py` if the price snapshot should be newer.
 - `python3 scripts/refresh_holidays.py <years>` each autumn, once the State Council has published next year's holiday arrangement (the list of years must be consecutive, for example `2026 2027 2028`).
@@ -115,7 +167,7 @@ Then move the "Unreleased" items in `CHANGELOG.md` under a new `## X.Y.Z` headin
 
 ### 4. Tag and let CI build
 
-Push the tag `vX.Y.Z`. The CI workflow (`.github/workflows/ci.yml`) runs on release tags, on pull requests from forks, and on manual start; it does not run on ordinary pushes. For a tag it builds and tests on Linux and on Windows (MSVC), then uploads `BurnDot-X.Y.Z-windows-x64.zip` and `SHA256SUMS.txt` as a workflow artifact.
+Push the tag `vX.Y.Z` on the merged release commit on `main`. The CI workflow (`.github/workflows/ci.yml`) runs on release tags, on pull requests from forks, and on manual start; it does not run on ordinary pushes. For a tag it builds and tests on Linux and on Windows (MSVC), then uploads `BurnDot-X.Y.Z-windows-x64.zip` and `SHA256SUMS.txt` as a workflow artifact.
 
 To build the same files locally, from a Developer PowerShell for VS 2022 in the repository root:
 
