@@ -38,7 +38,8 @@ them local. For a bug report, share counts and error text only.
 | `src/files.cpp` | Log discovery, the credential-name block list, file reading, zstd. |
 | `src/{claude,codex,grok,pi,dsh}.cpp` | One parser and one dedup function per source. |
 | `src/load.cpp` | Scan pipeline, thread pool, `usage-cache.json`. |
-| `src/pricing.cpp`, `src/price_update.cpp` | Price table lookup; the only network code. |
+| `src/pricing.cpp` | Price table lookup. No network. |
+| `src/price_update.cpp` | The only network code (one HTTPS GET). Static library `burndot_net`. `burndot_core` does not link it. |
 | `src/report.cpp` | Report building, JSON and text output, `--diagnose`, problem-report scrubbing. |
 | `src/time.cpp` | Timestamps, civil dates, embedded tz database. |
 | `src/i18n.cpp` | UI string table (English and Chinese). |
@@ -53,25 +54,37 @@ them local. For a bug report, share counts and error text only.
 
 ## Build and test
 
-Linux:
+Linux, full program (the CLI links `burndot_net`, which needs libcurl):
 
 ```sh
 sudo apt install build-essential cmake ninja-build python3 libcurl4-openssl-dev
 cmake -S . -B build -G Ninja
 cmake --build build
-./build/burndot_tests          # prints "N passed, 0 failed"
+./build/burndot_tests          # core tests; prints "N passed, 0 failed"; does not link libcurl
+./build/burndot_net_tests      # price-update tests; links libcurl
 python3 scripts/check_privacy.py  # prints "privacy scan ok"
 python3 scripts/check_layers.py   # prints "layer check ok"
 ```
 
-Windows (MSVC, Visual Studio 2022):
+Linux, core library and the tests that do not call the price client, on a machine without libcurl:
+
+```sh
+sudo apt install build-essential cmake ninja-build python3
+cmake -S . -B build -G Ninja -DBURNDOT_WITH_NET=OFF
+cmake --build build
+./build/burndot_tests
+```
+
+`BURNDOT_WITH_NET` defaults to `ON`. `OFF` does not look for libcurl or WinHTTP, and it does not build `burndot_net`, `burndot`, `burndot-cli`, `burndot_net_tests`, or `burndot_golden_cli` (so the `cli_golden` test is absent too). The CLI test (`tests/test_cli.cpp`) is part of `burndot_tests` only when the CLI is built.
+
+Windows (MSVC, Visual Studio 2022). WinHTTP is linked by `burndot_net` only; no extra package:
 
 ```bat
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
 ```
 
-The test target (`burndot_tests`) is built on Linux and Windows; run it with `ctest --test-dir build -C Release` on Windows. `ui/` has no automated tests, so a change
+`burndot_tests` and `burndot_net_tests` are built on Linux and Windows. On Windows run them with `ctest --test-dir build -C Release`. `ui/` has no automated tests, so a change
 there must be described as hand-checked or unchecked. Never claim a Windows change was verified if you
 only built on Linux.
 
@@ -119,9 +132,9 @@ exactly as it does to people, and these rules are added for agents:
 These are product promises. A change that breaks one will be rejected.
 
 1. **No telemetry, no analytics, no background network.** The only network code is
-   `src/price_update.cpp`, it runs only on an explicit user action, and it only does an HTTPS GET.
-   `scripts/check_privacy.py` and `tests/test_privacy.cpp` fail the build if HTTP client names appear
-   anywhere else.
+   `src/price_update.cpp` (the `burndot_net` library, not `burndot_core`). It runs only on an explicit
+   user action, and it only does an HTTPS GET. `scripts/check_privacy.py` and `tests/test_privacy.cpp`
+   fail the build if HTTP client names appear anywhere else. `burndot_core` does not link WinHTTP or libcurl.
 2. **Write nothing until the user picks a data folder.** After that, write only inside that folder,
    plus the `burndot-home.txt` pointer beside the executable. No AppData, no `~/.config`.
 3. **Logs are read-only.** Do not follow symlinks or reparse points. Do not open credential-like files

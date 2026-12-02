@@ -105,7 +105,7 @@ Exit codes: `0` ok (no logs is ok), `1` bad arguments, `2` bad timezone, mode, o
 
 ## Build from source
 
-Requirements: CMake 3.20+, a C++20 compiler, Python 3 (the price and time zone tables are embedded at build time). Linux also needs libcurl (for the price-update code).
+Requirements: CMake 3.20+, a C++20 compiler, Python 3 (the price and time zone tables are embedded at build time). Building the programs on Linux needs libcurl, because the price-update code (`burndot_net`) links it. The core library and the tests that do not update prices do not: configure with `-DBURNDOT_WITH_NET=OFF`.
 
 **Windows, MSVC (Visual Studio 2022):**
 
@@ -130,10 +130,19 @@ sudo apt install build-essential cmake ninja-build python3 libcurl4-openssl-dev
 cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
 cmake --build build
 ./build/burndot_tests
+./build/burndot_net_tests
 ./build/burndot --help
 ```
 
-The unit tests use synthetic logs only. On Windows run them with `ctest --test-dir build -C Release`; the tests that drive the command-line program through a shell (`tests/test_privacy.cpp`) are built on Linux only.
+Without libcurl, the same core tests (no CLI, no price-update tests):
+
+```sh
+cmake -S . -B build -G Ninja -DBURNDOT_WITH_NET=OFF
+cmake --build build
+./build/burndot_tests
+```
+
+The unit tests use synthetic logs only. On Windows run them with `ctest --test-dir build -C Release`. `burndot_tests` does not link the price client; `burndot_net_tests` does. The tests that drive the command-line program through a shell (`tests/test_cli.cpp`) are built on Linux only, and only together with the CLI.
 
 ## What is and is not verified
 

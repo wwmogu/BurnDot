@@ -84,7 +84,7 @@ burndot-cli --data-dir C:\path\to\folder --update-prices
 
 ## 从源码构建
 
-需要 CMake 3.20+、支持 C++20 的编译器、Python 3（价格表和时区表在构建时嵌入）。Linux 还需要 libcurl。
+需要 CMake 3.20+、支持 C++20 的编译器、Python 3（价格表和时区表在构建时嵌入）。在 Linux 上构建程序需要 libcurl，因为价格更新代码（`burndot_net`）会链接它。核心库和不更新价格的测试不需要：配置时加上 `-DBURNDOT_WITH_NET=OFF`。
 
 **Windows（MSVC，Visual Studio 2022）：**
 
@@ -100,9 +100,18 @@ sudo apt install build-essential cmake ninja-build python3 libcurl4-openssl-dev
 cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
 cmake --build build
 ./build/burndot_tests
+./build/burndot_net_tests
 ```
 
-单元测试只用合成日志。Windows 上用 `ctest --test-dir build -C Release` 运行；通过 shell 调用命令行程序的那部分测试（`tests/test_privacy.cpp`）只在 Linux 上构建。
+没有 libcurl 时，同样的核心测试（没有命令行程序，也没有价格更新测试）：
+
+```sh
+cmake -S . -B build -G Ninja -DBURNDOT_WITH_NET=OFF
+cmake --build build
+./build/burndot_tests
+```
+
+单元测试只用合成日志。Windows 上用 `ctest --test-dir build -C Release` 运行。`burndot_tests` 不链接价格客户端；`burndot_net_tests` 会链接。通过 shell 调用命令行程序的那部分测试（`tests/test_cli.cpp`）只在 Linux 上、并且只在构建了命令行程序时才构建。
 
 ## 已知限制
 

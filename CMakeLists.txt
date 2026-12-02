@@ -78,6 +78,10 @@ add_custom_command(
   VERBATIM
 )
 
+# The price client is the only network code. OFF builds burndot_core and the tests
+# that do not call it, with no libcurl and no WinHTTP.
+option(BURNDOT_WITH_NET "Build the price-update client (burndot_net)" ON)
+
 set(CORE_SOURCES
   src/names.cpp
   src/time.cpp
@@ -92,7 +96,6 @@ set(CORE_SOURCES
   src/panel_model.cpp
   src/refresh_state.cpp
   src/load.cpp
-  src/price_update.cpp
   src/i18n.cpp
   src/paths.cpp
   third_party/yyjson/yyjson.c
@@ -112,12 +115,6 @@ if(NOT WIN32)
   find_package(Threads REQUIRED)
   target_link_libraries(burndot_core PUBLIC Threads::Threads)
 endif()
-if(WIN32)
-  target_link_libraries(burndot_core PUBLIC winhttp)
-else()
-  find_package(CURL REQUIRED)
-  target_link_libraries(burndot_core PUBLIC CURL::libcurl)
-endif()
 if(MSVC)
   target_compile_options(burndot_core PRIVATE /W4)
 else()
@@ -128,10 +125,39 @@ if(MSVC)
   set_source_files_properties(third_party/yyjson/yyjson.c PROPERTIES COMPILE_OPTIONS "/W0")
 endif()
 
+# Depends on burndot_core. The core does not depend on this library.
+# WinHTTP and libcurl are linked here and nowhere else.
+if(BURNDOT_WITH_NET)
+  add_library(burndot_net STATIC src/price_update.cpp)
+  target_link_libraries(burndot_net PUBLIC burndot_core)
+  target_include_directories(burndot_net PRIVATE src third_party/yyjson)
+  if(MSVC)
+    target_compile_options(burndot_net PRIVATE /W4)
+  else()
+    target_compile_options(burndot_net PRIVATE -Wall -Wextra -Wpedantic)
+  endif()
+  if(WIN32)
+    target_link_libraries(burndot_net PRIVATE winhttp)
+  else()
+    find_package(CURL QUIET)
+    if(NOT CURL_FOUND)
+      message(FATAL_ERROR
+        "libcurl was not found, so burndot_net cannot be built. "
+        "Install the development package (Debian/Ubuntu: libcurl4-openssl-dev) "
+        "or reconfigure with -DBURNDOT_WITH_NET=OFF to build burndot_core and the "
+        "tests that do not update prices.")
+    endif()
+    target_link_libraries(burndot_net PRIVATE CURL::libcurl)
+  endif()
+else()
+  message(STATUS "BURNDOT_WITH_NET is OFF: not building burndot_net, the programs, the price-update tests, or the CLI golden test")
+endif()
+
 # Two Windows programs. burndot.exe is the GUI subsystem floating ball and does
 # not run commands. burndot-cli.exe is the console subsystem and owns stdout.
 # A console subsystem is what makes `> file` and pipes work. No handle rebinding.
-if(WIN32)
+# Both call update_prices, so neither exists without burndot_net.
+if(BURNDOT_WITH_NET AND WIN32)
   # The manifest version is filled in from the project version.
   set(BURNDOT_MANIFEST "${CMAKE_CURRENT_BINARY_DIR}/app.manifest")
   configure_file(ui/app.manifest.in ${BURNDOT_MANIFEST} @ONLY)
@@ -148,40 +174,44 @@ if(WIN32)
     ${CMAKE_CURRENT_BINARY_DIR}/burndot.rc
     ${CMAKE_CURRENT_BINARY_DIR}/burndot_version.rc)
   add_executable(burndot-cli cli/cli.cpp cli/win_main.cpp ${CMAKE_CURRENT_BINARY_DIR}/burndot_version.rc)
-else()
+elseif(BURNDOT_WITH_NET)
   add_executable(burndot cli/cli.cpp cli/posix_main.cpp)
 endif()
-target_link_libraries(burndot PRIVATE burndot_core)
-target_include_directories(burndot PRIVATE src third_party/yyjson)
-if(WIN32)
-  target_compile_definitions(burndot PRIVATE
-    NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE _WIN32_WINNT=0x0A00
-  )
-  target_link_libraries(burndot PRIVATE d2d1 dwrite windowscodecs ole32 oleaut32 uuid shell32 comctl32 gdi32 user32 uxtheme dwmapi)
-  target_link_libraries(burndot-cli PRIVATE burndot_core shell32)
-  target_include_directories(burndot-cli PRIVATE src third_party/yyjson)
-  target_compile_definitions(burndot-cli PRIVATE
-    NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE _WIN32_WINNT=0x0A00
-  )
-  if(MINGW)
-    target_link_options(burndot PRIVATE -static-libgcc -static-libstdc++ -mwindows)
-    target_link_options(burndot-cli PRIVATE -static-libgcc -static-libstdc++ -mconsole)
+if(BURNDOT_WITH_NET)
+  target_link_libraries(burndot PRIVATE burndot_core burndot_net)
+  target_include_directories(burndot PRIVATE src third_party/yyjson)
+  if(WIN32)
+    target_compile_definitions(burndot PRIVATE
+      NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE _WIN32_WINNT=0x0A00
+    )
+    target_link_libraries(burndot PRIVATE d2d1 dwrite windowscodecs ole32 oleaut32 uuid shell32 comctl32 gdi32 user32 uxtheme dwmapi)
+    target_link_libraries(burndot-cli PRIVATE burndot_core burndot_net shell32)
+    target_include_directories(burndot-cli PRIVATE src third_party/yyjson)
+    target_compile_definitions(burndot-cli PRIVATE
+      NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE _WIN32_WINNT=0x0A00
+    )
+    if(MINGW)
+      target_link_options(burndot PRIVATE -static-libgcc -static-libstdc++ -mwindows)
+      target_link_options(burndot-cli PRIVATE -static-libgcc -static-libstdc++ -mconsole)
+      target_compile_options(burndot PRIVATE -Wall -Wextra -Wpedantic)
+      target_compile_options(burndot-cli PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    # The resource script already embeds the DPI manifest. MSVC would add a second one.
+    # The console program has no resource script, so it keeps the linker's default manifest.
+    if(MSVC)
+      target_link_options(burndot PRIVATE "/MANIFEST:NO")
+      target_compile_options(burndot PRIVATE /W4)
+      target_compile_options(burndot-cli PRIVATE /W4)
+    endif()
+  else()
     target_compile_options(burndot PRIVATE -Wall -Wextra -Wpedantic)
-    target_compile_options(burndot-cli PRIVATE -Wall -Wextra -Wpedantic)
   endif()
-  # The resource script already embeds the DPI manifest. MSVC would add a second one.
-  # The console program has no resource script, so it keeps the linker's default manifest.
-  if(MSVC)
-    target_link_options(burndot PRIVATE "/MANIFEST:NO")
-    target_compile_options(burndot PRIVATE /W4)
-    target_compile_options(burndot-cli PRIVATE /W4)
-  endif()
-else()
-  target_compile_options(burndot PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-# Tests cover the core library on every platform. tests/test_privacy.cpp runs the command-line
-# program through a POSIX shell, so it is left out on Windows.
+# Tests cover the core library on every platform. burndot_tests does not link
+# burndot_net. tests/test_price_update.cpp is the only test target that does.
+# tests/test_cli.cpp runs the command-line program through a POSIX shell, so it
+# is left out on Windows and when the programs are not built.
 enable_testing()
 set(TEST_SOURCES
   tests/test_main.cpp
@@ -196,6 +226,9 @@ set(TEST_SOURCES
 )
 if(NOT WIN32)
   list(APPEND TEST_SOURCES tests/test_privacy.cpp)
+  if(BURNDOT_WITH_NET)
+    list(APPEND TEST_SOURCES tests/test_cli.cpp)
+  endif()
 endif()
 add_executable(burndot_tests ${TEST_SOURCES})
 target_link_libraries(burndot_tests PRIVATE burndot_core burndot_zstd_compress)
@@ -207,22 +240,36 @@ if(MSVC)
 else()
   target_compile_options(burndot_tests PRIVATE -Wall -Wextra -Wpedantic)
 endif()
-if(NOT WIN32)
+if(BURNDOT_WITH_NET AND NOT WIN32)
   file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/cli_path.h
        CONTENT "#define BURNDOT_CLI R\"($<TARGET_FILE:burndot>)\"\n")
   add_dependencies(burndot_tests burndot)
 endif()
 add_test(NAME unit COMMAND burndot_tests)
-add_executable(burndot_golden_cli tests/golden_fixture.cpp cli/cli.cpp)
-target_include_directories(burndot_golden_cli PRIVATE cli)
-target_link_libraries(burndot_golden_cli PRIVATE burndot_core burndot_zstd_compress)
-if(MSVC)
-  target_compile_options(burndot_golden_cli PRIVATE /W4)
-else()
-  target_compile_options(burndot_golden_cli PRIVATE -Wall -Wextra -Wpedantic)
+if(BURNDOT_WITH_NET)
+  add_executable(burndot_net_tests tests/test_main.cpp tests/test_price_update.cpp)
+  target_link_libraries(burndot_net_tests PRIVATE burndot_net)
+  target_include_directories(burndot_net_tests PRIVATE tests)
+  if(MSVC)
+    target_compile_options(burndot_net_tests PRIVATE /W4)
+    target_compile_definitions(burndot_net_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+  else()
+    target_compile_options(burndot_net_tests PRIVATE -Wall -Wextra -Wpedantic)
+  endif()
+  add_test(NAME price_update COMMAND burndot_net_tests)
+  # cli/cli.cpp calls update_prices, so the golden CLI links burndot_net and is
+  # omitted with the price client.
+  add_executable(burndot_golden_cli tests/golden_fixture.cpp cli/cli.cpp)
+  target_include_directories(burndot_golden_cli PRIVATE cli)
+  target_link_libraries(burndot_golden_cli PRIVATE burndot_core burndot_net burndot_zstd_compress)
+  if(MSVC)
+    target_compile_options(burndot_golden_cli PRIVATE /W4)
+  else()
+    target_compile_options(burndot_golden_cli PRIVATE -Wall -Wextra -Wpedantic)
+  endif()
+  add_test(NAME cli_golden COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/check_cli_golden.py
+           $<TARGET_FILE:burndot_golden_cli>)
 endif()
-add_test(NAME cli_golden COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/check_cli_golden.py
-         $<TARGET_FILE:burndot_golden_cli>)
 # The privacy gate (network isolation and personal data) also runs with the tests.
 add_test(NAME privacy COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_privacy.py)
 add_test(NAME layers COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_layers.py)

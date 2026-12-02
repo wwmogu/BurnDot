@@ -4,7 +4,7 @@ Thanks for helping. BurnDot is a small C++20 program; please keep changes focuse
 
 ## Ground rules
 
-- **Privacy is a feature.** No telemetry, no analytics, no network use except the user-requested price download in `src/price_update.cpp`. Changes that add network code, new files written outside the user's chosen data folder, or reading of credential-like files will not be accepted. `scripts/check_privacy.py` enforces part of this as a text scan.
+- **Privacy is a feature.** No telemetry, no analytics, no network use except the user-requested price download in `src/price_update.cpp` (the `burndot_net` library). Changes that add network code, new files written outside the user's chosen data folder, or reading of credential-like files will not be accepted. `scripts/check_privacy.py` enforces part of this as a text scan.
 - **Never commit real data.** No real usage logs, no session ids, no account names, no paths from your own machine, no screenshots of your real numbers. Tests use synthetic fixtures only; use names like `alice`, `acme`, and `/home/alice`.
 - **Costs are estimates.** Do not describe them as exact. If a price is unknown, flag the model; do not guess.
 - **Dependencies are vendored and few** (yyjson, zstd). Adding one needs a license that is compatible with MIT, an entry in `THIRD_PARTY_NOTICES.md` with the full license text, and a reason it is needed.
@@ -26,12 +26,13 @@ Thanks for helping. BurnDot is a small C++20 program; please keep changes focuse
 
 ## Build and test
 
-On Linux:
+On Linux (libcurl is required for the CLI and `burndot_net_tests`; `-DBURNDOT_WITH_NET=OFF` builds the core tests without it):
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
 cmake --build build
 ./build/burndot_tests
+./build/burndot_net_tests
 ```
 
 On Windows build with MSVC (see `README.md`) and run `ctest --test-dir build -C Release --output-on-failure`. Windows-only code in `ui/` has no automated tests; describe how you checked your change by hand.

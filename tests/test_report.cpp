@@ -342,17 +342,6 @@ TEST(cache_is_not_written_until_a_data_folder_is_chosen) {
     std::filesystem::remove_all(root);
 }
 
-TEST(price_update_refuses_to_write_or_use_plain_http) {
-    auto refused = burndot::update_prices({}, burndot::default_price_url());
-    CHECK(!refused.ok);
-    CHECK(refused.message.find("data folder") != std::string::npos);
-    auto http = burndot::update_prices(std::filesystem::temp_directory_path() / "burndot-should-not-write",
-                                          "http://example.com/prices.json");
-    CHECK(!http.ok);
-    CHECK(http.message.find("https") != std::string::npos);
-    CHECK(!std::filesystem::exists(std::filesystem::temp_directory_path() / "burndot-should-not-write"));
-}
-
 TEST(settings_strings_exist_in_english_and_chinese) {
     const auto ids = burndot::settings_string_ids();
     CHECK(ids.size() >= 20);
