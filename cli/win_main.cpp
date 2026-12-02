@@ -1,6 +1,8 @@
 // Console-subsystem entry. The CRT connects stdout and stderr before main,
 // including when cmd or PowerShell redirects them. This file does not open a window.
 
+#include "cli.hpp"
+
 #include <cwchar>
 #include <string>
 #include <vector>
@@ -13,8 +15,6 @@
 #endif
 #include <windows.h>
 #include <shellapi.h>
-
-int burndot_main(int argc, char** argv);
 
 namespace {
 

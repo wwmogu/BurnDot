@@ -1,0 +1,52 @@
+BurnDot diagnose
+Home: <HOME>
+Recent cutoff: none (full scan)
+Writes: none
+
+Claude
+  files 1  not opened 0  recent 1  older 0  bytes 518
+  discover <time> ms  parse <time> ms
+  rows 1  tokens 1380
+  latest 2026-12-02T08:00:00.000Z
+  Searched <HOME>/.config/claude/projects  (missing)  files 0
+  Searched <HOME>/.claude/projects  exists  files 1
+  status ok
+
+Codex
+  files 1  not opened 0  recent 1  older 0  bytes 192
+  discover <time> ms  parse <time> ms
+  rows 1  tokens 900
+  latest 2026-12-01T09:00:00.000Z
+  Searched <HOME>/.codex  exists  files 1
+  status ok
+
+Grok
+  files 1  not opened 0  recent 1  older 0  bytes 268
+  discover <time> ms  parse <time> ms
+  rows 1  tokens 590
+  latest 2026-11-29T10:00:00.000Z
+  Searched <HOME>/.grok/sessions  exists  files 1
+  status ok
+
+Pi
+  files 1  not opened 0  recent 1  older 0  bytes 203
+  discover <time> ms  parse <time> ms
+  rows 1  tokens 75
+  latest 2026-12-02T11:00:00.000Z
+  Searched <HOME>/.pi/agent/sessions  exists  files 1
+  status ok
+
+DeepSeek
+  files 1  not opened 0  recent 1  older 0  bytes 319
+  discover <time> ms  parse <time> ms
+  rows 1  tokens 975
+  latest 2026-11-30T00:00:00.000Z
+  Searched <HOME>/.dsh/sessions  exists  files 1
+  status ok
+
+Unpriced models
+  acme-unpriced
+
+Warnings 1
+  <HOME>/.pi/agent/sessions/acme/alice.jsonl: Line 3: Torn last line was skipped
+Total <time> ms

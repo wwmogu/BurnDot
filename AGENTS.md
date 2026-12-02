@@ -81,6 +81,13 @@ public headers, and UI.
 Before you finish a change, run the unit tests, privacy scan, and layer check, and keep the build
 free of warnings (`-Wall -Wextra -Wpedantic`, `/W4` on MSVC).
 
+Run the CLI golden comparison with `ctest --test-dir build -C Release -R cli_golden --output-on-failure`.
+It builds a temporary synthetic home and compares JSON, text and diagnostic output, including stderr.
+For an intentional output change, rebuild and run
+`python3 tests/check_cli_golden.py build/burndot_golden_cli --update` (on Windows use
+`python tests/check_cli_golden.py build/Release/burndot_golden_cli.exe --update`).
+Review the diff in `tests/golden/` and rerun the comparison before committing it.
+
 ## Contribution workflow
 
 Follow the workflow in [CONTRIBUTING.md](CONTRIBUTING.md#contribution-workflow). It applies to you

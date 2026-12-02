@@ -2,10 +2,9 @@
 
 #include "burndot/burndot.hpp"
 
-#include "zstd.h"
+#include "fixture_files.hpp"
 
 #include <filesystem>
-#include <fstream>
 #include <vector>
 
 namespace {
@@ -17,21 +16,8 @@ std::filesystem::path scratch(const char* name) {
     return path;
 }
 
-void write_file(const std::filesystem::path& path, const std::string& body) {
-    std::filesystem::create_directories(path.parent_path());
-    std::ofstream output(path, std::ios::binary);
-    output << body;
-}
-
-void write_zstd(const std::filesystem::path& path, const std::string& body) {
-    std::filesystem::create_directories(path.parent_path());
-    const std::size_t bound = ZSTD_compressBound(body.size());
-    std::vector<char> compressed(bound);
-    const std::size_t size = ZSTD_compress(compressed.data(), bound, body.data(), body.size(), 3);
-    CHECK(!ZSTD_isError(size));
-    std::ofstream output(path, std::ios::binary);
-    output.write(compressed.data(), static_cast<std::streamsize>(size));
-}
+using test::write_file;
+using test::write_zstd;
 
 burndot::UsageRecord codex_event(const std::string& session, const std::string& model, std::int64_t ts, int input,
                                     int cached, int output, int total, int sequence) {

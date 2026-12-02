@@ -1,3 +1,5 @@
+#include "cli.hpp"
+
 #include "burndot/burndot.hpp"
 
 #include <chrono>
@@ -160,7 +162,7 @@ std::filesystem::path home_dir() {
 
 }  // namespace
 
-int burndot_main(int argc, char** argv) {
+int burndot_main(int argc, char** argv, std::optional<std::int64_t> now_ms, int parse_threads) {
     Args args;
     for (int i = 1; i < argc; ++i) {
         const std::string flag = argv[i];
@@ -266,6 +268,7 @@ int burndot_main(int argc, char** argv) {
             return 2;
         }
         burndot::LoadOptions load;
+        load.parse_threads = parse_threads;
         load.discover.home = home_dir();
         load.discover.claude_config_dir_env = env_utf8("CLAUDE_CONFIG_DIR");
         load.discover.codex_home_env = env_utf8("CODEX_HOME");
@@ -362,6 +365,7 @@ int burndot_main(int argc, char** argv) {
     }
 
     burndot::LoadOptions load;
+    load.parse_threads = parse_threads;
     load.discover.home = home_dir();
     load.discover.claude_config_dir_env = env_utf8("CLAUDE_CONFIG_DIR");
     load.discover.codex_home_env = env_utf8("CODEX_HOME");
@@ -422,10 +426,11 @@ int burndot_main(int argc, char** argv) {
         report.notes.push_back(text);
         if (!args.json) std::cerr << "warning: " << text << "\n";
     }
-    const auto now =
-        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
-            .count();
-    burndot::Summary summary = burndot::summarize_current(loaded.records, loaded.prices, options, now);
+    if (!now_ms) {
+        const auto elapsed = std::chrono::system_clock::now().time_since_epoch();
+        now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
+    }
+    burndot::Summary summary = burndot::summarize_current(loaded.records, loaded.prices, options, *now_ms);
     summary.notes = report.notes;
     if (args.json) {
         std::cout << burndot::report_to_json(report, args.section == "all" ? &summary : nullptr, options);

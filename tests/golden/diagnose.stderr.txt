@@ -1,0 +1,12 @@
+Scanning logs. --no-cache reads every selected file. This command does not write.
+discover claude
+discover claude files 1 not_opened 0
+discover codex
+discover codex files 1 not_opened 0
+discover grok
+discover grok files 1 not_opened 0
+discover pi
+discover pi files 1 not_opened 0
+discover dsh
+discover dsh files 1 not_opened 0
+parsing 5/5

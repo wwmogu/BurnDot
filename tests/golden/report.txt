@@ -1,0 +1,34 @@
+BurnDot
+Costs are estimates and may differ from your bill.
+Timezone: UTC    Mode: auto
+
+Today  2026-12-02
+  Claude  1,380 tokens   est. $0.0050
+  Codex  0 tokens   est. $0.0000
+  Grok  0 tokens   est. $0.0000
+  Pi  75 tokens   est. $0.0000  acme-unpriced
+  DeepSeek  0 tokens   est. $0.0000
+  Total  1,455 tokens   est. $0.0050  acme-unpriced
+
+This week  2026-11-30
+  Claude  1,380 tokens   est. $0.0050
+  Codex  900 tokens   est. $0.0017
+  Grok  0 tokens   est. $0.0000
+  Pi  75 tokens   est. $0.0000  acme-unpriced
+  DeepSeek  975 tokens   est. $0.0006
+  Total  3,330 tokens   est. $0.0072  acme-unpriced
+
+This month  2026-12
+  Claude  1,380 tokens   est. $0.0050
+  Codex  900 tokens   est. $0.0017
+  Grok  0 tokens   est. $0.0000
+  Pi  75 tokens   est. $0.0000  acme-unpriced
+  DeepSeek  0 tokens   est. $0.0000
+  Total  2,355 tokens   est. $0.0066  acme-unpriced
+
+All included  3,920 tokens   est. $0.1572
+
+Unpriced models: acme-unpriced
+Pi: auto and display use the cost stored in the log. Calculate uses the model table when the model is known, otherwise the logged cost.
+DeepSeek Harness cost is an estimate from the 2026-12-01 price table and may differ from your bill. Cache writes are priced as cache misses.
+<HOME>/.pi/agent/sessions/acme/alice.jsonl: Line 3: Torn last line was skipped
