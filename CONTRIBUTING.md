@@ -90,6 +90,22 @@ The repository owner follows this too: branch protection on `main` applies to ad
 change, including the owner's, lands through a pull request. Squash merging lets the branch hold
 work-in-progress commits while `main` keeps one clean commit per change.
 
+### Window changes need screenshots
+
+BurnDot is mostly a window, and `ui/` has no automated tests, so pictures are the evidence:
+
+- A bug report about the window (ball, card, Settings, tray icon) includes a screenshot of the problem.
+- A pull request that changes what the window looks like or does includes before and after screenshots.
+
+Screenshots are public. Crop or cover your user name, folder paths, and real usage numbers you do not
+want to share; the privacy gate cannot scan images.
+
+### Merging is not releasing
+
+A merge to `main` does not publish anything. Releases are cut by the maintainer when `main` is stable
+enough, by the steps in "Releasing (maintainers)" below, and several merged pull requests usually go
+into one release.
+
 ### When one change is not possible
 
 Sometimes two changes cannot be separated: a refactor that a fix depends on, or two bugs with one root

@@ -27,8 +27,12 @@ Fixes #
 - [ ] `python3 scripts/check_privacy.py` passes (network and personal data scan; no real paths, names, logs, or keys)
 - [ ] Built and ran `burndot_tests` on: <!-- Linux / Windows -->
 - [ ] If parsing or cost logic changed: added or updated a test with synthetic data only
-- [ ] If the Windows window layer (`ui/`) changed: checked by hand on Windows, or say below that it was not
+- [ ] If the Windows window layer (`ui/`) changed: checked by hand on Windows, with before and after screenshots below
 - [ ] If users will notice the change: a line under "Unreleased" in `CHANGELOG.md`
+
+## Screenshots
+
+<!-- Required when the window changes: before and after. Use synthetic or cropped numbers; no real user names or paths. Delete this section otherwise. -->
 
 ## Notes for the reviewer
 
