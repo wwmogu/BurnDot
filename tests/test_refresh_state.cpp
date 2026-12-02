@@ -211,3 +211,12 @@ TEST(nothing_starts_after_closing) {
     CHECK(no_effects(requested));
     CHECK_EQ(requested.state.generation, state.generation);
 }
+
+TEST(refresh_request_after_closing_while_idle_starts_nothing) {
+    const auto closed = burndot::closing(after_good_scan()).state;
+    const auto step = burndot::refresh_requested(closed, true);
+    CHECK(no_effects(step));
+    CHECK(!step.state.loading);
+    CHECK(!step.state.queued);
+    CHECK_EQ(step.state.generation, closed.generation);
+}
