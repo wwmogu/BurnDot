@@ -86,9 +86,9 @@ every change small enough to review, easy to revert, and traceable to the reason
 5. **Squash merge.** Each pull request becomes one commit on `main`, titled
    `<type>: <summary> (#<pull request>)`. Do not push directly to `main`.
 
-The repository owner can still push to `main` directly, because branch protection does not apply to
-administrators. That is for emergencies (a broken release, a leaked secret), not routine work. A direct
-push still makes one change and names its issue in the commit message, for example `Fixes #9`.
+The repository owner follows this too: branch protection on `main` applies to administrators, so every
+change, including the owner's, lands through a pull request. Squash merging lets the branch hold work-in-
+progress commits while `main` keeps one clean commit per change.
 
 ### When one change is not possible
 
