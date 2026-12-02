@@ -1,0 +1,115 @@
+<img src="assets/burndot.png" alt="BurnDot 图标" width="96" align="right">
+
+# BurnDot
+
+[English](README.md) | **简体中文**
+
+> 本文件是 [README.md](README.md) 的中文翻译，可能滞后；如有出入，以英文版为准。项目的其他文档、代码注释以及面向 AI 编程助手的 [AGENTS.md](AGENTS.md) 只提供英文。
+
+BurnDot 读取各类编程 Agent 已经写在你本机上的使用日志，显示 token 用量和**估算**费用。它离线运行，没有遥测，也不会上传你的用量。
+
+- **Windows：** 屏幕边缘的悬浮小球（`burndot.exe`），点击展开卡片，按来源显示今天、本周、本月。`burndot-cli.exe` 以文本或 JSON 输出同样的数字。
+- **Linux：** 有一个命令行版本（`burndot`），主要用于开发和跑测试。
+
+<p>
+  <img src="assets/screenshot-panel.png" alt="BurnDot 卡片：今天按来源的估算费用和 token，以及 14 天柱状图" width="300">
+  <img src="assets/screenshot-ball-cost.png" alt="悬浮小球显示今天的估算费用" width="72">
+  <img src="assets/screenshot-ball-tokens.png" alt="悬浮小球显示今天的 token" width="72">
+</p>
+
+支持的来源与默认读取位置：
+
+| 来源 | 默认位置 |
+| --- | --- |
+| Claude Code | `CLAUDE_CONFIG_DIR`，否则 `~/.config/claude/projects` 和 `~/.claude/projects` |
+| Codex | `CODEX_HOME`，否则 `~/.codex`（`sessions/` 与 `archived_sessions/`，`.jsonl` 和 `.jsonl.zst`） |
+| Grok Build | `GROK_HOME`，否则 `~/.grok`（`sessions/**/updates.jsonl`） |
+| Pi | `PI_CODING_AGENT_SESSION_DIR`、`PI_CODING_AGENT_DIR/sessions`、`PI_AGENT_DIR/sessions`，否则 `~/.pi/agent/sessions` |
+| DeepSeek Harness | `DSH_HOME`，否则 `~/.dsh`（`sessions/`） |
+
+Windows 上 `~` 指 `USERPROFILE`，Linux 上指 `HOME`。费用是估算值，可能与账单不同。没有已知价格的模型会按名字标出，不会当作免费。
+
+> BurnDot 是独立项目，与 Anthropic、OpenAI、xAI、DeepSeek 以及它所读取日志的其他工具作者没有隶属、认可或赞助关系。Claude、Claude Code、Codex、Grok、Grok Build、Pi、DeepSeek 等名称归各自所有者，此处仅用于说明可读取哪些日志。
+
+## 让 AI 助手带你上手
+
+把下面这句话发给你的编程助手（Claude Code、Codex、Cursor 等均可）：
+
+```text
+Read https://raw.githubusercontent.com/wwmogu/BurnDot/main/AGENTS.md and help me install and run BurnDot.
+```
+
+想参与开发的话，克隆仓库后告诉助手：`Read AGENTS.md, then help me with <task>`。[AGENTS.md](AGENTS.md)（仅英文）包含安装步骤、目录说明、构建与测试命令，以及改动必须遵守的规则。
+
+## 安装（Windows）
+
+1. 下载发布的 zip，解压到任意位置。里面有 `burndot.exe`、`burndot-cli.exe`、README、更新日志、`LICENSE` 和 `THIRD_PARTY_NOTICES.md`。
+2. 用同一发布页的 `SHA256SUMS` 核对 zip。
+3. 运行 `burndot.exe`。
+
+注意：
+
+- **可执行文件没有代码签名。** Windows SmartScreen 可能提示“已保护你的电脑”或发布者未知，这是未签名程序的正常现象。请核对 SHA256，或自行从源码构建。
+- **Visual C++ 运行库。** MSVC 版本动态链接微软 C++ 运行库。如果提示缺少 `VCRUNTIME140.dll` 或 `MSVCP140.dll`，请安装“Microsoft Visual C++ Redistributable (x64)”（Visual Studio 2015–2022）。
+- 面向 Windows 10 及以上构建，尚未专门在 Windows 10 上测试。
+
+首次启动时会询问缓存和价格快照存放位置：选择文件夹、便携模式（程序旁的 `burndot-data`），或不保存继续。你选择之前它不会写入任何文件。
+
+## 使用
+
+**小球：** 可随意拖动；靠近左、右、上边缘时会吸附并半藏。点击展开卡片，右键有刷新、设置、重置位置、报告问题、退出。托盘图标提供显示/隐藏。
+
+**卡片：** 今天、本周、本月标签（更多：昨天、近 7 天、近 30 天、今年、全部、自定义范围）。可切换费用模式：自动、价格表、仅日志。点击某个来源可展开输入、输出、缓存和主要模型。“详情”显示与 `--diagnose` 相同的文本。
+
+**命令行：** Windows 用 `burndot-cli.exe`，Linux 用 `burndot`。常用示例：
+
+```text
+burndot-cli --json
+burndot-cli --json --report daily --timezone Asia/Shanghai
+burndot-cli --since 20260101 --until 20260131 --timezone UTC
+burndot-cli --diagnose
+burndot-cli --data-dir C:\path\to\folder --update-prices
+```
+
+完整参数请运行 `burndot-cli --help`，或见英文 README。`burndot.exe` 只是窗口程序，带任何参数时只打印一行提示，让你改用 `burndot-cli.exe`。
+
+## 隐私
+
+- **没有遥测、没有统计、没有匿名 ID。** 用量不会上传。
+- **默认离线。** 价格表已嵌入程序（LiteLLM 公开价格表的子集，MIT）。
+- **唯一的网络请求**只在你主动要求时发生：`--update-prices`，或“设置 → 更新价格”。它通过 HTTPS 从 `raw.githubusercontent.com` 下载公开价格表（默认地址 `https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json`，也可用 `--price-url` 指定其他 `https` 地址）。该服务器以及网络路径上的设备能看到你的 IP 地址，以及有一个 BurnDot 客户端取了这个文件；不会发送任何用量信息。下载上限 32 MB，且会先检查是否含可用价格再替换 `prices.json`。
+- **本地文件：** 你选择数据文件夹或便携模式之前不会写任何东西。之后会在该文件夹写 `usage-cache.json`、`settings.json`、`prices.json`，并在程序旁写一个 `burndot-home.txt` 指针文件。不会退回写到 AppData 或 `~/.config`。删除文件夹和指针文件即可清除全部。
+- **只读日志，不修改。** 不跟随日志文件夹内部的符号链接和目录联接（日志文件夹本身是链接时，例如链接过去的 `~/.claude`，仍会读取）。看起来像凭据的文件（`auth.json`、cookie、token、密钥）不会被打开，Codex 的 `config.toml` 也不读取。
+- **“报告问题”** 在本机生成诊断文本，去掉主目录、其他完整路径、账户名和类似对话内容的行，并让你先编辑；BurnDot 不会自动发送，只有你点按钮才会在浏览器中打开 GitHub issue 页面。
+
+## 从源码构建
+
+需要 CMake 3.20+、支持 C++20 的编译器、Python 3（价格表和时区表在构建时嵌入）。Linux 还需要 libcurl。
+
+**Windows（MSVC，Visual Studio 2022）：**
+
+```bat
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release
+```
+
+**Linux（命令行和测试）：**
+
+```sh
+sudo apt install build-essential cmake ninja-build python3 libcurl4-openssl-dev
+cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
+cmake --build build
+./build/burndot_tests
+```
+
+单元测试只用合成日志。Windows 上用 `ctest --test-dir build -C Release` 运行；通过 shell 调用命令行程序的那部分测试（`tests/test_privacy.cpp`）只在 Linux 上构建。
+
+## 已知限制
+
+- 大于 512 MB（解压后）的 Codex `.jsonl.zst` 日志会被跳过并给出警告，其用量不会计入。这是已知问题。
+- DeepSeek 价格按 2026-12-01 的官方页面；`deepseek-chat`、`deepseek-reasoner` 没有价格，按 $0 并标记。中国节假日表仅含 2026 年。
+- 未验证：读屏软件、各种 DPI 缩放、多显示器混合 DPI、Windows 10、ARM64 等，详见英文 README。
+
+## 贡献、安全、许可
+
+见 `CONTRIBUTING.md`、`SECURITY.md`、`CHANGELOG.md`。BurnDot 使用 MIT 许可（`LICENSE`），内置第三方代码与数据见 `THIRD_PARTY_NOTICES.md`。

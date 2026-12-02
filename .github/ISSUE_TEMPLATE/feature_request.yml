@@ -1,0 +1,15 @@
+name: Feature request
+description: Suggest an improvement or support for another log format
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to do?
+    validations:
+      required: true
+  - type: textarea
+    id: format
+    attributes:
+      label: For a new log format
+      description: Describe the file location and the fields that hold token counts. Use a small synthetic example, never a real log.

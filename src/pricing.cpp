@@ -1,0 +1,362 @@
+#include "burndot/burndot.hpp"
+
+#include "json_util.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <iterator>
+#include <limits>
+#include <sstream>
+#include <unordered_map>
+#include <utility>
+
+namespace burndot {
+namespace {
+
+constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+
+struct TokenRates {
+    double input = kNaN;
+    double output = kNaN;
+    double cache_read = kNaN;
+    double cache_write = kNaN;
+    double cache_write_1h = kNaN;
+    double input_long = kNaN;
+    double output_long = kNaN;
+    double cache_read_long = kNaN;
+    double cache_write_long = kNaN;
+    double cache_write_1h_long = kNaN;
+    int long_threshold = 0;
+    bool any = false;
+};
+
+struct ModelPrice {
+    TokenRates standard;
+    TokenRates fast;
+    TokenRates flex;
+    TokenRates ultra;
+    bool has_fast = false;
+    bool has_flex = false;
+    bool has_ultra = false;
+    bool estimated = false;
+};
+
+std::string lower_ascii(std::string text) {
+    for (char& c : text) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    }
+    return text;
+}
+
+double read_num(yyjson_val* object, const std::string& key, bool& any) {
+    yyjson_val* value = object ? yyjson_obj_get(object, key.c_str()) : nullptr;
+    if (!value || !yyjson_is_num(value)) return kNaN;
+    any = true;
+    return yyjson_get_num(value);
+}
+
+void read_rates(yyjson_val* object, const char* suffix, TokenRates& rates) {
+    const std::string tail = suffix ? suffix : "";
+    rates.input = read_num(object, "input_cost_per_token" + tail, rates.any);
+    rates.output = read_num(object, "output_cost_per_token" + tail, rates.any);
+    rates.cache_read = read_num(object, "cache_read_input_token_cost" + tail, rates.any);
+    rates.cache_write = read_num(object, "cache_creation_input_token_cost" + tail, rates.any);
+    rates.cache_write_1h = read_num(object, "cache_creation_input_token_cost_above_1hr" + tail, rates.any);
+    const std::pair<int, const char*> bands[] = {{272000, "_above_272k_tokens"}, {200000, "_above_200k_tokens"}};
+    for (const auto& band : bands) {
+        const double input = read_num(object, "input_cost_per_token" + std::string(band.second) + tail, rates.any);
+        if (std::isnan(input)) continue;
+        rates.long_threshold = band.first;
+        rates.input_long = input;
+        rates.output_long = read_num(object, "output_cost_per_token" + std::string(band.second) + tail, rates.any);
+        rates.cache_read_long =
+            read_num(object, "cache_read_input_token_cost" + std::string(band.second) + tail, rates.any);
+        rates.cache_write_long =
+            read_num(object, "cache_creation_input_token_cost" + std::string(band.second) + tail, rates.any);
+        rates.cache_write_1h_long =
+            read_num(object, "cache_creation_input_token_cost_above_1hr" + std::string(band.second) + tail, rates.any);
+        break;
+    }
+}
+
+std::string price_identity(const UsageRecord& record) {
+    if (record.model == "gpt-reserve") return "gpt-5.6-luna";
+    if (record.model == "codex-auto-review") {
+        std::int64_t cutoff = 0;
+        parse_timestamp_ms("2026-07-30T00:00:00Z", cutoff);
+        // The published auto-review window uses gpt-5.4 from 2026-03-05 through 2026-07-29,
+        // and gpt-5.6-luna from 2026-07-30. Earlier rows use the March rate as well.
+        if (record.timestamp_ms >= cutoff) return "gpt-5.6-luna";
+        return "gpt-5.4";
+    }
+    return record.model;
+}
+
+std::vector<std::string> candidates_for(const std::string& model) {
+    std::vector<std::string> names;
+    auto add = [&](std::string value) {
+        if (value.empty()) return;
+        for (const auto& existing : names) {
+            if (existing == value) return;
+        }
+        names.push_back(std::move(value));
+    };
+    add(model);
+    const auto slash = model.rfind('/');
+    if (slash != std::string::npos) add(model.substr(slash + 1));
+    const std::size_t base_count = names.size();
+    for (std::size_t i = 0; i < base_count; ++i) {
+        const std::string base = names[i];
+        if (base.size() > 6 && base.compare(base.size() - 6, 6, "-build") == 0) add(base.substr(0, base.size() - 6));
+    }
+    const std::size_t grown = names.size();
+    for (std::size_t i = 0; i < grown; ++i) {
+        const std::string base = names[i];
+        add("xai/" + base);
+        add("x-ai/" + base);
+        add("openai/" + base);
+        add("anthropic/" + base);
+        add("anthropic." + base + "-v1:0");
+    }
+    return names;
+}
+
+double pick(const TokenRates* tier, double tier_value, double base_value) {
+    if (tier && !std::isnan(tier_value)) return tier_value;
+    return base_value;
+}
+
+}  // namespace
+
+struct PriceTable::Impl {
+    std::unordered_map<std::string, ModelPrice> models;
+    std::unordered_map<std::string, std::string> by_lower;
+};
+
+PriceTable::PriceTable() : impl_(std::make_unique<Impl>()) {}
+PriceTable::~PriceTable() = default;
+PriceTable::PriceTable(PriceTable&&) noexcept = default;
+PriceTable& PriceTable::operator=(PriceTable&&) noexcept = default;
+
+bool PriceTable::load_json(std::string_view json, std::string& error) {
+    YyDoc doc = parse_json(json);
+    yyjson_val* root = doc.root();
+    if (!root || !yyjson_is_obj(root)) {
+        error = "Price snapshot is not a JSON object";
+        return false;
+    }
+    impl_->models.clear();
+    impl_->by_lower.clear();
+    yyjson_obj_iter iter;
+    yyjson_obj_iter_init(root, &iter);
+    yyjson_val* key = nullptr;
+    while ((key = yyjson_obj_iter_next(&iter))) {
+        if (!yyjson_is_str(key)) continue;
+        const char* name = yyjson_get_str(key);
+        if (!name || name[0] == '_') continue;
+        yyjson_val* value = yyjson_obj_iter_get_val(key);
+        if (!yyjson_is_obj(value)) continue;
+        ModelPrice price;
+        read_rates(value, "", price.standard);
+        if (std::isnan(price.standard.input) || std::isnan(price.standard.output)) continue;
+        read_rates(value, "_priority", price.fast);
+        read_rates(value, "_flex", price.flex);
+        read_rates(value, "_ultrafast", price.ultra);
+        price.has_fast = !std::isnan(price.fast.input) || !std::isnan(price.fast.output);
+        price.has_flex = !std::isnan(price.flex.input) || !std::isnan(price.flex.output);
+        price.has_ultra = !std::isnan(price.ultra.input) || !std::isnan(price.ultra.output);
+        price.estimated = jbool(value, "burndot_estimated") || jbool(value, "estimated");
+        const std::string id = name;
+        impl_->models.emplace(id, std::move(price));
+        impl_->by_lower.emplace(lower_ascii(id), id);
+    }
+    if (impl_->models.empty()) {
+        error = "Price snapshot has no usable model rates";
+        return false;
+    }
+    return true;
+}
+
+bool PriceTable::load_file(const std::filesystem::path& path, std::string& error) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) {
+        error = "Could not open price snapshot";
+        return false;
+    }
+    std::ostringstream buffer;
+    buffer << input.rdbuf();
+    return load_json(buffer.str(), error);
+}
+
+#include "embedded_prices.inc"
+
+std::string embedded_prices_text() {
+    return std::string(reinterpret_cast<const char*>(kEmbeddedPrices), kEmbeddedPricesSize);
+}
+
+bool PriceTable::load_embedded() {
+    std::string error;
+    return load_json(embedded_prices_text(), error);
+}
+
+std::size_t PriceTable::size() const { return impl_->models.size(); }
+
+namespace {
+
+#include "cn_holidays.inc"
+
+bool beijing_holiday(int ymd) { return std::binary_search(std::begin(kCnOffDays), std::end(kCnOffDays), ymd); }
+
+bool beijing_makeup(int ymd) { return std::binary_search(std::begin(kCnWorkDays), std::end(kCnWorkDays), ymd); }
+
+CivilDate utc_date(std::int64_t epoch_ms) {
+    TimeZone utc;
+    std::string error;
+    TimeZone::parse("UTC", utc, error);
+    return utc.to_local_date(epoch_ms);
+}
+
+}  // namespace
+
+int cn_holiday_last_year() { return kCnHolidayLastYear; }
+
+bool deepseek_is_peak(std::int64_t epoch_ms, bool exclude_cn_holidays) {
+    if (epoch_ms < 0) epoch_ms = 0;
+    const std::int64_t sec = epoch_ms / 1000;
+    const int hour = static_cast<int>((sec % 86400) / 3600);
+    const bool peak_hour = (hour >= 1 && hour < 4) || (hour >= 6 && hour < 10);
+    const CivilDate utc = utc_date(epoch_ms);
+    const bool weekday = weekday_monday0(utc) <= 4;
+    if (!exclude_cn_holidays) return weekday && peak_hour;
+    const CivilDate china = utc_date(epoch_ms + 8LL * 3600 * 1000);
+    const int china_ymd = china.year * 10000 + china.month * 100 + china.day;
+    if (beijing_holiday(china_ymd)) return false;
+    if (beijing_makeup(china_ymd)) return peak_hour;
+    return weekday && peak_hour;
+}
+
+namespace {
+
+bool deepseek_provider(std::string_view provider) {
+    if (provider.empty()) return true;
+    std::string lower(provider);
+    for (char& c : lower) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    }
+    return lower == "deepseek" || lower.rfind("deepseek-", 0) == 0;
+}
+
+struct DsRate {
+    const char* id;
+    double hit_peak;
+    double miss_peak;
+    double out_peak;
+};
+
+// USD per token at the peak rate. Off-peak is half. Retrieved 2026-12-01 from
+// https://api-docs.deepseek.com/quick_start/pricing/ (page dated through the 2026-09-10 flash prices).
+const DsRate kDeepSeek[] = {
+    {"deepseek-flash", 0.006 / 1000000.0, 0.30 / 1000000.0, 1.2 / 1000000.0},
+    {"deepseek-v4-flash", 0.006 / 1000000.0, 0.30 / 1000000.0, 1.2 / 1000000.0},
+    {"deepseek-v4-flash-vision-exp", 0.006 / 1000000.0, 0.30 / 1000000.0, 1.2 / 1000000.0},
+    {"deepseek-v4-pro", 0.044 / 1000000.0, 1.32 / 1000000.0, 3.96 / 1000000.0},
+};
+
+const DsRate* deepseek_lookup(const std::string& lower) {
+    for (const auto& rate : kDeepSeek) {
+        if (lower == rate.id) return &rate;
+    }
+    return nullptr;
+}
+
+const DsRate* deepseek_rate(std::string_view model) {
+    std::string lower(model);
+    for (char& c : lower) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    }
+    if (const DsRate* rate = deepseek_lookup(lower)) return rate;
+    // Pi logs a route id such as deepseek/deepseek-flash. The official row is the part after the slash.
+    const auto slash = lower.rfind('/');
+    if (slash == std::string::npos || slash + 1 >= lower.size()) return nullptr;
+    return deepseek_lookup(lower.substr(slash + 1));
+}
+
+}  // namespace
+
+PriceTable::Quote PriceTable::cost_for(const UsageRecord& record, std::string_view tier,
+                                       bool exclude_cn_holidays) const {
+    if (const DsRate* rate = deepseek_provider(record.route_provider) ? deepseek_rate(record.model) : nullptr) {
+        Quote quote;
+        const double scale = deepseek_is_peak(record.timestamp_ms, exclude_cn_holidays) ? 1.0 : 0.5;
+        quote.found = true;
+        quote.estimated = true;
+        quote.usd = static_cast<double>(record.cache_read_tokens) * rate->hit_peak * scale +
+                    (static_cast<double>(record.input_tokens) + static_cast<double>(record.cache_creation_tokens)) *
+                        rate->miss_peak * scale +
+                    static_cast<double>(record.output_tokens) * rate->out_peak * scale;
+        return quote;
+    }
+    Quote quote;
+    const ModelPrice* price = nullptr;
+    for (const auto& name : candidates_for(price_identity(record))) {
+        if (auto it = impl_->models.find(name); it != impl_->models.end()) {
+            price = &it->second;
+            break;
+        }
+        if (auto it = impl_->by_lower.find(lower_ascii(name)); it != impl_->by_lower.end()) {
+            price = &impl_->models.find(it->second)->second;
+            break;
+        }
+    }
+    if (!price) return quote;
+
+    const TokenRates* overlay = nullptr;
+    if (tier == "fast" && price->has_fast)
+        overlay = &price->fast;
+    else if (tier == "flex" && price->has_flex)
+        overlay = &price->flex;
+    else if (tier == "ultrafast" && price->has_ultra)
+        overlay = &price->ultra;
+
+    const int threshold = overlay && overlay->long_threshold ? overlay->long_threshold : price->standard.long_threshold;
+    const bool long_context = record.source != Source::Grok && threshold > 0 && prompt_tokens(record) > threshold;
+
+    double input = pick(overlay, overlay ? overlay->input : kNaN, price->standard.input);
+    double output = pick(overlay, overlay ? overlay->output : kNaN, price->standard.output);
+    double cache_read = pick(overlay, overlay ? overlay->cache_read : kNaN, price->standard.cache_read);
+    double cache_write = pick(overlay, overlay ? overlay->cache_write : kNaN, price->standard.cache_write);
+    double cache_1h = pick(overlay, overlay ? overlay->cache_write_1h : kNaN, price->standard.cache_write_1h);
+    if (long_context) {
+        const double input_long = pick(overlay, overlay ? overlay->input_long : kNaN, price->standard.input_long);
+        const double output_long = pick(overlay, overlay ? overlay->output_long : kNaN, price->standard.output_long);
+        const double read_long =
+            pick(overlay, overlay ? overlay->cache_read_long : kNaN, price->standard.cache_read_long);
+        const double write_long =
+            pick(overlay, overlay ? overlay->cache_write_long : kNaN, price->standard.cache_write_long);
+        const double hour_long =
+            pick(overlay, overlay ? overlay->cache_write_1h_long : kNaN, price->standard.cache_write_1h_long);
+        if (!std::isnan(input_long)) input = input_long;
+        if (!std::isnan(output_long)) output = output_long;
+        if (!std::isnan(read_long)) cache_read = read_long;
+        if (!std::isnan(write_long)) cache_write = write_long;
+        if (!std::isnan(hour_long)) cache_1h = hour_long;
+    }
+    if (std::isnan(input) || std::isnan(output)) return quote;
+    if (std::isnan(cache_read)) cache_read = record.source == Source::Claude ? input * 0.1 : input;
+    if (std::isnan(cache_write)) cache_write = record.source == Source::Claude ? input * 1.25 : input;
+    if (std::isnan(cache_1h)) cache_1h = record.source == Source::Claude ? input * 2.0 : cache_write;
+    // Pi keeps the one-hour write count but prices every write at the ordinary write rate.
+    if (record.source == Source::Pi) cache_1h = cache_write;
+
+    const std::int64_t one_hour = std::min(record.cache_creation_1h_tokens, record.cache_creation_tokens);
+    const std::int64_t five_minute = record.cache_creation_tokens - one_hour;
+    quote.found = true;
+    quote.estimated = price->estimated;
+    quote.usd = static_cast<double>(record.input_tokens) * input + static_cast<double>(record.output_tokens) * output +
+                static_cast<double>(record.cache_read_tokens) * cache_read +
+                static_cast<double>(five_minute) * cache_write + static_cast<double>(one_hour) * cache_1h;
+    return quote;
+}
+
+}  // namespace burndot

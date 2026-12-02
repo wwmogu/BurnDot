@@ -1,0 +1,215 @@
+cmake_minimum_required(VERSION 3.20)
+project(burndot VERSION 0.5.1 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_C_STANDARD 11)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
+# Sources are UTF-8 without a BOM (src/i18n.cpp holds Chinese literals). Without /utf-8 MSVC
+# decodes them with the system code page. Not passed to the resource compiler.
+if(MSVC)
+  add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/utf-8>)
+endif()
+
+# Vendored zstd, trimmed to common/, compress/ and decompress/. The programs only decompress
+# (.jsonl.zst Codex logs); the compressor is built for the tests alone.
+set(ZSTD_LIB ${CMAKE_SOURCE_DIR}/third_party/zstd/lib)
+set(ZSTD_DEFINITIONS ZSTD_LEGACY_SUPPORT=0 ZSTD_DISABLE_ASM=1 XXH_NAMESPACE=ZSTD_)
+add_library(burndot_zstd STATIC
+  ${ZSTD_LIB}/common/debug.c
+  ${ZSTD_LIB}/common/entropy_common.c
+  ${ZSTD_LIB}/common/error_private.c
+  ${ZSTD_LIB}/common/fse_decompress.c
+  ${ZSTD_LIB}/common/xxhash.c
+  ${ZSTD_LIB}/common/zstd_common.c
+  ${ZSTD_LIB}/decompress/huf_decompress.c
+  ${ZSTD_LIB}/decompress/zstd_ddict.c
+  ${ZSTD_LIB}/decompress/zstd_decompress_block.c
+  ${ZSTD_LIB}/decompress/zstd_decompress.c
+)
+target_include_directories(burndot_zstd PUBLIC ${ZSTD_LIB})
+target_compile_definitions(burndot_zstd PRIVATE ${ZSTD_DEFINITIONS})
+add_library(burndot_zstd_compress STATIC EXCLUDE_FROM_ALL
+  ${ZSTD_LIB}/compress/fse_compress.c
+  ${ZSTD_LIB}/compress/hist.c
+  ${ZSTD_LIB}/compress/huf_compress.c
+  ${ZSTD_LIB}/compress/zstd_compress.c
+  ${ZSTD_LIB}/compress/zstd_compress_literals.c
+  ${ZSTD_LIB}/compress/zstd_compress_sequences.c
+  ${ZSTD_LIB}/compress/zstd_compress_superblock.c
+  ${ZSTD_LIB}/compress/zstd_double_fast.c
+  ${ZSTD_LIB}/compress/zstd_fast.c
+  ${ZSTD_LIB}/compress/zstd_lazy.c
+  ${ZSTD_LIB}/compress/zstd_ldm.c
+  ${ZSTD_LIB}/compress/zstd_opt.c
+)
+target_compile_definitions(burndot_zstd_compress PRIVATE ${ZSTD_DEFINITIONS})
+target_link_libraries(burndot_zstd_compress PUBLIC burndot_zstd)
+if(MSVC)
+  target_compile_options(burndot_zstd PRIVATE /W0)
+  target_compile_options(burndot_zstd_compress PRIVATE /W0)
+else()
+  target_compile_options(burndot_zstd PRIVATE -w)
+  target_compile_options(burndot_zstd_compress PRIVATE -w)
+endif()
+
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
+set(EMBEDDED_PRICES_INC ${CMAKE_CURRENT_BINARY_DIR}/embedded_prices.inc)
+add_custom_command(
+  OUTPUT ${EMBEDDED_PRICES_INC}
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/embed_prices.py
+          ${CMAKE_SOURCE_DIR}/data/model_prices.json ${EMBEDDED_PRICES_INC}
+  DEPENDS ${CMAKE_SOURCE_DIR}/data/model_prices.json ${CMAKE_SOURCE_DIR}/scripts/embed_prices.py
+  VERBATIM
+)
+
+set(EMBEDDED_TZ_INC ${CMAKE_CURRENT_BINARY_DIR}/embedded_tz.inc)
+add_custom_command(
+  OUTPUT ${EMBEDDED_TZ_INC}
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/embed_blob.py
+          ${CMAKE_SOURCE_DIR}/data/tzdata.bin ${EMBEDDED_TZ_INC} kEmbeddedTz
+  DEPENDS ${CMAKE_SOURCE_DIR}/data/tzdata.bin ${CMAKE_SOURCE_DIR}/scripts/embed_blob.py
+  VERBATIM
+)
+
+set(CORE_SOURCES
+  src/names.cpp
+  src/time.cpp
+  src/files.cpp
+  src/claude.cpp
+  src/codex.cpp
+  src/grok.cpp
+  src/pi.cpp
+  src/dsh.cpp
+  src/pricing.cpp
+  src/report.cpp
+  src/panel_model.cpp
+  src/load.cpp
+  src/price_update.cpp
+  src/i18n.cpp
+  src/paths.cpp
+  third_party/yyjson/yyjson.c
+)
+add_library(burndot_core STATIC ${CORE_SOURCES})
+add_dependencies(burndot_core embed_prices embed_tz)
+target_include_directories(burndot_core
+  PUBLIC include
+  PRIVATE src third_party/yyjson ${CMAKE_CURRENT_BINARY_DIR}
+)
+add_custom_target(embed_prices DEPENDS ${EMBEDDED_PRICES_INC})
+add_custom_target(embed_tz DEPENDS ${EMBEDDED_TZ_INC})
+set_source_files_properties(src/pricing.cpp PROPERTIES OBJECT_DEPENDS ${EMBEDDED_PRICES_INC})
+set_source_files_properties(src/time.cpp PROPERTIES OBJECT_DEPENDS ${EMBEDDED_TZ_INC})
+target_link_libraries(burndot_core PUBLIC burndot_zstd)
+if(NOT WIN32)
+  find_package(Threads REQUIRED)
+  target_link_libraries(burndot_core PUBLIC Threads::Threads)
+endif()
+if(WIN32)
+  target_link_libraries(burndot_core PUBLIC winhttp)
+else()
+  find_package(CURL REQUIRED)
+  target_link_libraries(burndot_core PUBLIC CURL::libcurl)
+endif()
+if(MSVC)
+  target_compile_options(burndot_core PRIVATE /W4)
+else()
+  target_compile_options(burndot_core PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+set_source_files_properties(third_party/yyjson/yyjson.c PROPERTIES COMPILE_OPTIONS "-w")
+if(MSVC)
+  set_source_files_properties(third_party/yyjson/yyjson.c PROPERTIES COMPILE_OPTIONS "/W0")
+endif()
+
+# Two Windows programs. burndot.exe is the GUI subsystem floating ball and does
+# not run commands. burndot-cli.exe is the console subsystem and owns stdout.
+# A console subsystem is what makes `> file` and pipes work. No handle rebinding.
+if(WIN32)
+  # The manifest version is filled in from the project version.
+  set(BURNDOT_MANIFEST "${CMAKE_CURRENT_BINARY_DIR}/app.manifest")
+  configure_file(ui/app.manifest.in ${BURNDOT_MANIFEST} @ONLY)
+  string(REPLACE "." "," BURNDOT_VERSION_CSV "${PROJECT_VERSION}")
+  # The copyright line in the file properties comes from LICENSE, so the owner is named in one place.
+  file(STRINGS LICENSE BURNDOT_COPYRIGHT REGEX "^Copyright \\(c\\)" LIMIT_COUNT 1)
+  set(BURNDOT_ICON "${CMAKE_SOURCE_DIR}/ui/burndot.ico")
+  configure_file(ui/app.rc.in ${CMAKE_CURRENT_BINARY_DIR}/burndot.rc @ONLY)
+  configure_file(ui/version.rc.in ${CMAKE_CURRENT_BINARY_DIR}/burndot_version.rc @ONLY)
+  add_executable(burndot WIN32
+    ui/win_app.cpp ui/ball_window.cpp ui/panel_window.cpp ui/details_window.cpp
+    ui/settings_window.cpp ui/report_window.cpp ui/dialog_paint.cpp ui/action_strip.cpp
+    ui/dpi.cpp ui/surface.cpp ui/panel_paint.cpp ui/source_row.cpp ui/access.cpp
+    ${CMAKE_CURRENT_BINARY_DIR}/burndot.rc
+    ${CMAKE_CURRENT_BINARY_DIR}/burndot_version.rc)
+  add_executable(burndot-cli cli/cli.cpp cli/win_main.cpp ${CMAKE_CURRENT_BINARY_DIR}/burndot_version.rc)
+else()
+  add_executable(burndot cli/cli.cpp cli/posix_main.cpp)
+endif()
+target_link_libraries(burndot PRIVATE burndot_core)
+target_include_directories(burndot PRIVATE src third_party/yyjson)
+if(WIN32)
+  target_compile_definitions(burndot PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE _WIN32_WINNT=0x0A00
+  )
+  target_link_libraries(burndot PRIVATE d2d1 dwrite windowscodecs ole32 oleaut32 uuid shell32 comctl32 gdi32 user32 uxtheme dwmapi)
+  target_link_libraries(burndot-cli PRIVATE burndot_core shell32)
+  target_include_directories(burndot-cli PRIVATE src third_party/yyjson)
+  target_compile_definitions(burndot-cli PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE _WIN32_WINNT=0x0A00
+  )
+  if(MINGW)
+    target_link_options(burndot PRIVATE -static-libgcc -static-libstdc++ -mwindows)
+    target_link_options(burndot-cli PRIVATE -static-libgcc -static-libstdc++ -mconsole)
+    target_compile_options(burndot PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(burndot-cli PRIVATE -Wall -Wextra -Wpedantic)
+  endif()
+  # The resource script already embeds the DPI manifest. MSVC would add a second one.
+  # The console program has no resource script, so it keeps the linker's default manifest.
+  if(MSVC)
+    target_link_options(burndot PRIVATE "/MANIFEST:NO")
+    target_compile_options(burndot PRIVATE /W4)
+    target_compile_options(burndot-cli PRIVATE /W4)
+  endif()
+else()
+  target_compile_options(burndot PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# Tests cover the core library on every platform. tests/test_privacy.cpp runs the command-line
+# program through a POSIX shell, so it is left out on Windows.
+enable_testing()
+set(TEST_SOURCES
+  tests/test_main.cpp
+  tests/test_claude.cpp
+  tests/test_codex_grok.cpp
+  tests/test_report.cpp
+  tests/test_geometry.cpp
+  tests/test_sources.cpp
+  tests/test_fixes.cpp
+  tests/test_panel_model.cpp
+)
+if(NOT WIN32)
+  list(APPEND TEST_SOURCES tests/test_privacy.cpp)
+endif()
+add_executable(burndot_tests ${TEST_SOURCES})
+target_link_libraries(burndot_tests PRIVATE burndot_core burndot_zstd_compress)
+target_include_directories(burndot_tests PRIVATE ${CMAKE_CURRENT_BINARY_DIR} tests)
+target_compile_definitions(burndot_tests PRIVATE BURNDOT_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+if(MSVC)
+  target_compile_options(burndot_tests PRIVATE /W4)
+  target_compile_definitions(burndot_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+else()
+  target_compile_options(burndot_tests PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+if(NOT WIN32)
+  file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/cli_path.h
+       CONTENT "#define BURNDOT_CLI R\"($<TARGET_FILE:burndot>)\"\n")
+  add_dependencies(burndot_tests burndot)
+endif()
+add_test(NAME unit COMMAND burndot_tests)
+# The privacy gate (network isolation and personal data) also runs with the tests.
+add_test(NAME privacy COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_privacy.py)

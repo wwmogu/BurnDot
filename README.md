@@ -1,0 +1,160 @@
+<img src="assets/burndot.png" alt="BurnDot icon" width="96" align="right">
+
+# BurnDot
+
+**English** | [简体中文](README_CN.md)
+
+BurnDot reads the usage logs that coding agents already write on your own computer and shows how many tokens you used and an **estimated** cost. It runs offline, has no telemetry, and never uploads your usage.
+
+- **Windows:** a small floating ball on the screen edge (`burndot.exe`). Click it for a card with today, this week, and this month, per source. `burndot-cli.exe` prints the same numbers as text or JSON.
+- **Linux:** a command-line build (`burndot`) exists mainly for development and the test suite.
+
+<p>
+  <img src="assets/screenshot-panel.png" alt="The BurnDot card: today's estimated cost and tokens per source, with a 14-day chart" width="300">
+  <img src="assets/screenshot-ball-cost.png" alt="The floating ball showing today's estimated cost" width="72">
+  <img src="assets/screenshot-ball-tokens.png" alt="The floating ball showing today's tokens" width="72">
+</p>
+
+Supported sources:
+
+| Source | Where it reads (defaults) |
+| --- | --- |
+| Claude Code | `CLAUDE_CONFIG_DIR`, otherwise `~/.config/claude/projects` and `~/.claude/projects` |
+| Codex | `CODEX_HOME`, otherwise `~/.codex` (`sessions/` and `archived_sessions/`; `.jsonl` and `.jsonl.zst`) |
+| Grok Build | `GROK_HOME`, otherwise `~/.grok` (`sessions/**/updates.jsonl`) |
+| Pi | `PI_CODING_AGENT_SESSION_DIR`, `PI_CODING_AGENT_DIR/sessions`, `PI_AGENT_DIR/sessions`, otherwise `~/.pi/agent/sessions` |
+| DeepSeek Harness | `DSH_HOME`, otherwise `~/.dsh` (`sessions/`) |
+
+`~` is `USERPROFILE` on Windows and `HOME` on Linux. Costs are estimates and may differ from your bill. A model with no known price is flagged by name instead of being counted as free.
+
+> BurnDot is an independent project. It is not affiliated with, endorsed by, or sponsored by Anthropic, OpenAI, xAI, DeepSeek, or the authors of any other tool it reads. Claude, Claude Code, Codex, Grok, Grok Build, Pi, DeepSeek, and other names are trademarks of their respective owners and are used only to say which logs BurnDot can read.
+
+## Quick start with an AI agent
+
+Tell your coding agent (Claude Code, Codex, Cursor, or any other):
+
+```text
+Read https://raw.githubusercontent.com/wwmogu/BurnDot/main/AGENTS.md and help me install and run BurnDot.
+```
+
+To work on the code instead, clone the repository and tell the agent: `Read AGENTS.md, then help me with <task>`. [AGENTS.md](AGENTS.md) holds the install steps, the repository map, the build and test commands, and the rules a change must keep (no telemetry, no writes outside the chosen folder, synthetic test data only).
+
+## Install (Windows)
+
+1. Download the release zip and extract it anywhere. It contains `burndot.exe`, `burndot-cli.exe`, this README, the changelog, `LICENSE`, and `THIRD_PARTY_NOTICES.md`.
+2. Check the zip (`BurnDot-X.Y.Z-windows-x64.zip`) against the `SHA256SUMS.txt` file from the same release.
+3. Run `burndot.exe`.
+
+Notes:
+
+- **The executables are not code-signed.** Windows SmartScreen may warn that the publisher is unknown ("Windows protected your PC"). That is expected for an unsigned program. Verify the SHA256 sum, or build from source.
+- **Visual C++ runtime.** The MSVC build links the Microsoft C++ runtime dynamically. If Windows reports a missing `VCRUNTIME140.dll` or `MSVCP140.dll`, install the "Microsoft Visual C++ Redistributable (x64)" for Visual Studio 2015–2022.
+- Built for Windows 10 or later (`_WIN32_WINNT=0x0A00`). It has not been tested on Windows 10 specifically.
+
+On first launch BurnDot asks where to keep its cache and price snapshot: choose a folder, choose portable mode (`burndot-data` next to the program), or continue without saving. It writes nothing before you choose.
+
+## Using it
+
+**The ball.** Drag it anywhere; near the left, right, or top edge it docks and tucks half out of sight. Click for the card. Right-click for Refresh, Settings, Reset position, Report a problem, and Quit. A tray icon offers Show/Hide.
+
+**The card.** Tabs for Today, This week, and This month (More: Yesterday, Last 7 days, Last 30 days, This year, All, or a custom range). A switch picks the cost mode: Auto, Price table, or Logged only. Click a source to expand input, output, and cache counts and the top models. Details shows the same text as `--diagnose`.
+
+**Command line** (`burndot-cli.exe` on Windows, `burndot` on Linux):
+
+```text
+burndot-cli --help
+burndot-cli --json
+burndot-cli --json --report daily --timezone Asia/Shanghai
+burndot-cli --since 20260101 --until 20260131 --timezone UTC
+burndot-cli --claude /path/to/claude-config --no-cache
+burndot-cli --diagnose
+burndot-cli --data-dir C:\path\to\folder --update-prices
+```
+
+`burndot.exe` is the window only. Given any argument it prints one line telling you to run `burndot-cli.exe`.
+
+| Flag | Meaning |
+| --- | --- |
+| `--json`, `-j` | Stable JSON (`schemaVersion` 1) instead of text |
+| `--report all\|daily\|weekly\|monthly\|session` | Which section to print |
+| `--mode auto\|calculate\|display` | `auto`: Claude, Grok, and Pi use a cost recorded in the log (a logged cost of exactly 0 with tokens and a priced model uses the table); Codex uses the price table; DeepSeek Harness uses its own table. `calculate` always uses the table. `display` uses only recorded costs |
+| `--timezone` | `local`, `UTC`, `UTC+8`, `UTC+09:30`, or an IANA name such as `Australia/Adelaide`. An unknown name is an error |
+| `--start-of-week` | `monday` (default) through `sunday` |
+| `--since`, `--until` | Inclusive dates, `YYYYMMDD` or `YYYY-MM-DD` |
+| `--by-agent`, `--no-cost` | Per-agent breakdown; omit cost fields |
+| `--speed auto\|standard\|flex\|fast\|ultrafast` | Codex service tier. `auto` uses the tier recorded in the log |
+| `--exclude-cn-holidays` | Treat Chinese public holidays as off-peak for DeepSeek |
+| `--language en\|zh` | Language of the text summary |
+| `--data-dir`, `--portable`, `--remember-data-dir`, `--no-cache` | Where the cache and `prices.json` live, and whether to use the cache |
+| `--claude`, `--codex`, `--grok`, `--pi`, `--dsh` | Read these directories instead of the defaults (repeatable) |
+| `--diagnose` | Show the home directory, each searched folder, file counts, unopened logs, and per-source timing. No writes, no network |
+| `--update-prices`, `--price-url` | Download a public price list (see Privacy) |
+
+Exit codes: `0` ok (no logs is ok), `1` bad arguments, `2` bad timezone, mode, or week start, `3` price update failed or no data folder.
+
+## Privacy
+
+- **No telemetry, no analytics, no anonymous ID.** Usage is never uploaded.
+- **Offline by default.** The price table is embedded in the program (a subset of LiteLLM's public price list, MIT).
+- **The only network request** happens when you ask for it: `--update-prices`, or Settings → Update prices. It is an HTTPS GET of the public price list from `raw.githubusercontent.com` (default `https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json`; you can pass another `https` URL with `--price-url`). That server, and anything on the network path, can see your IP address and that a BurnDot client fetched the file. Nothing about your usage is sent. The download is capped at 32 MB and is checked for usable price rows before it replaces `prices.json`.
+- **Local files.** Nothing is written until you choose a data folder or portable mode. Then it writes `usage-cache.json`, `settings.json`, and `prices.json` there, plus a `burndot-home.txt` pointer next to the program. It does not fall back to AppData or `~/.config`. Delete the folder and the pointer file to remove everything.
+- **Your logs are only read**, never modified. Symlinks and junctions inside log folders are not followed (a log folder that is itself a link, such as a linked `~/.claude`, is read). Files that look like credentials (`auth.json`, cookies, tokens, keys) are not opened, and Codex `config.toml` is not read.
+- **Report a problem** builds a diagnostic on your machine, removes your home directory, other full paths, the account name, and transcript-like lines, and shows the text for you to edit. BurnDot never posts it; it only opens the GitHub issue page in your browser if you press the button.
+
+`scripts/check_privacy.py` and a unit test scan the sources for telemetry names and for HTTP clients outside `src/price_update.cpp`. That is a text check, not a proof; read the code if you need certainty.
+
+## Build from source
+
+Requirements: CMake 3.20+, a C++20 compiler, Python 3 (the price and time zone tables are embedded at build time). Linux also needs libcurl (for the price-update code).
+
+**Windows, MSVC (Visual Studio 2022):**
+
+```bat
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release
+```
+
+This produces `build\Release\burndot.exe` and `burndot-cli.exe`. `scripts\package_windows.ps1` builds a release zip with the license files (see "Releasing" in `CONTRIBUTING.md`).
+
+**Windows, MinGW cross-compile from Linux:**
+
+```sh
+cmake -S . -B build-mingw -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-toolchain.cmake -DCMAKE_BUILD_TYPE=Release
+cmake --build build-mingw
+```
+
+**Linux (CLI and tests):**
+
+```sh
+sudo apt install build-essential cmake ninja-build python3 libcurl4-openssl-dev
+cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
+cmake --build build
+./build/burndot_tests
+./build/burndot --help
+```
+
+The unit tests use synthetic logs only. On Windows run them with `ctest --test-dir build -C Release`; the tests that drive the command-line program through a shell (`tests/test_privacy.cpp`) are built on Linux only.
+
+## What is and is not verified
+
+- The unit tests (synthetic logs) pass on Linux with GCC.
+- The Windows executables build with MSVC 2022 and were checked by hand on one Windows PC: start-up, the card, Details, the report window, and the timezone box.
+- **Not verified:** screen readers (Narrator), the 100/125/150/200% DPI matrix, mixed-DPI monitors, a left-side taskbar, small work areas, high-contrast and reduced-motion modes, the drag/dock behavior in every case, Windows 10, and ARM64.
+- Totals were compared with ccusage 20.1.2 on synthetic logs for Claude, Codex, Pi, and DeepSeek Harness. They matched for tokens; known differences are listed under Known differences. No speed comparison was made and none is claimed.
+
+## Known differences and limits
+
+- DeepSeek prices use the official page as of 2026-12-01. `deepseek-chat` and `deepseek-reasoner` have no price and count as $0 (they are flagged, not guessed). Reasoning tokens are not billed again. The Chinese holiday table covers 2026 and 2027.
+- Weeks start on Monday by default (ccusage's Claude weekly report starts on Sunday; use `--start-of-week sunday`).
+- BurnDot skips Claude rows marked `isApiErrorMessage`; ccusage 20.1.2 counted them.
+- BurnDot accepts ISO-8601 and unix timestamps in Grok logs; ccusage 20.1.2 rejected the formats used in the synthetic test logs, so Grok totals can differ.
+- JSON daily rows use `period` (ccusage uses `date`) and always carry `schemaVersion`.
+- Codex `config.toml` is never read, so a service tier set only there is treated as standard unless the log records it.
+- Pi's `cacheWrite1h` is not priced separately.
+- Large Codex logs: a `.jsonl.zst` file that decompresses to more than 512 MB is skipped with a warning, so its usage is not counted. This is a known issue.
+
+## Contributing, security, license
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [CHANGELOG.md](CHANGELOG.md). BurnDot is MIT licensed ([LICENSE](LICENSE)); bundled third-party code and data are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+All project documentation is in English. Translated READMEs are separate files named `README_<LANG>.md`; a Chinese one is in [README_CN.md](README_CN.md). If a translation and this file disagree, this file is correct.

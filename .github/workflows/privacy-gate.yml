@@ -1,0 +1,21 @@
+# Privacy gate: fails when a push or pull request adds personal data or secrets
+# (home paths, machine names, e-mail addresses, tokens, logs, run-time files).
+# It runs on every push and every pull request and takes seconds; it does not build.
+# Make the "privacy-gate" check required in the branch protection rule for main.
+name: Privacy gate
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  privacy-gate:
+    name: privacy-gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Network and personal data scan
+        run: python3 scripts/check_privacy.py

@@ -1,0 +1,916 @@
+#include "burndot/burndot.hpp"
+
+#include "json_util.hpp"
+
+#include "zstd.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <cstring>
+#include <fstream>
+#include <sstream>
+#include <system_error>
+
+#include <stdio.h>
+
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0A00
+#endif
+#include <windows.h>
+#include <share.h>
+#else
+#include <dirent.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
+namespace burndot {
+namespace {
+
+std::string lower_copy(std::string text) {
+    for (char& c : text) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    }
+    return text;
+}
+
+bool blocked_name(const std::string& name) {
+    const std::string lowered = lower_copy(name);
+    static const char* exact[] = {
+        "auth.json", "credentials.json", ".credentials.json", "cookies.txt", "cookies.json", ".claude.json",
+        ".netrc",    "id_rsa",           "id_ed25519",        "token.json",  "secrets.json", "config.toml",
+    };
+    for (const char* item : exact) {
+        if (lowered == item) return true;
+    }
+    if (lowered.find("credential") != std::string::npos) return true;
+    if (lowered.find("cookie") != std::string::npos) return true;
+    if (lowered.find("password") != std::string::npos) return true;
+    if (lowered.size() >= 4 && lowered.compare(lowered.size() - 4, 4, ".pem") == 0) return true;
+    return false;
+}
+
+// The name filter applies to the file name only. Folder names such as a Claude project folder
+// ("-home-alice-cookie-clicker") are user text, so only exact credential folder names block a path.
+bool blocked_path(const std::filesystem::path& path) {
+    const auto parent = path.parent_path();
+    for (const auto& part : parent) {
+        const std::string name = lower_copy(path_to_utf8(part));
+        if (name == ".ssh" || name == "cookies" || name == "credentials") return true;
+    }
+    return blocked_name(path_to_utf8(path.filename()));
+}
+
+bool ends_with(const std::string& text, const char* suffix) {
+    const std::size_t n = std::strlen(suffix);
+    return text.size() >= n && text.compare(text.size() - n, n, suffix) == 0;
+}
+
+std::string trim_ends(std::string text) {
+    std::size_t begin = 0;
+    while (begin < text.size() && (text[begin] == ' ' || text[begin] == '\t' || text[begin] == '\r')) ++begin;
+    std::size_t end = text.size();
+    while (end > begin && (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\r')) --end;
+    return text.substr(begin, end - begin);
+}
+
+std::vector<std::string> split_list(const std::string& text) {
+    std::vector<std::string> parts;
+    std::string current;
+    for (char c : text) {
+        if (c == ',') {
+            current = trim_ends(std::move(current));
+            if (!current.empty()) parts.push_back(current);
+            current.clear();
+        } else {
+            current.push_back(c);
+        }
+    }
+    current = trim_ends(std::move(current));
+    if (!current.empty()) parts.push_back(current);
+    return parts;
+}
+
+std::filesystem::path expand_user(std::string text, const std::filesystem::path& home) {
+    if (text == "~") return home;
+    if (text.size() >= 2 && text[0] == '~' && (text[1] == '/' || text[1] == '\\')) {
+        return home / path_from_utf8(std::string_view(text).substr(2));
+    }
+    return path_from_utf8(text);
+}
+
+#if defined(_WIN32)
+std::string wide_utf8(const wchar_t* text) {
+    if (!text || !*text) return {};
+    const int size = WideCharToMultiByte(CP_UTF8, 0, text, -1, nullptr, 0, nullptr, nullptr);
+    if (size <= 1) return {};
+    std::string out(static_cast<std::size_t>(size - 1), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, text, -1, out.data(), size, nullptr, nullptr);
+    return out;
+}
+
+std::int64_t filetime_unix_ns(const FILETIME& stamp) {
+    ULARGE_INTEGER value;
+    value.LowPart = stamp.dwLowDateTime;
+    value.HighPart = stamp.dwHighDateTime;
+    constexpr std::uint64_t kEpoch = 116444736000000000ULL;
+    if (value.QuadPart < kEpoch) return 0;
+    return static_cast<std::int64_t>((value.QuadPart - kEpoch) * 100ULL);
+}
+#endif
+
+bool wanted_log(Source source, const std::string& filename) {
+    const std::string lower = lower_copy(filename);
+    const bool zst = ends_with(lower, ".jsonl.zst");
+    const bool jsonl = ends_with(lower, ".jsonl") || zst;
+    if (source == Source::Grok) return lower == "updates.jsonl";
+    if (source == Source::Codex) return jsonl;
+    return ends_with(lower, ".jsonl") && !zst;
+}
+
+bool skip_directory_name(const std::string& name) {
+    const std::string lower = lower_copy(name);
+    return lower == ".git" || lower == "node_modules" || lower == ".ssh" || lower == "credentials";
+}
+
+struct WalkTick {
+    int seen = 0;
+    const std::function<void(std::string_view)>* status = nullptr;
+    const char* label = "";
+};
+
+void tick_walk(WalkTick* tick) {
+    if (!tick) return;
+    ++tick->seen;
+    if (!tick->status || !*tick->status || tick->seen % 128 != 0) return;
+    (*tick->status)(std::string(tick->label) + " " + std::to_string(tick->seen));
+}
+
+// A log-like file that the credential filter refuses is reported, not dropped silently.
+// Returns 1 when the file is counted as listed and not opened.
+int note_blocked(const std::filesystem::path& path, Source source, std::vector<Warning>& warnings) {
+    Warning warning;
+    warning.path = path_to_utf8(path);
+    warning.message = "Skipped a log with a credential-like name";
+    warning.source = source;
+    warning.source_set = true;
+    warnings.push_back(std::move(warning));
+    return 1;
+}
+
+int consider_file(const std::filesystem::path& path, Source source, std::uintmax_t size, std::int64_t mtime_ns,
+                  std::int64_t mtime_unix_ms, const std::string& project, std::vector<LogFile>& out,
+                  std::vector<Warning>& warnings) {
+    const std::string filename = path_to_utf8(path.filename());
+    if (!wanted_log(source, filename)) return 0;
+    if (blocked_path(path)) return note_blocked(path, source, warnings);
+    LogFile file;
+    file.path = path;
+    file.source = source;
+    file.size = size;
+    file.mtime_ns = mtime_ns;
+    file.mtime_unix_ms = mtime_unix_ms;
+    if (source == Source::Claude) file.project = project;
+    if (source == Source::Grok) file.session_id = path_to_utf8(path.parent_path().filename());
+    out.push_back(std::move(file));
+    return 0;
+}
+
+#if defined(_WIN32)
+// Win32 file calls fail on paths of MAX_PATH (260) characters or more unless they carry the
+// \\?\ prefix, which needs an absolute path with backslashes and no "." or ".." parts.
+std::wstring win_api_path(const std::filesystem::path& path) {
+    std::wstring text = path.wstring();
+    if (text.size() < MAX_PATH - 12 || text.rfind(L"\\\\?\\", 0) == 0) return text;
+    std::error_code error;
+    auto absolute = std::filesystem::absolute(path, error);
+    if (error) return text;
+    text = absolute.lexically_normal().make_preferred().wstring();
+    if (text.rfind(L"\\\\", 0) == 0) return L"\\\\?\\UNC\\" + text.substr(2);
+    return L"\\\\?\\" + text;
+}
+
+void walk_files(const std::filesystem::path& root, const Source source, std::vector<LogFile>& out,
+                std::vector<Warning>& warnings, const std::wstring& project, int depth, int& blocked, WalkTick* tick) {
+    WIN32_FIND_DATAW data;
+    const std::wstring pattern = win_api_path(root) + L"\\*";
+    HANDLE handle = FindFirstFileExW(pattern.c_str(), FindExInfoBasic, &data, FindExSearchNameMatch, nullptr,
+                                     FIND_FIRST_EX_LARGE_FETCH);
+    if (handle == INVALID_HANDLE_VALUE) {
+        warnings.push_back({path_to_utf8(root), "Could not read directory"});
+        return;
+    }
+    do {
+        if (data.cFileName[0] == L'.' &&
+            (data.cFileName[1] == L'\0' || (data.cFileName[1] == L'.' && data.cFileName[2] == L'\0'))) {
+            continue;
+        }
+        const bool directory = (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+        const bool reparse = (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+        if (reparse) continue;
+        const auto child = root / data.cFileName;
+        const std::string name = wide_utf8(data.cFileName);
+        tick_walk(tick);
+        if (directory) {
+            if (skip_directory_name(name)) continue;
+            std::wstring next = project;
+            if (source == Source::Claude && depth == 0) next = data.cFileName;
+            walk_files(child, source, out, warnings, next, depth + 1, blocked, tick);
+            continue;
+        }
+        ULARGE_INTEGER bytes;
+        bytes.LowPart = data.nFileSizeLow;
+        bytes.HighPart = data.nFileSizeHigh;
+        const auto mtime_ns = filetime_unix_ns(data.ftLastWriteTime);
+        std::string project_utf8;
+        if (source == Source::Claude && !project.empty()) project_utf8 = wide_utf8(project.c_str());
+        blocked +=
+            consider_file(child, source, bytes.QuadPart, mtime_ns, mtime_ns / 1000000LL, project_utf8, out, warnings);
+    } while (FindNextFileW(handle, &data));
+    FindClose(handle);
+}
+#else
+void walk_files(const std::filesystem::path& root, const Source source, std::vector<LogFile>& out,
+                std::vector<Warning>& warnings, const std::string& project, int depth, int& blocked, WalkTick* tick) {
+    DIR* directory = opendir(root.c_str());
+    if (!directory) {
+        warnings.push_back({path_to_utf8(root), "Could not read directory"});
+        return;
+    }
+    while (dirent* entry = readdir(directory)) {
+        const char* name = entry->d_name;
+        if (name[0] == '.' && (name[1] == '\0' || (name[1] == '.' && name[2] == '\0'))) continue;
+        const auto child = root / name;
+        struct stat info;
+        if (fstatat(dirfd(directory), name, &info, AT_SYMLINK_NOFOLLOW) != 0) continue;
+        if (S_ISLNK(info.st_mode)) continue;
+        tick_walk(tick);
+        if (S_ISDIR(info.st_mode)) {
+            if (skip_directory_name(name)) continue;
+            std::string next = project;
+            if (source == Source::Claude && depth == 0) next = name;
+            walk_files(child, source, out, warnings, next, depth + 1, blocked, tick);
+            continue;
+        }
+        if (!S_ISREG(info.st_mode)) continue;
+        const auto mtime_ns = static_cast<std::int64_t>(info.st_mtim.tv_sec) * 1000000000LL +
+                              static_cast<std::int64_t>(info.st_mtim.tv_nsec);
+        blocked += consider_file(child, source, static_cast<std::uintmax_t>(info.st_size), mtime_ns,
+                                 mtime_ns / 1000000LL, project, out, warnings);
+    }
+    closedir(directory);
+}
+#endif
+
+// Returns the number of log-like files that were listed and refused by the credential filter.
+int walk_files(const std::filesystem::path& root, const Source source, std::vector<LogFile>& out,
+               std::vector<Warning>& warnings, WalkTick* tick) {
+    int blocked = 0;
+#if defined(_WIN32)
+    walk_files(root, source, out, warnings, std::wstring(), 0, blocked, tick);
+#else
+    walk_files(root, source, out, warnings, std::string(), 0, blocked, tick);
+#endif
+    return blocked;
+}
+
+std::filesystem::path claude_projects_dir(const std::filesystem::path& root) {
+    std::error_code error;
+    if (std::filesystem::is_directory(root / "projects", error)) return root / "projects";
+    return root;
+}
+
+struct CodexCandidate {
+    LogFile file;
+    std::string key;
+    bool archived = false;
+    bool compressed = false;
+};
+
+// UTF-8 with '/' separators on every platform. generic_string() uses the ANSI code page on Windows.
+std::string generic_utf8(const std::filesystem::path& path) {
+    std::string text = path_to_utf8(path);
+#if defined(_WIN32)
+    std::replace(text.begin(), text.end(), '\\', '/');
+#endif
+    return text;
+}
+
+std::string rollout_key(const std::filesystem::path& path) {
+    std::string name = generic_utf8(path);
+    if (ends_with(lower_copy(name), ".zst")) name.resize(name.size() - 4);
+    return name;
+}
+
+int collect_codex_home(const std::filesystem::path& home, std::vector<LogFile>& out, std::vector<Warning>& warnings,
+                       WalkTick* tick) {
+    std::error_code error;
+    const auto sessions = home / "sessions";
+    const auto archived = home / "archived_sessions";
+    const bool has_sessions = std::filesystem::is_directory(sessions, error);
+    const bool has_archived = std::filesystem::is_directory(archived, error);
+    std::vector<CodexCandidate> candidates;
+    int blocked = 0;
+    auto take = [&](const std::filesystem::path& root, bool is_archived) {
+        std::vector<LogFile> found;
+        blocked += walk_files(root, Source::Codex, found, warnings, tick);
+        for (auto& file : found) {
+            std::error_code rel_error;
+            auto relative = std::filesystem::relative(file.path, root, rel_error);
+            CodexCandidate candidate;
+            candidate.file = std::move(file);
+            candidate.archived = is_archived;
+            const auto name = lower_copy(path_to_utf8(candidate.file.path.filename()));
+            candidate.compressed = ends_with(name, ".jsonl.zst");
+            candidate.key = rel_error ? rollout_key(candidate.file.path) : rollout_key(relative);
+            candidates.push_back(std::move(candidate));
+        }
+    };
+    if (!has_sessions && !has_archived) {
+        take(home, false);
+    } else {
+        if (has_sessions) take(sessions, false);
+        if (has_archived) take(archived, true);
+    }
+    std::sort(candidates.begin(), candidates.end(), [](const CodexCandidate& a, const CodexCandidate& b) {
+        if (a.key != b.key) return a.key < b.key;
+        if (a.archived != b.archived) return !a.archived;
+        if (a.compressed != b.compressed) return !a.compressed;
+        return a.file.path < b.file.path;
+    });
+    int skipped = blocked;
+    for (std::size_t i = 0; i < candidates.size();) {
+        std::size_t j = i + 1;
+        while (j < candidates.size() && candidates[j].key == candidates[i].key) ++j;
+        const CodexCandidate* best = &candidates[i];
+        for (std::size_t k = i + 1; k < j; ++k) {
+            const auto& item = candidates[k];
+            if (best->archived && !item.archived)
+                best = &item;
+            else if (best->archived == item.archived && best->compressed && !item.compressed)
+                best = &item;
+        }
+        out.push_back(best->file);
+        skipped += static_cast<int>(j - i - 1);
+        i = j;
+    }
+    return skipped;
+}
+
+std::string read_file_bytes(const std::filesystem::path& path, std::uintmax_t offset, bool& rejected_tail,
+                            std::string& error) {
+    rejected_tail = false;
+    if (blocked_path(path)) {
+        error = "Refusing to read a credential-like path";
+        return {};
+    }
+#if defined(_WIN32)
+    const std::wstring api_path = win_api_path(path);
+    const DWORD attributes = GetFileAttributesW(api_path.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY) ||
+        (attributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+        error = "Refusing to read a non-regular file or a symlink";
+        return {};
+    }
+    // _wfopen_s denies write sharing, which fails on a log that an agent still holds open for appending.
+    FILE* file = _wfsopen(api_path.c_str(), L"rb", _SH_DENYNO);
+#else
+    struct stat info;
+    if (lstat(path.c_str(), &info) != 0 || S_ISLNK(info.st_mode) || !S_ISREG(info.st_mode)) {
+        error = "Refusing to read a non-regular file or a symlink";
+        return {};
+    }
+    FILE* file = std::fopen(path.c_str(), "rb");
+#endif
+    if (!file) {
+        error = "Could not open file";
+        return {};
+    }
+#if defined(_WIN32)
+    if (_fseeki64(file, 0, SEEK_END) != 0) {
+        std::fclose(file);
+        error = "Could not read file";
+        return {};
+    }
+    const auto length = _ftelli64(file);
+#else
+    if (fseeko(file, 0, SEEK_END) != 0) {
+        std::fclose(file);
+        error = "Could not read file";
+        return {};
+    }
+    const auto length = ftello(file);
+#endif
+    if (length < 0) {
+        std::fclose(file);
+        error = "Could not read file";
+        return {};
+    }
+    if (offset > static_cast<std::uintmax_t>(length)) {
+        std::fclose(file);
+        rejected_tail = true;
+        error = "Tail is not on a line boundary";
+        return {};
+    }
+    if (offset > 0) {
+#if defined(_WIN32)
+        const int seek = _fseeki64(file, static_cast<__int64>(offset) - 1, SEEK_SET);
+#else
+        const int seek = fseeko(file, static_cast<off_t>(offset) - 1, SEEK_SET);
+#endif
+        const int marker = seek == 0 ? std::fgetc(file) : EOF;
+        if (marker != '\n' && marker != '\r') {
+            std::fclose(file);
+            rejected_tail = true;
+            error = "Tail is not on a line boundary";
+            return {};
+        }
+    } else {
+#if defined(_WIN32)
+        _fseeki64(file, 0, SEEK_SET);
+#else
+        fseeko(file, 0, SEEK_SET);
+#endif
+    }
+    const auto remaining = static_cast<std::uintmax_t>(length) - offset;
+    std::string bytes(static_cast<std::size_t>(remaining), '\0');
+    std::size_t got = 0;
+    while (got < bytes.size()) {
+        const std::size_t n = std::fread(bytes.data() + got, 1, bytes.size() - got, file);
+        if (n == 0) break;
+        got += n;
+    }
+    std::fclose(file);
+    if (got != bytes.size()) {
+        error = "Could not read file";
+        return {};
+    }
+    return bytes;
+}
+
+bool blank_text(const std::string& text) {
+    for (char c : text) {
+        if (c != ' ' && c != '\t' && c != '\r' && c != '\n') return false;
+    }
+    return true;
+}
+
+std::string trim_copy(std::string text) {
+    std::size_t begin = 0;
+    while (begin < text.size() && (text[begin] == ' ' || text[begin] == '\t')) ++begin;
+    std::size_t end = text.size();
+    while (end > begin && (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\r')) --end;
+    return text.substr(begin, end - begin);
+}
+
+void add_file_stat(LogFile& file, const std::filesystem::path& path) {
+#if defined(_WIN32)
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    if (!GetFileAttributesExW(win_api_path(path).c_str(), GetFileExInfoStandard, &data)) return;
+    ULARGE_INTEGER size;
+    size.LowPart = data.nFileSizeLow;
+    size.HighPart = data.nFileSizeHigh;
+    file.size = static_cast<std::uintmax_t>(size.QuadPart);
+    file.mtime_ns = filetime_unix_ns(data.ftLastWriteTime);
+    file.mtime_unix_ms = file.mtime_ns / 1000000LL;
+#else
+    struct stat info;
+    if (stat(path.c_str(), &info) != 0) return;
+    file.size = static_cast<std::uintmax_t>(info.st_size);
+    file.mtime_ns =
+        static_cast<std::int64_t>(info.st_mtim.tv_sec) * 1000000000LL + static_cast<std::int64_t>(info.st_mtim.tv_nsec);
+    file.mtime_unix_ms = file.mtime_ns / 1000000LL;
+#endif
+}
+
+int collect_pi(const std::filesystem::path& root, std::vector<LogFile>& out, std::vector<Warning>& warnings,
+               WalkTick* tick) {
+    std::error_code error;
+    if (!std::filesystem::is_directory(root, error)) return 0;
+    int blocked = 0;
+    const auto options = std::filesystem::directory_options::skip_permission_denied;
+    for (std::filesystem::recursive_directory_iterator it(root, options, error), end; it != end; it.increment(error)) {
+        tick_walk(tick);
+        if (error) {
+            warnings.push_back({path_to_utf8(root), "Could not list a Pi session directory"});
+            error.clear();
+            continue;
+        }
+        if (it->is_symlink(error) || !it->is_regular_file(error)) continue;
+        const std::string name = lower_copy(path_to_utf8(it->path().filename()));
+        if (!ends_with(name, ".jsonl") || ends_with(name, ".jsonl.zst") || ends_with(name, ".jsonl.zstd")) continue;
+        if (blocked_path(it->path())) {
+            blocked += note_blocked(it->path(), Source::Pi, warnings);
+            continue;
+        }
+        LogFile file;
+        file.path = it->path();
+        file.source = Source::Pi;
+        file.project = path_to_utf8(it->path().parent_path().filename());
+        add_file_stat(file, it->path());
+        out.push_back(std::move(file));
+    }
+    return blocked;
+}
+
+struct DshCandidate {
+    std::int64_t version = 0;
+    bool zstd = false;
+    std::filesystem::path path;
+};
+
+bool dsh_generation(const std::string& filename, DshCandidate& out) {
+    std::string lower = lower_copy(filename);
+    bool zstd = false;
+    if (ends_with(lower, ".jsonl.zstd")) {
+        zstd = true;
+        lower.resize(lower.size() - 5);
+    } else if (ends_with(lower, ".jsonl.zst")) {
+        zstd = true;
+        lower.resize(lower.size() - 4);
+    }
+    if (!ends_with(lower, ".jsonl")) return false;
+    const std::string stem = lower.substr(0, lower.size() - 6);
+    std::int64_t version = 0;
+    if (stem == "session") {
+        version = 0;
+    } else if (stem.rfind("session.v", 0) == 0) {
+        const std::string digits = stem.substr(9);
+        if (digits.empty()) return false;
+        for (char c : digits) {
+            if (c < '0' || c > '9') return false;
+            const int digit = c - '0';
+            if (version > (INT64_MAX - digit) / 10) return false;
+            version = version * 10 + digit;
+        }
+    } else {
+        return false;
+    }
+    out.version = version;
+    out.zstd = zstd;
+    return true;
+}
+
+int consider_dsh_dir(const std::filesystem::path& dir, std::vector<LogFile>& out, std::vector<Warning>& warnings) {
+    std::error_code error;
+    int blocked = 0;
+    std::vector<DshCandidate> found;
+    for (std::filesystem::directory_iterator it(dir, std::filesystem::directory_options::skip_permission_denied, error),
+         end;
+         it != end; it.increment(error)) {
+        if (error) {
+            error.clear();
+            break;
+        }
+        if (it->is_symlink(error) || !it->is_regular_file(error)) continue;
+        DshCandidate candidate;
+        if (!dsh_generation(path_to_utf8(it->path().filename()), candidate)) continue;
+        if (blocked_path(it->path())) {
+            blocked += note_blocked(it->path(), Source::Dsh, warnings);
+            continue;
+        }
+        candidate.path = it->path();
+        found.push_back(std::move(candidate));
+    }
+    const std::string folder = path_to_utf8(dir.filename());
+    const bool session_dir = folder == "session" || folder.rfind("session-", 0) == 0;
+    if (found.empty()) {
+        if (blocked > 0) return blocked;
+        if (session_dir) {
+            warnings.push_back({path_to_utf8(dir), "No jsonl session log"});
+            return 1;
+        }
+        return 0;
+    }
+    const DshCandidate* best = &found[0];
+    for (const auto& candidate : found) {
+        if (candidate.version > best->version ||
+            (candidate.version == best->version && best->zstd && !candidate.zstd)) {
+            best = &candidate;
+        }
+    }
+    LogFile file;
+    file.path = best->path;
+    file.source = Source::Dsh;
+    file.project = path_to_utf8(dir.parent_path().filename());
+    file.session_id = folder;
+    add_file_stat(file, best->path);
+    out.push_back(std::move(file));
+    return blocked + static_cast<int>(found.size() - 1);
+}
+
+int collect_dsh(const std::filesystem::path& sessions, std::vector<LogFile>& out, std::vector<Warning>& warnings,
+                WalkTick* tick) {
+    std::error_code error;
+    if (!std::filesystem::is_directory(sessions, error)) return 0;
+    int skipped = consider_dsh_dir(sessions, out, warnings);
+    const auto options = std::filesystem::directory_options::skip_permission_denied;
+    for (std::filesystem::recursive_directory_iterator it(sessions, options, error), end; it != end;
+         it.increment(error)) {
+        tick_walk(tick);
+        if (error) {
+            error.clear();
+            continue;
+        }
+        if (it->is_symlink(error) || !it->is_directory(error)) continue;
+        skipped += consider_dsh_dir(it->path(), out, warnings);
+    }
+    return skipped;
+}
+
+}  // namespace
+
+ZstdResult decompress_zstd(std::string_view compressed) {
+    ZstdResult decoded;
+    if (compressed.empty()) {
+        decoded.error = "Empty zstd buffer";
+        return decoded;
+    }
+    ZSTD_DCtx* context = ZSTD_createDCtx();
+    if (!context) {
+        decoded.error = "Could not create a zstd decoder";
+        return decoded;
+    }
+    std::string output(ZSTD_DStreamOutSize(), '\0');
+    ZSTD_inBuffer input{compressed.data(), compressed.size(), 0};
+    std::size_t produced = 0;
+    std::size_t last_complete = 0;
+    while (input.pos < input.size) {
+        if (output.size() - produced < ZSTD_DStreamOutSize()) output.resize(produced + ZSTD_DStreamOutSize());
+        ZSTD_outBuffer out{output.data() + produced, output.size() - produced, 0};
+        const std::size_t before = input.pos;
+        const std::size_t result = ZSTD_decompressStream(context, &out, &input);
+        produced += out.pos;
+        if (ZSTD_isError(result)) {
+            ZSTD_freeDCtx(context);
+            if (produced > 0) {
+                decoded.ok = true;
+                decoded.dropped_bytes = compressed.size() - (last_complete > 0 ? last_complete : before);
+                if (decoded.dropped_bytes == 0) decoded.dropped_bytes = compressed.size() - input.pos;
+                decoded.error = ZSTD_getErrorName(result);
+                decoded.text.assign(output.data(), produced);
+                return decoded;
+            }
+            decoded.error = ZSTD_getErrorName(result);
+            return decoded;
+        }
+        if (produced > 512ull * 1024ull * 1024ull) {
+            ZSTD_freeDCtx(context);
+            decoded.error = "Decompressed log is larger than 512MB";
+            return decoded;
+        }
+        if (result == 0) last_complete = input.pos;
+        if (input.pos >= input.size) {
+            if (result != 0) {
+                ZSTD_freeDCtx(context);
+                if (produced > 0) {
+                    decoded.ok = true;
+                    decoded.dropped_bytes = compressed.size() - last_complete;
+                    if (decoded.dropped_bytes == 0) decoded.dropped_bytes = compressed.size();
+                    decoded.error = "truncated zstd frame";
+                    decoded.text.assign(output.data(), produced);
+                    return decoded;
+                }
+                decoded.error = "truncated zstd frame";
+                return decoded;
+            }
+            break;
+        }
+    }
+    ZSTD_freeDCtx(context);
+    decoded.ok = true;
+    decoded.text.assign(output.data(), produced);
+    return decoded;
+}
+
+DiscoverResult discover_logs(const DiscoverOptions& options) {
+    DiscoverResult result;
+    result.home = path_to_utf8(options.home);
+    result.home_missing = options.home.empty();
+    auto record = [&](Source source, const std::filesystem::path& path, int before) {
+        SearchedDir dir;
+        dir.source = source;
+        dir.path = path_to_utf8(path);
+        std::error_code error;
+        dir.exists = std::filesystem::is_directory(path, error);
+        dir.files = static_cast<int>(result.files.size()) - before;
+        result.searched.push_back(std::move(dir));
+    };
+    auto millis = [](std::chrono::steady_clock::time_point start) {
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    };
+    auto note = [&](const std::string& text) {
+        if (options.on_status) options.on_status(text);
+    };
+    auto make_tick = [&](const char* label) {
+        WalkTick tick;
+        tick.status = options.on_status ? &options.on_status : nullptr;
+        tick.label = label;
+        return tick;
+    };
+    auto finish = [&](Source source, int files_before, std::chrono::steady_clock::time_point start) {
+        const int slot = static_cast<int>(source);
+        result.discover_ms[slot] = millis(start);
+        note(std::string("discover ") + source_name(source) + " files " +
+             std::to_string(static_cast<int>(result.files.size()) - files_before) + " not_opened " +
+             std::to_string(result.not_opened[slot]));
+    };
+    if (options.load_claude) {
+        note("discover claude");
+        WalkTick tick = make_tick("discover claude");
+        const auto start = std::chrono::steady_clock::now();
+        const int files_before = static_cast<int>(result.files.size());
+        std::vector<std::filesystem::path> roots = options.claude_roots;
+        if (roots.empty() && !options.claude_config_dir_env.empty()) {
+            for (const auto& part : split_list(options.claude_config_dir_env)) {
+                roots.push_back(expand_user(part, options.home));
+            }
+        }
+        const bool defaults = roots.empty() && !options.home.empty();
+        if (defaults) {
+            roots.push_back(options.home / ".config" / "claude");
+            roots.push_back(options.home / ".claude");
+        }
+        for (const auto& root : roots) {
+            const auto projects = claude_projects_dir(root);
+            std::error_code error;
+            const bool projects_exist = std::filesystem::is_directory(projects, error);
+            const int before = static_cast<int>(result.files.size());
+            if (projects_exist) {
+                result.not_opened[static_cast<int>(Source::Claude)] +=
+                    walk_files(projects, Source::Claude, result.files, result.warnings, &tick);
+            }
+            std::filesystem::path shown = projects;
+            if (defaults && !projects_exist) shown = root / "projects";
+            record(Source::Claude, shown, before);
+        }
+        finish(Source::Claude, files_before, start);
+    }
+    if (options.load_codex) {
+        note("discover codex");
+        WalkTick tick = make_tick("discover codex");
+        const auto start = std::chrono::steady_clock::now();
+        const int files_before = static_cast<int>(result.files.size());
+        std::vector<std::filesystem::path> roots = options.codex_roots;
+        if (roots.empty() && !options.codex_home_env.empty()) {
+            for (const auto& part : split_list(options.codex_home_env)) {
+                roots.push_back(expand_user(part, options.home));
+            }
+        }
+        if (roots.empty() && !options.home.empty()) roots.push_back(options.home / ".codex");
+        for (const auto& root : roots) {
+            std::error_code error;
+            const int before = static_cast<int>(result.files.size());
+            if (std::filesystem::is_directory(root, error)) {
+                result.not_opened[static_cast<int>(Source::Codex)] +=
+                    collect_codex_home(root, result.files, result.warnings, &tick);
+            }
+            record(Source::Codex, root, before);
+        }
+        finish(Source::Codex, files_before, start);
+    }
+    if (options.load_grok) {
+        note("discover grok");
+        WalkTick tick = make_tick("discover grok");
+        const auto start = std::chrono::steady_clock::now();
+        const int files_before = static_cast<int>(result.files.size());
+        std::vector<std::filesystem::path> roots = options.grok_roots;
+        if (roots.empty() && !options.grok_home_env.empty()) {
+            roots.push_back(expand_user(options.grok_home_env, options.home));
+        }
+        if (roots.empty() && !options.home.empty()) roots.push_back(options.home / ".grok");
+        for (const auto& root : roots) {
+            std::error_code error;
+            const int before = static_cast<int>(result.files.size());
+            if (std::filesystem::is_directory(root, error)) {
+                const auto sessions = root / "sessions";
+                const auto walked = std::filesystem::is_directory(sessions, error) ? sessions : root;
+                result.not_opened[static_cast<int>(Source::Grok)] +=
+                    walk_files(walked, Source::Grok, result.files, result.warnings, &tick);
+                record(Source::Grok, walked, before);
+            } else {
+                record(Source::Grok, root, before);
+            }
+        }
+        finish(Source::Grok, files_before, start);
+    }
+    if (options.load_pi) {
+        note("discover pi");
+        WalkTick tick = make_tick("discover pi");
+        const auto start = std::chrono::steady_clock::now();
+        const int files_before = static_cast<int>(result.files.size());
+        std::vector<std::filesystem::path> roots = options.pi_roots;
+        if (roots.empty() && !blank_text(options.pi_session_dir_env)) {
+            roots.push_back(expand_user(trim_copy(options.pi_session_dir_env), options.home));
+        } else if (roots.empty() && !blank_text(options.pi_agent_dir_env)) {
+            roots.push_back(expand_user(trim_copy(options.pi_agent_dir_env), options.home) / "sessions");
+        } else if (roots.empty() && !blank_text(options.pi_agent_alias_env)) {
+            roots.push_back(expand_user(trim_copy(options.pi_agent_alias_env), options.home) / "sessions");
+        } else if (roots.empty() && !options.home.empty()) {
+            roots.push_back(options.home / ".pi" / "agent" / "sessions");
+        }
+        for (const auto& root : roots) {
+            const int before = static_cast<int>(result.files.size());
+            result.not_opened[static_cast<int>(Source::Pi)] += collect_pi(root, result.files, result.warnings, &tick);
+            record(Source::Pi, root, before);
+        }
+        finish(Source::Pi, files_before, start);
+    }
+    if (options.load_dsh) {
+        note("discover dsh");
+        WalkTick tick = make_tick("discover dsh");
+        const auto start = std::chrono::steady_clock::now();
+        const int files_before = static_cast<int>(result.files.size());
+        std::vector<std::filesystem::path> roots = options.dsh_roots;
+        if (roots.empty() && !blank_text(options.dsh_home_env)) {
+            for (const auto& part : split_list(options.dsh_home_env)) {
+                const std::string trimmed = trim_copy(part);
+                if (!blank_text(trimmed)) roots.push_back(expand_user(trimmed, options.home));
+            }
+        }
+        if (roots.empty() && !options.home.empty() && blank_text(options.dsh_home_env)) {
+            roots.push_back(options.home / ".dsh");
+        }
+        for (const auto& root : roots) {
+            const auto sessions = root / "sessions";
+            const int before = static_cast<int>(result.files.size());
+            result.not_opened[static_cast<int>(Source::Dsh)] +=
+                collect_dsh(sessions, result.files, result.warnings, &tick);
+            record(Source::Dsh, sessions, before);
+        }
+        finish(Source::Dsh, files_before, start);
+    }
+    std::sort(result.files.begin(), result.files.end(),
+              [](const LogFile& a, const LogFile& b) { return generic_utf8(a.path) < generic_utf8(b.path); });
+    for (auto& warning : result.warnings) classify_warning(warning);
+    return result;
+}
+
+ParseResult parse_log_file(const LogFile& file, std::uintmax_t offset) {
+    ParseResult result;
+    const std::string shown = path_to_utf8(file.path);
+    const auto name = lower_copy(path_to_utf8(file.path.filename()));
+    const bool compressed = ends_with(name, ".jsonl.zst") || ends_with(name, ".jsonl.zstd");
+    if (offset > 0 && compressed) {
+        result.rejected_tail = true;
+        result.warnings.push_back({shown, "Tail is not on a line boundary"});
+        return result;
+    }
+    std::string error;
+    bool rejected = false;
+    std::string bytes = read_file_bytes(file.path, offset, rejected, error);
+    if (rejected) {
+        result.rejected_tail = true;
+        result.warnings.push_back({shown, error});
+        return result;
+    }
+    if (!error.empty()) {
+        result.warnings.push_back({shown, error});
+        return result;
+    }
+    if (compressed) {
+        const ZstdResult decoded = decompress_zstd(bytes);
+        if (!decoded.ok) {
+            result.warnings.push_back({shown, "Could not decompress zstd log: " + decoded.error});
+            return result;
+        }
+        if (decoded.dropped_bytes > 0) {
+            result.warnings.push_back({shown, "zstd frame ended early; dropped " +
+                                                  std::to_string(decoded.dropped_bytes) + " compressed bytes"});
+        }
+        bytes = decoded.text;
+    }
+    ParseResult parsed;
+    if (file.source == Source::Claude)
+        parsed = parse_claude_jsonl(bytes, file.project, shown, file.mtime_unix_ms);
+    else if (file.source == Source::Codex)
+        parsed = parse_codex_jsonl(bytes, shown, file.mtime_unix_ms);
+    else if (file.source == Source::Grok)
+        parsed = parse_grok_jsonl(bytes, file.session_id, shown, file.mtime_unix_ms);
+    else if (file.source == Source::Pi)
+        parsed = parse_pi_jsonl(bytes, file.project, shown, file.mtime_unix_ms);
+    else
+        parsed = parse_dsh_jsonl(bytes, file.project, file.session_id, shown, file.mtime_unix_ms);
+    if (!result.warnings.empty()) {
+        parsed.warnings.insert(parsed.warnings.begin(), result.warnings.begin(), result.warnings.end());
+    }
+    for (auto& warning : parsed.warnings) {
+        classify_warning(warning);
+        if (!warning.source_set) {
+            warning.source = file.source;
+            warning.source_set = true;
+        }
+    }
+    return parsed;
+}
+
+}  // namespace burndot

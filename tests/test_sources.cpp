@@ -1,0 +1,424 @@
+#include "test_runner.hpp"
+
+#include "burndot/burndot.hpp"
+
+#include <zstd.h>
+
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+namespace {
+
+std::int64_t stamp(const char* text) {
+    std::int64_t value = 0;
+    CHECK(burndot::parse_timestamp_ms(text, value));
+    return value;
+}
+
+std::filesystem::path scratch(const char* name) {
+    auto path = std::filesystem::temp_directory_path() / (std::string("burndot-src-") + name);
+    std::filesystem::remove_all(path);
+    std::filesystem::create_directories(path);
+    return path;
+}
+
+void write_file(const std::filesystem::path& path, const std::string& body) {
+    std::filesystem::create_directories(path.parent_path());
+    std::ofstream output(path, std::ios::binary);
+    output << body;
+}
+
+std::string compress_frame(const std::string& text) {
+    std::string out(ZSTD_compressBound(text.size()), '\0');
+    const std::size_t n = ZSTD_compress(out.data(), out.size(), text.data(), text.size(), 1);
+    CHECK(!ZSTD_isError(n));
+    out.resize(n);
+    return out;
+}
+
+burndot::PriceTable prices() {
+    burndot::PriceTable table;
+    CHECK(table.load_embedded());
+    return table;
+}
+
+}  // namespace
+
+TEST(source_registry_keeps_the_022_mask_bits) {
+    const auto registry = burndot::source_registry();
+    CHECK_EQ(registry.size(), 5u);
+    int mask = 0;
+    for (const auto& spec : registry) {
+        CHECK_EQ(spec.mask_bit, 1 << static_cast<int>(spec.id));
+        mask |= spec.mask_bit;
+        CHECK(burndot::source_spec(spec.id).key == spec.key);
+    }
+    CHECK_EQ(mask, burndot::kAllSourceMask);
+    CHECK_EQ(std::string(burndot::source_name(burndot::Source::Claude)), "claude");
+    CHECK_EQ(std::string(burndot::source_name(burndot::Source::Pi)), "pi");
+    CHECK_EQ(std::string(burndot::source_name(burndot::Source::Dsh)), "dsh");
+    burndot::Source parsed;
+    CHECK(burndot::source_from_name("DSH", parsed));
+    CHECK(parsed == burndot::Source::Dsh);
+
+    auto root = scratch("mask");
+    write_file(root / "settings.json", "{\"ballSources\":7,\"ballFace\":\"weekCost\"}\n");
+    auto saved = burndot::load_settings(root);
+    CHECK_EQ(saved.ball_sources, 7);
+    CHECK_EQ(saved.ball_face, "weekCost");
+    CHECK(!saved.exclude_cn_holidays);
+    write_file(root / "settings.json", "{\"language\":\"en\"}\n");
+    auto missing = burndot::load_settings(root);
+    CHECK_EQ(missing.ball_sources, burndot::kAllSourceMask);
+    saved.exclude_cn_holidays = true;
+    saved.ball_sources = 31;
+    std::string error;
+    CHECK(burndot::save_settings(root, saved, error));
+    auto again = burndot::load_settings(root);
+    CHECK_EQ(again.ball_sources, 31);
+    CHECK(again.exclude_cn_holidays);
+    std::filesystem::remove_all(root);
+}
+
+TEST(pi_counts_every_branch_and_dedupes_cloned_ids) {
+    const char* branched =
+        "{\"type\":\"session\",\"version\":3,\"id\":\"sess\",\"timestamp\":\"2026-12-01T00:00:00.000Z\",\"cwd\":\"/"
+        "work\"}\n"
+        "{\"type\":\"message\",\"id\":\"u\",\"parentId\":null,\"timestamp\":\"2026-12-01T00:00:01.000Z\","
+        "\"message\":{\"role\":\"user\",\"content\":\"hi\"}}\n"
+        "{\"type\":\"message\",\"id\":\"left\",\"parentId\":\"u\",\"timestamp\":\"2026-12-01T00:00:02.000Z\","
+        "\"message\":{\"role\":\"assistant\",\"model\":\"pi-model\",\"timestamp\":1764547202000,"
+        "\"usage\":{\"input\":10,\"output\":4,\"cacheRead\":1,\"cacheWrite\":2,\"cacheWrite1h\":2,\"reasoning\":1,"
+        "\"totalTokens\":17},\"cost\":{\"input\":0.3,\"output\":0.2,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.5}}}\n"
+        "{\"type\":\"message\",\"id\":\"right\",\"parentId\":\"u\",\"timestamp\":\"2026-12-01T00:00:03.000Z\","
+        "\"message\":{\"role\":\"assistant\",\"model\":\"pi-model\","
+        "\"usage\":{\"input\":7,\"output\":3,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":10},"
+        "\"cost\":{\"total\":0.2}}}\n"
+        "{\"type\":\"custom\",\"id\":\"note\",\"parentId\":\"right\"}\n"
+        "{\"type\":\"message\",\"id\":\"nousage\",\"parentId\":\"right\",\"timestamp\":\"2026-12-01T00:00:04.000Z\","
+        "\"message\":{\"role\":\"assistant\",\"content\":\"no usage\"}}\n"
+        "{\"type\":\"message\",\"id\":\"torn\",\"parentId\":\"right\"";
+    auto parsed = burndot::parse_pi_jsonl(branched, "--work--", "branched.jsonl", 0);
+    CHECK_EQ(parsed.records.size(), 2u);
+    CHECK(!parsed.warnings.empty());
+    std::int64_t input = 0;
+    std::int64_t output = 0;
+    double cost = 0;
+    for (const auto& row : parsed.records) {
+        input += row.input_tokens;
+        output += row.output_tokens;
+        CHECK(row.stored_cost_usd.has_value());
+        cost += *row.stored_cost_usd;
+        CHECK_EQ(row.timestamp_ms,
+                 row.dedup_key == "left" ? stamp("2026-12-01T00:00:02.000Z") : stamp("2026-12-01T00:00:03.000Z"));
+    }
+    const char* message_time_only =
+        "{\"type\":\"message\",\"id\":\"only\",\"timestamp\":\"not-a-date\","
+        "\"message\":{\"role\":\"assistant\",\"timestamp\":1764547202000,"
+        "\"usage\":{\"input\":1,\"output\":1},\"cost\":{\"total\":0.01}}}\n";
+    auto fallback = burndot::parse_pi_jsonl(message_time_only, "p", "m.jsonl", 0);
+    CHECK_EQ(fallback.records.size(), 1u);
+    CHECK_EQ(fallback.records[0].timestamp_ms, 1764547202000LL);
+    CHECK_EQ(input, 17);
+    CHECK_EQ(output, 7);
+    CHECK_NEAR(cost, 0.7, 1e-9);
+
+    auto clone = burndot::parse_pi_jsonl(branched, "--work--", "clone.jsonl", 0);
+    auto merged = parsed.records;
+    merged.insert(merged.end(), clone.records.begin(), clone.records.end());
+    auto kept = burndot::dedup_pi(std::move(merged));
+    CHECK_EQ(kept.size(), 2u);
+}
+
+TEST(pi_calculate_falls_back_to_the_log_when_the_model_is_unknown) {
+    burndot::UsageRecord row;
+    row.source = burndot::Source::Pi;
+    row.model = "not-in-the-table";
+    row.timestamp_ms = stamp("2026-12-01T02:00:00Z");
+    row.input_tokens = 100;
+    row.output_tokens = 10;
+    row.stored_cost_usd = 0.42;
+    auto table = prices();
+    burndot::ReportOptions options;
+    options.timezone = "UTC";
+    options.mode = burndot::CostMode::Auto;
+    auto report = burndot::build_report({row}, table, options);
+    CHECK_NEAR(report.totals.cost, 0.42, 1e-9);
+    bool noted = false;
+    for (const auto& note : report.notes) {
+        if (note.find("Pi:") == 0) noted = true;
+    }
+    CHECK(noted);
+    options.mode = burndot::CostMode::Display;
+    report = burndot::build_report({row}, table, options);
+    CHECK_NEAR(report.totals.cost, 0.42, 1e-9);
+    options.mode = burndot::CostMode::Calculate;
+    report = burndot::build_report({row}, table, options);
+    CHECK_NEAR(report.totals.cost, 0.42, 1e-9);
+    row.model = "claude-sonnet-4-5";
+    row.stored_cost_usd = 99;
+    report = burndot::build_report({row}, table, options);
+    CHECK(report.totals.cost < 1.0);
+}
+
+TEST(dsh_keeps_the_newest_generation_and_an_opaque_folder_name) {
+    auto root = scratch("dsh-gen");
+    const auto session = root / "sessions" / "--Z-DeepSeek_Projects-dsh-purge-~5B9E~6218--" / "session-abc";
+    write_file(session / "session.v2.jsonl",
+               "{\"type\":\"session\",\"id\":\"abc\"}\n"
+               "{\"type\":\"request/header\",\"seq\":1,\"time\":1764547200000,"
+               "\"data\":{\"header\":{\"config\":{\"model\":\"deepseek-v4-pro\",\"provider\":\"deepseek\"}}}}\n"
+               "{\"type\":\"assistant/message\",\"seq\":2,\"time\":1764547201000,"
+               "\"data\":{\"turn\":1,\"step\":1,\"usage\":{\"inputTokens\":3,\"outputTokens\":1}}}\n");
+    write_file(session / "session.v4.jsonl.zstd", compress_frame("{\"type\":\"not-a-full-file\"}\n"));
+    write_file(session / "session.v4.jsonl",
+               "{\"type\":\"session\",\"id\":\"abc\"}\n"
+               "{\"type\":\"assistant/message\",\"seq\":1,\"time\":1764547202000,"
+               "\"data\":{\"turn\":1,\"step\":1,\"usage\":{\"inputTokens\":8,\"outputTokens\":2,"
+               "\"cacheReadTokens\":4,\"cacheWriteTokens\":1,\"reasoningTokens\":6}}}\n");
+    write_file(session / "session.v3.jsonl", "{\"type\":\"session\",\"id\":\"old\"}\n");
+    write_file(root / "sessions" / "session-empty" / "state.sqlite", "not a log");
+    burndot::DiscoverOptions options;
+    options.home = root;
+    options.dsh_roots = {root};
+    options.load_claude = false;
+    options.load_codex = false;
+    options.load_grok = false;
+    options.load_pi = false;
+    auto found = burndot::discover_logs(options);
+    CHECK_EQ(found.files.size(), 1u);
+    CHECK_EQ(found.files[0].path.filename().string(), "session.v4.jsonl");
+    CHECK_EQ(found.files[0].project, "--Z-DeepSeek_Projects-dsh-purge-~5B9E~6218--");
+    bool warned = false;
+    for (const auto& warning : found.warnings) {
+        if (warning.message.find("No jsonl") != std::string::npos) warned = true;
+    }
+    CHECK(warned);
+    std::filesystem::remove_all(root);
+}
+
+TEST(dsh_counts_after_the_fork_marker_and_does_not_double_count) {
+    const char* fork =
+        "{\"type\":\"session\",\"id\":\"child\",\"isSeeded\":true,\"parentSession\":\"parent\"}\n"
+        "{\"type\":\"assistant/message\",\"seq\":1,\"time\":1764547200000,"
+        "\"data\":{\"turn\":1,\"step\":1,\"usage\":{\"inputTokens\":9,\"outputTokens\":1}}}\n"
+        "{\"type\":\"session/end-seed\",\"seq\":2,\"time\":1764547201000,\"data\":{\"inherited\":true}}\n"
+        "{\"type\":\"request/header\",\"seq\":3,\"time\":1764547202000,"
+        "\"data\":{\"header\":{\"config\":{\"model\":\"deepseek-flash\",\"provider\":\"deepseek\"}}}}\n"
+        "{\"type\":\"assistant/message\",\"seq\":4,\"time\":1764547203000,"
+        "\"data\":{\"turn\":2,\"step\":1,\"usage\":{\"inputTokens\":5,\"outputTokens\":2}}}\n";
+    auto parsed = burndot::parse_dsh_jsonl(fork, "proj", "dir", "fork.jsonl", 0);
+    CHECK_EQ(parsed.records.size(), 1u);
+    CHECK_EQ(parsed.records[0].input_tokens, 5);
+    CHECK_EQ(parsed.records[0].output_tokens, 2);
+    CHECK_EQ(parsed.records[0].model, "deepseek-flash");
+
+    const char* cut =
+        "{\"type\":\"session\",\"id\":\"child\",\"isSeeded\":true}\n"
+        "{\"type\":\"assistant/message\",\"seq\":1,\"time\":1,\"data\":{\"turn\":1,\"step\":1,"
+        "\"usage\":{\"inputTokens\":9,\"outputTokens\":1}}}\n";
+    auto skipped = burndot::parse_dsh_jsonl(cut, "proj", "dir", "cut.jsonl", 0);
+    CHECK(skipped.records.empty());
+    CHECK(!skipped.warnings.empty());
+
+    const char* both =
+        "{\"type\":\"session\",\"id\":\"s\"}\n"
+        "{\"type\":\"assistant/attempt\",\"seq\":1,\"time\":1,\"data\":{\"turn\":1,\"step\":1,\"stream\":"
+        "[{\"type\":\"usage\",\"usage\":{\"inputTokens\":100,\"outputTokens\":9}}]}}\n"
+        "{\"type\":\"assistant/chunk\",\"seq\":2,\"time\":2,\"data\":{\"turn\":1,\"step\":1,"
+        "\"usage\":{\"inputTokens\":50,\"outputTokens\":4}}}\n"
+        "{\"type\":\"assistant/message\",\"seq\":3,\"time\":3,\"data\":{\"turn\":1,\"step\":1,"
+        "\"usage\":{\"inputTokens\":4,\"outputTokens\":1}}}\n"
+        "{\"type\":\"compaction/summary\",\"seq\":4,\"time\":4,\"data\":{\"model\":\"deepseek-v4-pro\","
+        "\"usage\":{\"inputTokens\":2,\"outputTokens\":1}}}\n"
+        "{\"type\":\"assistant/message\",\"seq\":5,\"time\":5,\"data\":{\"turn\":2,\"step\":1}}\n";
+    auto once = burndot::parse_dsh_jsonl(both, "proj", "s", "both.jsonl", 0);
+    CHECK_EQ(once.records.size(), 2u);
+    CHECK_EQ(once.records[0].input_tokens, 4);
+    CHECK_EQ(once.records[1].model, "deepseek-v4-pro");
+
+    const char* restored =
+        "{\"type\":\"session\",\"id\":\"plain\"}\n"
+        "{\"type\":\"assistant/message\",\"seq\":1,\"time\":10,\"data\":{\"turn\":1,\"step\":1,"
+        "\"usage\":{\"inputTokens\":3,\"outputTokens\":1}}}\n"
+        "{\"type\":\"session/end-seed\",\"seq\":2,\"time\":11,\"data\":{}}\n"
+        "{\"type\":\"assistant/message\",\"seq\":3,\"time\":12,\"data\":{\"turn\":2,\"step\":1,"
+        "\"usage\":{\"inputTokens\":6,\"outputTokens\":1}}}\n";
+    auto kept = burndot::parse_dsh_jsonl(restored, "proj", "plain", "restored.jsonl", 0);
+    CHECK_EQ(kept.records.size(), 2u);
+
+    burndot::UsageRecord low = once.records[0];
+    low.dedup_key = "s:3";
+    low.input_tokens = 1;
+    burndot::UsageRecord high = once.records[0];
+    high.dedup_key = "s:3";
+    high.input_tokens = 9;
+    auto deduped = burndot::dedup_dsh({low, high});
+    CHECK_EQ(deduped.size(), 1u);
+    CHECK_EQ(deduped[0].input_tokens, 9);
+}
+
+TEST(dsh_prices_peak_and_unknown_models_are_not_guessed) {
+    burndot::UsageRecord row;
+    row.source = burndot::Source::Dsh;
+    row.model = "deepseek-v4-pro";
+    row.route_provider = "deepseek";
+    row.timestamp_ms = stamp("2026-12-01T02:00:00Z");
+    row.input_tokens = 1000000;
+    row.output_tokens = 1000000;
+    row.cache_read_tokens = 1000000;
+    row.cache_creation_tokens = 1000000;
+    auto table = prices();
+    auto peak = table.cost_for(row, "standard", false);
+    CHECK(peak.found);
+    CHECK_NEAR(peak.usd, 1.32 + 3.96 + 0.044 + 1.32, 1e-9);
+    row.timestamp_ms = stamp("2026-12-01T05:00:00Z");
+    auto off = table.cost_for(row, "standard", false);
+    CHECK_NEAR(off.usd, peak.usd / 2.0, 1e-9);
+    row.route_provider = "openai";
+    auto other = table.cost_for(row, "standard", false);
+    CHECK(!other.found);
+    row.route_provider = "deepseek";
+    row.model = "deepseek-chat";
+    auto unknown = table.cost_for(row, "standard", false);
+    CHECK(!unknown.found);
+    row.timestamp_ms = stamp("2026-12-01T02:00:00Z");
+    burndot::ReportOptions options;
+    options.timezone = "UTC";
+    options.mode = burndot::CostMode::Auto;
+    auto report = burndot::build_report({row}, table, options);
+    CHECK_NEAR(report.totals.cost, 0.0, 1e-12);
+    CHECK_EQ(report.unpriced_models.size(), 1u);
+    options.mode = burndot::CostMode::Display;
+    row.model = "deepseek-flash";
+    row.stored_cost_usd.reset();
+    report = burndot::build_report({row}, table, options);
+    CHECK_NEAR(report.totals.cost, 0.0, 1e-12);
+}
+
+TEST(deepseek_peak_edges_weekends_and_the_holiday_list) {
+    const auto at = [](const char* text) { return stamp(text); };
+    CHECK(!burndot::deepseek_is_peak(at("2026-12-01T00:59:00Z"), false));
+    CHECK(burndot::deepseek_is_peak(at("2026-12-01T01:00:00Z"), false));
+    CHECK(burndot::deepseek_is_peak(at("2026-12-01T03:59:00Z"), false));
+    CHECK(!burndot::deepseek_is_peak(at("2026-12-01T04:00:00Z"), false));
+    CHECK(!burndot::deepseek_is_peak(at("2026-12-01T05:59:00Z"), false));
+    CHECK(burndot::deepseek_is_peak(at("2026-12-01T06:00:00Z"), false));
+    CHECK(burndot::deepseek_is_peak(at("2026-12-01T09:59:00Z"), false));
+    CHECK(!burndot::deepseek_is_peak(at("2026-12-01T10:00:00Z"), false));
+    CHECK(!burndot::deepseek_is_peak(at("2026-12-05T02:00:00Z"), false));
+    CHECK(!burndot::deepseek_is_peak(at("2026-12-06T07:00:00Z"), false));
+    CHECK(burndot::deepseek_is_peak(at("2026-12-07T02:00:00Z"), false));
+    CHECK(burndot::deepseek_is_peak(at("2026-12-01T10:00:00+08:00"), false));
+    CHECK(!burndot::deepseek_is_peak(at("2026-12-01T08:59:00+08:00"), false));
+    CHECK(burndot::deepseek_is_peak(at("2026-01-01T02:00:00Z"), false));
+    CHECK(!burndot::deepseek_is_peak(at("2026-01-01T02:00:00Z"), true));
+    CHECK(!burndot::deepseek_is_peak(at("2026-02-14T02:00:00Z"), false));
+    CHECK(burndot::deepseek_is_peak(at("2026-02-14T02:00:00Z"), true));
+    CHECK(!burndot::deepseek_is_peak(at("2026-02-14T05:00:00Z"), true));
+    // 2027: Dragon Boat Festival (Wed 9 Jun) is off; Sat 8 May is a make-up working day.
+    CHECK(burndot::deepseek_is_peak(at("2027-06-09T02:00:00Z"), false));
+    CHECK(!burndot::deepseek_is_peak(at("2027-06-09T02:00:00Z"), true));
+    CHECK(!burndot::deepseek_is_peak(at("2027-05-08T02:00:00Z"), false));
+    CHECK(burndot::deepseek_is_peak(at("2027-05-08T02:00:00Z"), true));
+    CHECK(burndot::cn_holiday_last_year() >= 2027);
+}
+
+TEST(first_launch_language_follows_the_system_locale) {
+    CHECK_EQ(burndot::language_for_locale("zh-CN"), std::string("zh"));
+    CHECK_EQ(burndot::language_for_locale("zh_TW.UTF-8"), std::string("zh"));
+    CHECK_EQ(burndot::language_for_locale("ZH"), std::string("zh"));
+    CHECK_EQ(burndot::language_for_locale("en-US"), std::string("en"));
+    CHECK_EQ(burndot::language_for_locale("zha"), std::string("en"));
+    CHECK_EQ(burndot::language_for_locale(""), std::string("en"));
+    const auto missing = std::filesystem::temp_directory_path() / "burndot-no-settings-here";
+    CHECK_EQ(burndot::load_settings(missing, "zh").language, std::string("zh"));
+    CHECK_EQ(burndot::load_settings(missing).language, std::string("en"));
+}
+
+TEST(zstd_keeps_a_complete_prefix_and_rejects_garbage) {
+    const std::string first = compress_frame("{\"type\":\"session\",\"id\":\"ok\"}\n");
+    const std::string second = compress_frame("{\"type\":\"assistant/message\"}\n");
+    std::string torn = first + second.substr(0, second.size() / 2);
+    auto decoded = burndot::decompress_zstd(torn);
+    CHECK(decoded.ok);
+    CHECK(decoded.text.find("\"ok\"") != std::string::npos);
+    CHECK(decoded.dropped_bytes > 0);
+    auto whole = burndot::decompress_zstd(first);
+    CHECK(whole.ok);
+    CHECK_EQ(whole.dropped_bytes, 0u);
+    CHECK_EQ(whole.text, "{\"type\":\"session\",\"id\":\"ok\"}\n");
+    auto garbage = burndot::decompress_zstd("this is not a zstd frame");
+    CHECK(!garbage.ok);
+    CHECK(garbage.text.empty());
+}
+
+TEST(iana_names_cover_adelaide_dst_and_a_month_boundary) {
+    burndot::TimeZone adelaide;
+    burndot::TimeZone utc;
+    std::string error;
+    CHECK(burndot::TimeZone::parse("Australia/Adelaide", adelaide, error));
+    CHECK(burndot::TimeZone::parse("UTC+09:30", utc, error));
+    CHECK_EQ(utc.offset_seconds(0), 9 * 3600 + 30 * 60);
+    CHECK(!burndot::TimeZone::parse("Not/AZone", utc, error));
+    CHECK(error.find("Not/AZone") != std::string::npos);
+    CHECK(error.find("UTC") != std::string::npos);
+    const auto names = burndot::iana_zone_names();
+    CHECK(names.size() > 400);
+    CHECK_EQ(adelaide.offset_seconds(stamp("2026-10-03T16:29:59Z")), 34200);
+    CHECK_EQ(adelaide.offset_seconds(stamp("2026-10-03T16:30:00Z")), 37800);
+    const auto before = adelaide.to_local_date(stamp("2026-09-30T14:29:59Z"));
+    const auto after = adelaide.to_local_date(stamp("2026-09-30T14:30:00Z"));
+    CHECK_EQ(before.year, 2026);
+    CHECK_EQ(before.month, 9);
+    CHECK_EQ(before.day, 30);
+    CHECK_EQ(after.month, 10);
+    CHECK_EQ(after.day, 1);
+
+    burndot::UsageRecord row;
+    row.source = burndot::Source::Claude;
+    row.model = "claude-sonnet-4-5";
+    row.timestamp_ms = stamp("2026-09-30T14:30:00Z");
+    row.input_tokens = 10;
+    row.output_tokens = 1;
+    row.stored_cost_usd = 1.0;
+    burndot::ReportOptions options;
+    options.timezone = "Australia/Adelaide";
+    options.mode = burndot::CostMode::Display;
+    options.start_of_week = "monday";
+    auto report = burndot::build_report({row}, prices(), options);
+    CHECK(report.error.empty());
+    CHECK_EQ(report.daily.size(), 1u);
+    CHECK_EQ(report.daily[0].period, "2026-10-01");
+    CHECK_EQ(report.monthly.size(), 1u);
+    CHECK_EQ(report.monthly[0].period, "2026-10");
+    CHECK_EQ(report.weekly.size(), 1u);
+    CHECK_EQ(report.weekly[0].period, "2026-09-28");
+}
+
+TEST(pi_and_dsh_discovery_follow_env_and_skip_an_empty_home) {
+    burndot::DiscoverOptions empty;
+    auto none = burndot::discover_logs(empty);
+    CHECK(none.files.empty());
+    CHECK(none.searched.empty());
+    auto root = scratch("pi-env");
+    write_file(root / "sessions" / "--proj--" / "2026-12-01T00-00-00_abc.jsonl",
+               "{\"type\":\"session\",\"id\":\"abc\",\"timestamp\":\"2026-12-01T00:00:00.000Z\"}\n"
+               "{\"type\":\"usage\",\"id\":\"u1\",\"parentId\":null,\"timestamp\":\"2026-12-01T00:00:01.000Z\","
+               "\"usage\":{\"input\":6,\"output\":1},\"cost\":{\"total\":0.1}}\n");
+    burndot::DiscoverOptions pi;
+    pi.home = "/tmp/burndot-missing-home-not-created";
+    pi.pi_agent_alias_env = root.string();
+    pi.load_claude = false;
+    pi.load_codex = false;
+    pi.load_grok = false;
+    pi.load_dsh = false;
+    auto found = burndot::discover_logs(pi);
+    CHECK_EQ(found.files.size(), 1u);
+    auto parsed = burndot::parse_log_file(found.files[0], 0);
+    CHECK_EQ(parsed.records.size(), 1u);
+    CHECK_EQ(parsed.records[0].input_tokens, 6);
+    CHECK_EQ(parsed.records[0].project, "--proj--");
+    std::filesystem::remove_all(root);
+}

@@ -1,0 +1,176 @@
+# AGENTS.md
+
+Guidance for AI coding agents (and a fast orientation for new contributors) working on BurnDot.
+Humans should start with [README.md](README.md). This file is English only.
+
+## What this project is
+
+BurnDot reads the usage logs that coding agents (Claude Code, Codex, Grok Build, Pi, DeepSeek Harness)
+already write on the user's computer and reports token counts and an **estimated** cost.
+
+- `burndot.exe`: Windows floating ball and card (Win32 + Direct2D). GUI subsystem, runs no commands.
+- `burndot-cli.exe` (Windows) / `burndot` (Linux): console program, text or JSON output.
+- C++20, CMake, no package manager. Two vendored dependencies: yyjson and zstd.
+
+## Helping someone install or use it
+
+If the person wants to *use* BurnDot rather than change it:
+
+1. Windows 10 or later, x64. Get the latest zip and `SHA256SUMS.txt` from
+   <https://github.com/wwmogu/BurnDot/releases/latest>. The zip is named
+   `BurnDot-X.Y.Z-windows-x64.zip`.
+2. Verify the SHA256 (`Get-FileHash <zip> -Algorithm SHA256` in PowerShell), then extract anywhere.
+3. Run `burndot.exe` (the floating ball) or `burndot-cli.exe --help` (text and JSON output).
+   The executables are unsigned, so SmartScreen may warn; that is expected. If a `VCRUNTIME140.dll`
+   error appears, install the Microsoft Visual C++ Redistributable (x64).
+4. On other platforms, or if they prefer, build from source (see "Build and test").
+
+Never upload, paste, or summarize the person's real agent logs anywhere; BurnDot exists to keep
+them local. For a bug report, share counts and error text only.
+
+## Repository map
+
+| Path | Contents |
+| --- | --- |
+| `include/burndot/burndot.hpp` | Public API of the portable core. Start here. |
+| `include/burndot/{geometry,panel_layout,panel_model,zones}.hpp` | Pure layout and view-model logic shared by the UI and the tests. No Win32 types. |
+| `src/names.cpp` | Source registry (`kSources`), cost-mode and speed-tier names. |
+| `src/files.cpp` | Log discovery, the credential-name block list, file reading, zstd. |
+| `src/{claude,codex,grok,pi,dsh}.cpp` | One parser and one dedup function per source. |
+| `src/load.cpp` | Scan pipeline, thread pool, `usage-cache.json`. |
+| `src/pricing.cpp`, `src/price_update.cpp` | Price table lookup; the only network code. |
+| `src/report.cpp` | Report building, JSON and text output, `--diagnose`, problem-report scrubbing. |
+| `src/time.cpp` | Timestamps, civil dates, embedded tz database. |
+| `src/i18n.cpp` | UI string table (English and Chinese). |
+| `src/paths.cpp` | Data folder pointer file and `settings.json`. |
+| `cli/` | Command-line entry points. |
+| `ui/` | Windows-only window layer. Not built or tested on Linux. |
+| `assets/` | Icon artwork (`burndot.svg` is the source; `ui/burndot.ico` is built from it) and README screenshots (`screenshot-*.png`). |
+| `tests/` | Unit tests with synthetic logs. Own tiny runner (`TEST`, `CHECK`, `CHECK_EQ`, `CHECK_NEAR`). |
+| `data/` | `model_prices.json` and `tzdata.bin`, embedded at build time. |
+| `scripts/` | Data rebuild, privacy scan, Windows packaging. |
+| `third_party/` | Vendored yyjson (JSON parser) and zstd (reads `.jsonl.zst` logs; trimmed to `common/`, `compress/`, `decompress/`). Byte-identical to upstream; do not edit. |
+
+## Build and test
+
+Linux:
+
+```sh
+sudo apt install build-essential cmake ninja-build python3 libcurl4-openssl-dev
+cmake -S . -B build -G Ninja
+cmake --build build
+./build/burndot_tests          # prints "N passed, 0 failed"
+python3 scripts/check_privacy.py  # prints "privacy scan ok"
+```
+
+Windows (MSVC, Visual Studio 2022):
+
+```bat
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release
+```
+
+The test target (`burndot_tests`) is built on Linux and Windows; run it with `ctest --test-dir build -C Release` on Windows. `ui/` has no automated tests, so a change
+there must be described as hand-checked or unchecked. Never claim a Windows change was verified if you
+only built on Linux.
+
+Before you finish a change, run the unit tests and the privacy scan, and keep the build free of warnings
+(`-Wall -Wextra -Wpedantic`, `/W4` on MSVC).
+
+## Hard rules
+
+These are product promises. A change that breaks one will be rejected.
+
+1. **No telemetry, no analytics, no background network.** The only network code is
+   `src/price_update.cpp`, it runs only on an explicit user action, and it only does an HTTPS GET.
+   `scripts/check_privacy.py` and `tests/test_privacy.cpp` fail the build if HTTP client names appear
+   anywhere else.
+2. **Write nothing until the user picks a data folder.** After that, write only inside that folder,
+   plus the `burndot-home.txt` pointer beside the executable. No AppData, no `~/.config`.
+3. **Logs are read-only.** Do not follow symlinks or reparse points. Do not open credential-like files
+   (see `blocked_name` in `src/files.cpp`). Never read Codex `config.toml`.
+4. **Costs are estimates.** A model with no known price is flagged by name. Never guess a price and
+   never show an unknown model as free without the flag.
+5. **Never commit real data.** No real logs, session ids, account names, machine names, or home paths.
+   Fixtures are synthetic: use `alice`, `acme`, `/home/alice`. `scripts/check_personal_data.py` (run by
+   `scripts/check_privacy.py`, the pre-commit hook in `.githooks/`, and the `privacy-gate` workflow)
+   enforces this; never weaken it or add an allowlist entry to make a change pass.
+6. **The JSON output is a contract.** `schemaVersion` is 1. Adding a field is fine; renaming or
+   removing one needs a schema version bump and a changelog entry.
+
+## Conventions
+
+- **Language.** Source code, comments, commit messages, and every document except translated READMEs
+  are English. Text shown by the application goes through the string table (next section).
+- **Paths.** Convert paths to and from UTF-8 explicitly. On Windows `std::filesystem::path::string()`
+  returns the ANSI code page, not UTF-8, and can throw. Use wide APIs plus the UTF-8 helpers.
+- **Numbers.** Token counts are `int64`. Use `checked_add`; reject values that do not fit instead of
+  wrapping.
+- **Cache.** If a parser change alters the records produced for an unchanged file, increment
+  `kParserVersion` in `src/load.cpp` so existing caches are discarded.
+- **Style.** Match the surrounding file. Keep changes focused; one logical change per pull request.
+- **Dependencies.** Adding one needs an MIT-compatible license, a full entry in
+  `THIRD_PARTY_NOTICES.md`, and a reason.
+
+## Application strings (i18n)
+
+The program ships its own string table; there is no gettext or resource DLL.
+
+- `src/i18n.cpp`: `kLines` holds `{id, English, Chinese}`. `tr(language, id)` returns the text.
+- `ui/ui_strings.hpp`: a few window-only strings, same shape.
+- Languages are `en` and `zh`. A new user-visible string needs both texts.
+- Strings used by the Settings window or the card must also be listed in `settings_string_ids()` or
+  `panel_string_ids()`; `tests/test_report.cpp` checks that every listed id has both languages.
+- Chinese text inside these two tables (and in tests that check them) is expected. Everywhere else in
+  the code, write English.
+
+## Documentation layout
+
+| File | Audience | Language |
+| --- | --- | --- |
+| `README.md` | Users and contributors. The canonical document. | English |
+| `README_CN.md` | Chinese translation of the README. May lag; English wins on conflict. | Chinese |
+| `AGENTS.md` | AI coding agents. | English |
+| `CONTRIBUTING.md` (including the release checklist), `SECURITY.md`, `CHANGELOG.md`, `THIRD_PARTY_NOTICES.md` | Contributors and maintainers. | English |
+
+Rules:
+
+- Update `README.md` first. Then update `README_CN.md` in the same change when the edit affects
+  install steps, privacy statements, or known limits.
+- A further translation is a new file named `README_<LANG>.md` (for example `README_JA.md`) and a new
+  entry in the language line at the top of every README. Do not translate `AGENTS.md`, code comments,
+  or the other documents.
+- The release zips contain `README.md`, `README_CN.md`, `CHANGELOG.md`, `LICENSE`, and
+  `THIRD_PARTY_NOTICES.md`. If you rename or add one of these, update `scripts/package_windows.ps1`,
+  `scripts/package_windows.sh`, and the release section of `CONTRIBUTING.md`.
+
+## Common tasks
+
+**Add a log source.** Add the enum value and registry row (`Source`, `kSourceCount`, `kSources` in
+`src/names.cpp`), a parser and dedup function in a new `src/<name>.cpp`, discovery in
+`discover_logs` (`src/files.cpp`), the dispatch in `parse_log_file`, the dedup call in
+`src/load.cpp`, a label in `src/i18n.cpp`, synthetic tests, and a row in the README source tables.
+`settings.json` stores a bit mask per source, so existing bit positions must not move.
+
+**Add a setting.** Add the field to `Settings`, read and write it in `src/paths.cpp`, add the control
+in `ui/settings_window.cpp`, and add its strings as described above.
+
+**Refresh embedded data.** `scripts/refresh_prices.py` rebuilds `data/model_prices.json` from the
+LiteLLM list. `scripts/build_tzdata.py` rebuilds `data/tzdata.bin` from the system zoneinfo.
+`scripts/refresh_holidays.py 2026 2027` rebuilds `src/cn_holidays.inc` (Chinese public holidays, from
+the holiday-cn data set); run it each autumn when the next year's notice is out and extend the year
+list. The DeepSeek rates live in `src/pricing.cpp` and are dated; update the README when they change.
+
+**Change the version.** Only maintainers do this. The version lives in `CMakeLists.txt`
+(`project(... VERSION ...)`) and `kVersion` in `include/burndot/burndot.hpp`. The "Releasing
+(maintainers)" section of `CONTRIBUTING.md` has the versioning rules (Semantic Versioning).
+
+## Do not
+
+- Do not edit `third_party/` or hand-edit `data/tzdata.bin`.
+- Do not add files that BurnDot writes at run time (`usage-cache.json`, `settings.json`,
+  `prices.json`, `burndot-home.txt`, `burndot-data/`) or build output (`build*/`, `dist/`,
+  `*.zip`, `*.exe`) to the repository.
+- Do not skip or weaken a test, the privacy scan, or the credential block list to make a change pass.
+- Do not describe estimated costs as exact, and do not add speed or accuracy claims to the README that
+  were not measured.

@@ -1,0 +1,22 @@
+#pragma once
+#include "panel_window.hpp"
+#include "source_row.hpp"
+#include "brush_cache.hpp"
+namespace ui {
+struct CardScene {
+    const burndot::PanelModel& model;
+    const burndot::PanelLayout& layout;
+    const std::vector<burndot::DayPoint>& days;
+    const burndot::Settings& settings;
+    burndot::PanelPeriod period;
+    std::wstring age;
+    int row_scroll;
+    bool loading, failed;
+};
+struct CardFonts {
+    RowFonts row;
+    IDWriteTextFormat* title;
+    IDWriteTextFormat* hero;
+};
+void paint_card(ID2D1RenderTarget&, IDWriteFactory*, PanelWindow&, BrushCache&, const CardScene&, CardFonts);
+}  // namespace ui

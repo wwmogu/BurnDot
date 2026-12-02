@@ -1,0 +1,284 @@
+#include "test_runner.hpp"
+
+#include "burndot/geometry.hpp"
+#include "burndot/panel_layout.hpp"
+#include "burndot/zones.hpp"
+#include "burndot/burndot.hpp"
+
+#include <string>
+
+TEST(clamp_keeps_a_dialog_inside_the_work_area) {
+    const burndot::WorkArea work{0, 40, 1280, 800};
+    const auto centered = burndot::center_in_work(work, 460, 390);
+    CHECK(!centered.shrunk);
+    CHECK(centered.outer.x >= work.left);
+    CHECK(centered.outer.y >= work.top);
+    CHECK(centered.outer.x + centered.outer.w <= work.right);
+    CHECK(centered.outer.y + centered.outer.h <= work.bottom);
+    CHECK_EQ(centered.outer.w, 460);
+    CHECK_EQ(centered.outer.h, 390);
+
+    const auto low = burndot::clamp_outer(work, 100, 700, 460, 390);
+    CHECK(low.clamped);
+    CHECK(!low.shrunk);
+    CHECK_EQ(low.outer.y, 800 - 390);
+    CHECK_EQ(low.outer.x, 100);
+    CHECK(low.outer.y + low.outer.h <= work.bottom);
+}
+
+TEST(a_dialog_taller_than_the_work_area_shrinks_to_fit) {
+    const burndot::WorkArea work{10, 20, 810, 420};
+    const auto placed = burndot::center_in_work(work, 900, 700);
+    CHECK(placed.shrunk);
+    CHECK_EQ(placed.outer.x, 10);
+    CHECK_EQ(placed.outer.y, 20);
+    CHECK_EQ(placed.outer.w, 800);
+    CHECK_EQ(placed.outer.h, 400);
+}
+
+TEST(ball_snaps_to_the_nearest_edge_and_can_half_hide) {
+    const burndot::WorkArea work{0, 0, 800, 600};
+    const auto right = burndot::snap_ball(work, 500, 100, 72);
+    CHECK(right.edge == burndot::ScreenEdge::Right);
+    CHECK_EQ(right.x, 800 - 72);
+    CHECK_EQ(right.y, 100);
+
+    const auto low_left = burndot::snap_ball(work, 10, 1000, 72);
+    CHECK(low_left.edge == burndot::ScreenEdge::Left);
+    CHECK_EQ(low_left.x, 0);
+    CHECK_EQ(low_left.y, 600 - 72);
+
+    const auto home = burndot::default_ball(work, 72);
+    CHECK(home.edge == burndot::ScreenEdge::Right);
+    CHECK_EQ(home.x, 800 - 72);
+    CHECK_EQ(home.y, (600 - 72) / 2);
+
+    const auto hidden = burndot::half_hide_ball(work, home, 72);
+    CHECK_EQ(hidden.x, 800 - 36);
+    CHECK_EQ(hidden.y, home.y);
+    CHECK(hidden.x + 72 > work.right);
+    CHECK(hidden.x < work.right);
+}
+
+TEST(panel_opens_on_the_side_with_room_and_stays_inside) {
+    const burndot::WorkArea work{0, 0, 1000, 700};
+    const auto ball = burndot::default_ball(work, 64);
+    const auto panel = burndot::place_panel(work, ball.x, ball.y, 64, 420, 560, 12);
+    CHECK(panel.outer.x + panel.outer.w <= ball.x);
+    CHECK(panel.outer.x >= work.left);
+    CHECK(panel.outer.y >= work.top);
+    CHECK(panel.outer.y + panel.outer.h <= work.bottom);
+
+    const auto tight = burndot::place_panel(work, ball.x, ball.y, 64, 900, 900, 12);
+    CHECK(tight.shrunk);
+    CHECK(tight.outer.x >= work.left);
+    CHECK(tight.outer.y >= work.top);
+    CHECK(tight.outer.x + tight.outer.w <= work.right);
+    CHECK(tight.outer.y + tight.outer.h <= work.bottom);
+}
+
+TEST(drag_threshold_and_ease_and_compact_counts) {
+    CHECK(!burndot::pointer_is_drag(4, 0, 4));
+    CHECK(!burndot::pointer_is_drag(0, -4, 4));
+    CHECK(burndot::pointer_is_drag(5, 0, 4));
+    CHECK(burndot::pointer_is_drag(-1, 5, 4));
+    CHECK_EQ(burndot::ease_position(0, 100, 0, 200), 0);
+    CHECK_EQ(burndot::ease_position(0, 100, 200, 200), 100);
+    CHECK_EQ(burndot::ease_position(0, 100, 100, 200), 50);
+    CHECK_EQ(burndot::ease_position(0, 100, 0, 200, true), 100);
+    CHECK_EQ(burndot::compact_count(999), "999");
+    CHECK_EQ(burndot::compact_count(1500), "1.5K");
+    CHECK_EQ(burndot::compact_count(16200000), "16.2M");
+    CHECK_EQ(burndot::compact_count(1000000), "1M");
+}
+
+TEST(proximity_snap_waits_and_a_free_position_stays) {
+    const burndot::WorkArea work{0, 0, 800, 600};
+    const auto far = burndot::plan_rest(work, 300, 200, 64, 5000);
+    CHECK(far.action == burndot::RestAction::Stay);
+    CHECK(!far.spot.docked);
+    CHECK_EQ(far.spot.x, 300);
+    CHECK_EQ(far.spot.y, 200);
+
+    const auto close = burndot::plan_rest(work, 800 - 64 - 20, 80, 64, 0);
+    CHECK(close.action == burndot::RestAction::Wait);
+    CHECK(!close.spot.docked);
+    CHECK_EQ(close.spot.x, 800 - 64 - 20);
+
+    const auto dwell = burndot::plan_rest(work, 800 - 64 - 40, 80, 64, 1000);
+    CHECK(dwell.action == burndot::RestAction::Snap);
+    CHECK(dwell.spot.docked);
+    CHECK(dwell.spot.edge == burndot::ScreenEdge::Right);
+    CHECK_EQ(dwell.spot.x, 800 - 64);
+    CHECK_EQ(dwell.spot.y, 80);
+
+    const auto outside = burndot::plan_rest(work, 800 - 64 + 41, 80, 64, 0);
+    CHECK(outside.action == burndot::RestAction::Wait);
+    CHECK_EQ(outside.spot.x, 800 - 64);
+}
+
+TEST(launch_restores_a_free_position_and_docks_only_near_an_edge) {
+    const burndot::WorkArea work{0, 0, 800, 600};
+    const auto floating = burndot::restore_ball(work, 300, 220, 64);
+    CHECK(!floating.docked);
+    CHECK_EQ(floating.x, 300);
+    CHECK_EQ(floating.y, 220);
+
+    const auto parked = burndot::restore_ball(work, 800 - 64, 40, 64);
+    CHECK(parked.docked);
+    CHECK_EQ(parked.x, 800 - 64);
+    CHECK_EQ(parked.y, 40);
+
+    const auto off = burndot::restore_ball(work, -80, 900, 64);
+    CHECK(off.docked);
+    CHECK_EQ(off.x, 0);
+    CHECK_EQ(off.y, 600 - 64);
+
+    CHECK(!burndot::auto_hide_allowed(false, false, false, false));
+    CHECK(burndot::auto_hide_allowed(true, false, false, false));
+    CHECK(!burndot::auto_hide_allowed(true, true, false, false));
+    CHECK(!burndot::auto_hide_allowed(true, false, true, false));
+    CHECK(!burndot::auto_hide_allowed(true, false, false, true));
+    CHECK_EQ(burndot::opacity_for_state(60, true), 100);
+    CHECK_EQ(burndot::opacity_for_state(60, false), 60);
+    CHECK_EQ(burndot::opacity_for_state(10, false), 40);
+}
+
+TEST(missing_home_does_not_search_and_missing_folders_are_listed) {
+    burndot::DiscoverOptions empty;
+    empty.load_codex = true;
+    empty.load_grok = true;
+    auto none = burndot::discover_logs(empty);
+    CHECK(none.files.empty());
+    CHECK(none.home_missing);
+    CHECK(none.searched.empty());
+
+    burndot::DiscoverOptions missing;
+    missing.home = "/tmp/burndot-missing-home-not-created";
+    auto found = burndot::discover_logs(missing);
+    CHECK(found.files.empty());
+    CHECK(!found.home_missing);
+    CHECK(found.searched.size() >= 3u);
+    bool saw_claude = false;
+    for (const auto& dir : found.searched) {
+        CHECK(!dir.exists);
+        CHECK_EQ(dir.files, 0);
+        if (dir.source == burndot::Source::Claude && dir.path.find(".claude") != std::string::npos)
+            saw_claude = true;
+        CHECK(dir.path.find("/tmp/burndot-missing-home-not-created") != std::string::npos);
+    }
+    CHECK(saw_claude);
+
+    burndot::LoadOptions load;
+    load.discover = missing;
+    load.use_cache = false;
+    auto loaded = burndot::load_usage(load);
+    CHECK(loaded.records.empty());
+    CHECK(loaded.scan.sources[0].files == 0);
+    CHECK(loaded.scan.sources[0].note.find(".claude") != std::string::npos);
+    CHECK(!loaded.scan.wrote_cache);
+}
+
+TEST(the_top_edge_snaps_and_half_hides_and_the_bottom_does_not) {
+    const burndot::WorkArea work{0, 0, 800, 600};
+    const auto top = burndot::plan_rest(work, 360, 12, 64, 1000);
+    CHECK(top.action == burndot::RestAction::Snap);
+    CHECK(top.spot.docked);
+    CHECK(top.spot.edge == burndot::ScreenEdge::Top);
+    CHECK_EQ(top.spot.y, 0);
+    CHECK_EQ(top.spot.x, 360);
+    const auto hidden = burndot::half_hide_ball(work, top.spot, 64);
+    CHECK_EQ(hidden.y, -(64 - 32));
+    CHECK_EQ(hidden.x, 360);
+
+    // A saved right-edge ball stays on the right even when it is also near the top.
+    const auto side = burndot::restore_ball(work, 800 - 64, 10, 64);
+    CHECK(side.docked);
+    CHECK(side.edge == burndot::ScreenEdge::Right);
+    CHECK_EQ(side.x, 800 - 64);
+    CHECK_EQ(side.y, 10);
+
+    // A saved free position from 0.3.0 is still free.
+    const auto floating = burndot::restore_ball(work, 300, 220, 64);
+    CHECK(!floating.docked);
+    CHECK_EQ(floating.x, 300);
+    CHECK_EQ(floating.y, 220);
+
+    // The bottom edge is not a dock.
+    const auto bottom = burndot::plan_rest(work, 360, 600 - 64 - 8, 64, 1000);
+    CHECK(bottom.action == burndot::RestAction::Stay);
+    CHECK(!bottom.spot.docked);
+
+    const auto launched = burndot::default_ball(work, 64);
+    CHECK(launched.edge == burndot::ScreenEdge::Right);
+}
+
+TEST(the_panel_layout_fits_and_does_not_overlap) {
+    burndot::PanelModel model;
+    for (int i = 0; i < burndot::kSourceCount; ++i) {
+        burndot::PanelModelRow row;
+        row.source = static_cast<burndot::Source>(i);
+        row.status = burndot::SourceStatus::Ok;
+        row.show_numbers = true;
+        model.rows.push_back(row);
+    }
+    const int expected[] = {2, 3, 4, 10, 11, 12, 16, 17, 18, 19, 20, 21, 22, 23, 24, 30};
+    for (int avail = 420; avail <= 700; avail += 20) {
+        for (int expanded : {-1, 0, 4}) {
+            const auto layout = burndot::layout_panel(model, expanded, avail);
+            CHECK(layout.height <= avail);
+            CHECK(layout.width == 400);
+            CHECK(layout.rows.size() == 5u);
+            if (expanded >= 0) {
+                CHECK(layout.rows[static_cast<std::size_t>(expanded)].h > layout.row_height);
+                const int other = expanded == 0 ? 1 : 0;
+                CHECK_EQ(layout.rows[static_cast<std::size_t>(other)].h, layout.row_height);
+            }
+            if (!layout.scroll_rows) {
+                for (const auto& box : layout.focus) CHECK(box.rect.inside(layout.width, layout.height));
+                for (std::size_t i = 0; i < layout.focus.size(); ++i) {
+                    for (std::size_t j = i + 1; j < layout.focus.size(); ++j) {
+                        CHECK(!layout.focus[i].rect.overlaps(layout.focus[j].rect));
+                    }
+                }
+            } else {
+                CHECK(layout.row_viewport.inside(layout.width, layout.height));
+                CHECK(layout.row_content_height > layout.row_viewport.h);
+                for (std::size_t i = 0; i < layout.rows.size(); ++i) {
+                    CHECK_EQ(layout.rows[i].x, 16);
+                    if (i > 0) CHECK_EQ(layout.rows[i].y, layout.rows[i - 1].bottom());
+                }
+            }
+            if (avail >= 700 && expanded < 0) {
+                CHECK(layout.compact == burndot::CompactLevel::Full);
+                CHECK(layout.show_chart);
+                CHECK_EQ(layout.focus.size(), sizeof(expected) / sizeof(expected[0]));
+                for (std::size_t i = 0; i < layout.focus.size(); ++i) CHECK_EQ(layout.focus[i].id, expected[i]);
+            }
+            if (avail < 500) CHECK(layout.compact != burndot::CompactLevel::Full);
+        }
+    }
+}
+
+TEST(pick_monitor_uses_the_saved_point_and_filter_zones_prefers_prefixes) {
+    const std::vector<burndot::WorkArea> areas{{0, 0, 1920, 1080}, {1920, 0, 3440, 1440}};
+    CHECK_EQ(burndot::pick_monitor(2000, 40, areas), 1);
+    CHECK_EQ(burndot::pick_monitor(10, 10, areas), 0);
+    CHECK_EQ(burndot::pick_monitor(-5, 10, areas), -1);
+    CHECK_EQ(burndot::pick_monitor(0, 0, {}), -1);
+
+    const std::vector<std::string> names{
+        "System (follows Windows)", "UTC", "UTC+8", "Asia/Shanghai", "Europe/London", "America/North_Dakota/New_Salem"};
+    const auto shang = burndot::filter_zones("shang", names);
+    CHECK(!shang.empty());
+    CHECK_EQ(shang[0], "Asia/Shanghai");
+    const auto asia = burndot::filter_zones("asia", names);
+    CHECK_EQ(asia[0], "Asia/Shanghai");
+    const auto utc = burndot::filter_zones("utc", names);
+    CHECK(utc.size() >= 2);
+    CHECK_EQ(utc[0], "UTC");
+    CHECK_EQ(utc[1], "UTC+8");
+    const auto all = burndot::filter_zones("", names);
+    CHECK_EQ(all[0], "System (follows Windows)");
+    CHECK_EQ(all.size(), names.size());
+}

@@ -1,0 +1,12 @@
+#!/bin/sh
+# Privacy gate: refuse a commit whose staged files contain personal data or secrets.
+# Enable once per clone:  git config core.hooksPath .githooks
+root=$(git rev-parse --show-toplevel) || exit 1
+for python in python3 python py; do
+    if command -v "$python" >/dev/null 2>&1 && "$python" -c "import sys; sys.exit(sys.version_info < (3, 8))" >/dev/null 2>&1; then
+        exec "$python" "$root/scripts/check_personal_data.py" --staged
+    fi
+done
+echo "privacy gate: Python 3 was not found, so the staged files could not be checked." >&2
+echo "Install Python 3 (it is also needed to build BurnDot) and commit again." >&2
+exit 1

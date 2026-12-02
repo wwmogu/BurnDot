@@ -1,0 +1,29 @@
+# Build output
+build/
+build-*/
+cmake-build-*/
+out/
+dist/
+.vs/
+.cache/
+compile_commands.json
+*.exe
+*.obj
+*.pdb
+*.ilk
+*.user
+*.zip
+SHA256SUMS*
+
+# Files BurnDot writes at run time (never commit these)
+burndot-data/
+burndot-home.txt
+/usage-cache.json
+/settings.json
+/prices.json
+/prices.json.tmp
+/prices.json.bak
+
+# Local list of personal strings for the privacy gate (never commit it)
+.privacy-denylist
+__pycache__/

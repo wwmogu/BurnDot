@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="BurnDot app icon">
+  <defs>
+    <radialGradient id="body" cx=".32" cy=".19" r=".84">
+      <stop offset="0" stop-color="#303030"/>
+      <stop offset=".60" stop-color="#171717"/>
+      <stop offset="1" stop-color="#090909"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#777"/>
+      <stop offset="1" stop-color="#393939"/>
+    </linearGradient>
+  </defs>
+  <circle cx="512" cy="512" r="454" fill="url(#body)" stroke="url(#rim)" stroke-width="16"/>
+  <circle cx="512" cy="512" r="302" fill="none" stroke="#505050" stroke-width="84"/>
+  <path d="M512 210 A302 302 0 1 1 221.705 595.243" fill="none" stroke="#FAFAFA" stroke-width="84" stroke-linecap="round"/>
+</svg>

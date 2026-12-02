@@ -1,0 +1,166 @@
+#pragma once
+#include "draw.hpp"
+#include "theme.hpp"
+#include "widgets.hpp"
+#include <array>
+#include <memory>
+
+namespace ui {
+using Labels = std::array<std::wstring, 9>;
+class Button {
+public:
+    Button(int action, burndot::DipRect bounds, std::wstring_view title = {})
+        : id(action), rect(bounds), caption(title) {}
+    virtual ~Button() = default;
+    int id;
+    burndot::DipRect rect;
+    virtual bool hit(float x, float y) const { return contains(rect, x, y); }
+    D2D1_RECT_F bounds() const {
+        return D2D1::RectF(static_cast<float>(rect.x), static_cast<float>(rect.y), static_cast<float>(rect.right()),
+                           static_cast<float>(rect.bottom()));
+    }
+    virtual void paint(Canvas& canvas, D2D1_RECT_F r, IDWriteTextFormat* font, const Labels&, bool selected) const {
+        if (!caption.empty()) face(canvas, r, font, caption, selected, 6);
+    }
+    void overlay(Canvas& canvas, D2D1_RECT_F r, const Interaction& state) const {
+        if (id == state.focus || id == state.press || id == state.hover)
+            canvas.round(r, 5, id == state.press ? theme::accent : id == state.focus ? theme::ink : theme::muted, true);
+    }
+
+protected:
+    static void face(Canvas& canvas, D2D1_RECT_F r, IDWriteTextFormat* font, std::wstring_view text, bool selected,
+                     float radius) {
+        canvas.round(r, radius, selected ? theme::accent : theme::line, !selected);
+        r.left += 2;
+        r.right -= 2;
+        canvas.centered(text, font, r, selected ? theme::card : theme::ink);
+    }
+
+private:
+    std::wstring caption;
+};
+class Pill : public Button {
+public:
+    Pill(int action, burndot::DipRect bounds, size_t index) : Button(action, bounds), index_(index) {}
+    void paint(Canvas& c, D2D1_RECT_F r, IDWriteTextFormat* font, const Labels& labels, bool selected) const override {
+        face(c, r, font, labels[index_], selected, 6);
+    }
+
+private:
+    size_t index_;
+};
+class PillGroup {
+public:
+    std::vector<int> order;
+    bool navigate(Interaction& input, bool backwards) const {
+        if (std::find(order.begin(), order.end(), input.focus) == order.end()) return false;
+        input.tab(order, backwards);
+        return true;
+    }
+};
+class SegmentedControl : public PillGroup {
+public:
+    class Segment : public Button {
+    public:
+        Segment(int action, burndot::DipRect bounds, size_t index) : Button(action, bounds), index_(index) {}
+        void paint(Canvas& c, D2D1_RECT_F r, IDWriteTextFormat* font, const Labels& labels,
+                   bool selected) const override {
+            face(c, r, font, labels[index_], selected, 6);
+        }
+
+    private:
+        size_t index_;
+    };
+};
+class Chip : public Button {
+public:
+    Chip(int action, burndot::DipRect slot, size_t index) : Button(action, measure(slot)), index_(index) {}
+    bool hit(float x, float y) const override {
+        if (!contains(rect, x, y)) return false;
+        const auto box = bounds();
+        const float radius = std::min({5.f, (box.right - box.left) / 2, (box.bottom - box.top) / 2});
+        const float dx = x - std::clamp(x, box.left + radius, box.right - radius);
+        const float dy = y - std::clamp(y, box.top + radius, box.bottom - radius);
+        return dx * dx + dy * dy <= radius * radius;
+    }
+    void paint(Canvas& c, D2D1_RECT_F r, IDWriteTextFormat* font, const Labels& labels, bool) const override {
+        badge(c, r, font, text_.empty() ? std::wstring_view(labels[index_]) : std::wstring_view(text_), color_);
+    }
+    Chip(burndot::DipRect slot, std::wstring text, unsigned color)
+        : Button(0, measure(slot)), index_(0), text_(std::move(text)), color_(color) {}
+    static burndot::DipRect measure(burndot::DipRect slot) {
+        slot.h = std::min(slot.h, 22);
+        return slot;
+    }
+
+private:
+    static void badge(Canvas& c, D2D1_RECT_F r, IDWriteTextFormat* font, std::wstring_view text, unsigned color) {
+        c.round(r, 5, theme::line);
+        r.left += 5;
+        c.text(text, font, r, color);
+    }
+
+private:
+    size_t index_;
+    std::wstring text_;
+    unsigned color_ = theme::accent;
+};
+
+class ScrollArea : public Button {
+public:
+    explicit ScrollArea(int action) : Button(action, {}) {}
+    void measure(burndot::DipRect view, int content) {
+        viewport_ = view;
+        content_ = std::max(content, 1);
+        rect = {view.right() + 2, view.y, 10, view.h};
+        scroll_by(0);
+    }
+    bool hit(float x, float y) const override { return maximum() > 0 && contains(rect, x, y); }
+    void seek(float y) {
+        const float height = static_cast<float>(rect.h);
+        if (height <= 0) return;
+        const float thumb = thumb_height(height);
+        const float position =
+            std::clamp((y - static_cast<float>(rect.y) - thumb / 2) / std::max(1.f, height - thumb), 0.f, 1.f);
+        offset_ = static_cast<int>(position * static_cast<float>(maximum()) + 0.5f);
+    }
+    int offset() const { return offset_; }
+    int maximum() const { return std::max(0, content_ - viewport_.h); }
+    void scroll_by(int delta) { offset_ = std::clamp(offset_ + delta, 0, maximum()); }
+    void wheel(int ticks, int divisor) { scroll_by(-ticks / divisor); }
+    void page() { scroll_by(offset_ == maximum() ? -offset_ : viewport_.h); }
+    void ensure_visible(int top, int height) {
+        if (top < offset_ || height >= viewport_.h)
+            scroll_by(top - offset_);
+        else if (top + height > offset_ + viewport_.h)
+            scroll_by(top + height - offset_ - viewport_.h);
+    }
+    burndot::DipRect clip(burndot::DipRect row) const {
+        row.y += viewport_.y - offset_;
+        int bottom = std::min(row.bottom(), viewport_.bottom());
+        row.y = std::max(row.y, viewport_.y);
+        row.h = std::max(0, bottom - row.y);
+        return row;
+    }
+    void paint(Canvas& c, D2D1_RECT_F r, IDWriteTextFormat*, const Labels&, bool) const override {
+        const float height = r.bottom - r.top;
+        if (height <= 0 || !maximum()) return;
+        const float thumb = thumb_height(height);
+        const float travel = height - thumb;
+        r.left += 3;
+        r.right -= 3;
+        c.round(r, 2, theme::line);
+        r.top += travel * static_cast<float>(offset_) / static_cast<float>(std::max(1, content_ - rect.h));
+        r.bottom = r.top + thumb;
+        c.round(r, 2, theme::muted);
+    }
+
+private:
+    float thumb_height(float height) const {
+        return std::min(height, std::max(4.f, height * height / static_cast<float>(content_)));
+    }
+    burndot::DipRect viewport_{};
+    int content_ = 1;
+    int offset_ = 0;
+};
+}  // namespace ui

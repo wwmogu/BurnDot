@@ -1,0 +1,493 @@
+#include "test_runner.hpp"
+
+#include "burndot/burndot.hpp"
+
+#include <filesystem>
+#include <fstream>
+
+namespace {
+
+burndot::UsageRecord record(burndot::Source source, const char* model, std::int64_t stamp, std::int64_t input,
+                               std::int64_t output) {
+    burndot::UsageRecord row;
+    row.source = source;
+    row.model = model;
+    row.timestamp_ms = stamp;
+    row.input_tokens = input;
+    row.output_tokens = output;
+    row.session_id = "s";
+    return row;
+}
+
+std::int64_t stamp(const char* text) {
+    std::int64_t value = 0;
+    CHECK(burndot::parse_timestamp_ms(text, value));
+    return value;
+}
+
+burndot::PriceTable prices() {
+    burndot::PriceTable table;
+    CHECK(table.load_embedded());
+    CHECK(table.size() > 100);
+    return table;
+}
+
+std::filesystem::path scratch(const char* name) {
+    auto path = std::filesystem::temp_directory_path() / (std::string("burndot-") + name);
+    std::filesystem::remove_all(path);
+    std::filesystem::create_directories(path);
+    return path;
+}
+
+void write_file(const std::filesystem::path& path, const std::string& body) {
+    std::filesystem::create_directories(path.parent_path());
+    std::ofstream output(path, std::ios::binary);
+    output << body;
+}
+
+}  // namespace
+
+TEST(pricing_uses_the_embedded_snapshot) {
+    auto table = prices();
+    auto sonnet = record(burndot::Source::Claude, "claude-sonnet-4-5", stamp("2026-01-01T00:00:00Z"), 1000000, 0);
+    auto quote = table.cost_for(sonnet, "standard");
+    CHECK(quote.found);
+    CHECK_NEAR(quote.usd, 3.0, 1e-9);
+    sonnet.input_tokens = 0;
+    sonnet.output_tokens = 1000000;
+    CHECK_NEAR(table.cost_for(sonnet, "standard").usd, 15.0, 1e-9);
+    sonnet.output_tokens = 0;
+    sonnet.cache_read_tokens = 1000000;
+    CHECK_NEAR(table.cost_for(sonnet, "standard").usd, 0.30, 1e-9);
+    sonnet.cache_read_tokens = 0;
+    sonnet.cache_creation_tokens = 1000000;
+    CHECK_NEAR(table.cost_for(sonnet, "standard").usd, 3.75, 1e-9);
+
+    auto long_sonnet =
+        record(burndot::Source::Claude, "claude-sonnet-4-20250514", stamp("2026-01-01T00:00:00Z"), 1000000, 0);
+    CHECK_NEAR(table.cost_for(long_sonnet, "standard").usd, 6.0, 1e-9);
+    long_sonnet.input_tokens = 1000;
+    CHECK_NEAR(table.cost_for(long_sonnet, "standard").usd, 0.003, 1e-9);
+
+    auto gpt = record(burndot::Source::Codex, "gpt-5", stamp("2026-01-01T00:00:00Z"), 1000000, 0);
+    CHECK_NEAR(table.cost_for(gpt, "standard").usd, 1.25, 1e-9);
+    CHECK_NEAR(table.cost_for(gpt, "fast").usd, 2.5, 1e-9);
+    CHECK_NEAR(table.cost_for(gpt, "flex").usd, 0.625, 1e-9);
+
+    auto review = record(burndot::Source::Codex, "codex-auto-review", stamp("2026-04-01T00:00:00Z"), 1000, 0);
+    CHECK_NEAR(table.cost_for(review, "standard").usd, 0.0025, 1e-9);
+    review.input_tokens = 1000000;
+    CHECK_NEAR(table.cost_for(review, "standard").usd, 5.0, 1e-9);
+    review.input_tokens = 1000;
+    review.timestamp_ms = stamp("2026-08-01T00:00:00Z");
+    CHECK_NEAR(table.cost_for(review, "standard").usd, 0.0002, 1e-9);
+    auto reserve = record(burndot::Source::Codex, "gpt-reserve", stamp("2026-08-01T00:00:00Z"), 1000, 0);
+    CHECK_NEAR(table.cost_for(reserve, "standard").usd, 0.0002, 1e-9);
+
+    auto grok = record(burndot::Source::Grok, "grok-4.5-build", stamp("2026-01-01T00:00:00Z"), 1000000, 0);
+    CHECK_NEAR(table.cost_for(grok, "standard").usd, 2.0, 1e-9);
+}
+
+TEST(cost_modes_follow_the_owner_rules) {
+    auto table = prices();
+    burndot::ReportOptions options;
+    options.timezone = "UTC";
+    auto claude = record(burndot::Source::Claude, "claude-sonnet-4-5", stamp("2026-01-01T12:00:00Z"), 1000000, 0);
+    claude.stored_cost_usd = 1.25;
+    auto codex = record(burndot::Source::Codex, "gpt-5", stamp("2026-01-01T12:00:00Z"), 1000000, 0);
+    codex.stored_cost_usd = 99;
+    codex.speed_tier = "fast";
+
+    options.mode = burndot::CostMode::Auto;
+    auto report = burndot::build_report({claude, codex}, table, options);
+    CHECK(report.error.empty());
+    CHECK_NEAR(report.totals.cost, 1.25 + 2.5, 1e-6);
+
+    options.mode = burndot::CostMode::Calculate;
+    report = burndot::build_report({claude}, table, options);
+    CHECK_NEAR(report.totals.cost, 3.0, 1e-6);
+
+    options.mode = burndot::CostMode::Display;
+    claude.stored_cost_usd.reset();
+    claude.model = "not-a-priced-model";
+    report = burndot::build_report({claude}, table, options);
+    CHECK_NEAR(report.totals.cost, 0.0, 1e-12);
+    CHECK(report.unpriced_models.empty());
+    auto json = burndot::report_to_json(report, nullptr, options);
+    CHECK(json.find("missingPricing") == std::string::npos);
+    CHECK(json.find("\"schemaVersion\":1") != std::string::npos);
+    auto whole = record(burndot::Source::Grok, "grok-4.5", stamp("2026-05-01T00:00:00Z"), 1, 0);
+    whole.stored_cost_usd = 1.0;
+    options.mode = burndot::CostMode::Auto;
+    report = burndot::build_report({whole}, table, options);
+    json = burndot::report_to_json(report, nullptr, options);
+    CHECK(json.find("\"totalCost\":1.0") != std::string::npos);
+    CHECK(json.find("\"costIsEstimate\":true") != std::string::npos);
+
+    options.mode = burndot::CostMode::Calculate;
+    report = burndot::build_report({claude}, table, options);
+    CHECK_EQ(report.unpriced_models.size(), 1u);
+    json = burndot::report_to_json(report, nullptr, options);
+    CHECK(json.find("\"missingPricing\":true") != std::string::npos);
+    CHECK(json.find("not-a-priced-model") != std::string::npos);
+}
+
+TEST(timezone_buckets_and_week_start) {
+    burndot::TimeZone utc;
+    burndot::TimeZone york;
+    burndot::TimeZone tokyo;
+    std::string error;
+    CHECK(burndot::TimeZone::parse("UTC", utc, error));
+    CHECK(burndot::TimeZone::parse("America/New_York", york, error));
+    CHECK(burndot::TimeZone::parse("Asia/Tokyo", tokyo, error));
+    const auto evening = stamp("2026-01-01T23:00:00Z");
+    CHECK_EQ(burndot::format_date(utc.to_local_date(evening)), "2026-01-01");
+    CHECK_EQ(burndot::format_date(york.to_local_date(evening)), "2026-01-01");
+    CHECK_EQ(burndot::format_date(tokyo.to_local_date(evening)), "2026-01-02");
+    CHECK(!burndot::TimeZone::parse("Not/AZone", utc, error));
+    CHECK(error.find("Not/AZone") != std::string::npos);
+
+    auto table = prices();
+    auto row = record(burndot::Source::Claude, "claude-haiku-4-5-20251001", stamp("2026-04-21T12:00:00Z"), 10, 1);
+    burndot::ReportOptions options;
+    options.timezone = "UTC";
+    options.start_of_week = "monday";
+    auto report = burndot::build_report({row}, table, options);
+    CHECK_EQ(report.daily.size(), 1u);
+    CHECK_EQ(report.daily[0].period, "2026-04-21");
+    CHECK_EQ(report.weekly[0].period, "2026-04-20");
+    options.start_of_week = "sunday";
+    report = burndot::build_report({row}, table, options);
+    CHECK_EQ(report.weekly[0].period, "2026-04-19");
+    options.timezone = "Not/AZone";
+    report = burndot::build_report({row}, table, options);
+    CHECK(!report.error.empty());
+}
+
+TEST(today_week_and_month_differ_unless_every_row_is_today) {
+    auto table = prices();
+    burndot::ReportOptions options;
+    options.timezone = "UTC";
+    options.start_of_week = "monday";
+    options.mode = burndot::CostMode::Display;
+    const auto now = stamp("2026-12-01T15:00:00Z");
+    burndot::UsageRecord today_row =
+        record(burndot::Source::Claude, "claude-haiku-4-5-20251001", stamp("2026-12-01T12:00:00Z"), 1, 0);
+    today_row.stored_cost_usd = 1;
+    auto only_today = burndot::summarize_current({today_row}, table, options, now);
+    CHECK_EQ(only_today.today.total.total_tokens, 1);
+    CHECK_EQ(only_today.week.total.total_tokens, 1);
+    CHECK_EQ(only_today.month.total.total_tokens, 1);
+    CHECK_EQ(only_today.days7.total.total_tokens, 1);
+    CHECK_EQ(only_today.days30.total.total_tokens, 1);
+    CHECK_EQ(only_today.recent_days.size(), 14u);
+    CHECK_EQ(only_today.recent_days.back().date, "2026-12-01");
+    CHECK_EQ(only_today.recent_days.back().tokens, 1);
+
+    burndot::UsageRecord monday =
+        record(burndot::Source::Claude, "claude-haiku-4-5-20251001", stamp("2026-11-30T12:00:00Z"), 10, 0);
+    monday.stored_cost_usd = 2;
+    burndot::UsageRecord mid_month =
+        record(burndot::Source::Claude, "claude-haiku-4-5-20251001", stamp("2026-11-20T12:00:00Z"), 100, 0);
+    burndot::UsageRecord october =
+        record(burndot::Source::Claude, "claude-haiku-4-5-20251001", stamp("2026-10-20T12:00:00Z"), 1000, 0);
+    auto mixed = burndot::summarize_current({today_row, monday, mid_month, october}, table, options, now);
+    CHECK_EQ(mixed.today.total.total_tokens, 1);
+    CHECK_EQ(mixed.week.total.total_tokens, 11);
+    CHECK_EQ(mixed.month.total.total_tokens, 1);
+    CHECK_EQ(mixed.days7.total.total_tokens, 11);
+    CHECK_EQ(mixed.days30.total.total_tokens, 111);
+    CHECK(mixed.today.total.total_tokens != mixed.week.total.total_tokens);
+    CHECK(mixed.week.total.total_tokens != mixed.month.total.total_tokens);
+}
+
+TEST(period_spans_keep_calendar_and_relative_ranges_apart) {
+    const burndot::CivilDate today{2026, 12, 1};
+    const auto monday = burndot::period_span(burndot::PanelPeriod::ThisWeek, today, 0, 0, 0);
+    CHECK_EQ(monday.from_yyyymmdd, 20261130);
+    CHECK_EQ(monday.until_yyyymmdd, 20261206);
+    const auto sunday = burndot::period_span(burndot::PanelPeriod::ThisWeek, today, 6, 0, 0);
+    CHECK_EQ(sunday.from_yyyymmdd, 20261129);
+    CHECK_EQ(sunday.until_yyyymmdd, 20261205);
+    const auto month = burndot::period_span(burndot::PanelPeriod::ThisMonth, today, 0, 0, 0);
+    CHECK_EQ(month.from_yyyymmdd, 20261201);
+    CHECK_EQ(month.until_yyyymmdd, 20261231);
+    const auto yesterday = burndot::period_span(burndot::PanelPeriod::Yesterday, today, 0, 0, 0);
+    CHECK_EQ(yesterday.from_yyyymmdd, 20261130);
+    const auto last7 = burndot::period_span(burndot::PanelPeriod::Last7, today, 0, 0, 0);
+    CHECK_EQ(last7.from_yyyymmdd, 20261125);
+    CHECK_EQ(last7.until_yyyymmdd, 20261201);
+    const auto last30 = burndot::period_span(burndot::PanelPeriod::Last30, today, 0, 0, 0);
+    CHECK_EQ(last30.from_yyyymmdd, 20261102);
+    const auto year = burndot::period_span(burndot::PanelPeriod::ThisYear, today, 0, 0, 0);
+    CHECK_EQ(year.from_yyyymmdd, 20260101);
+    CHECK_EQ(year.until_yyyymmdd, 20261231);
+    CHECK(burndot::period_span(burndot::PanelPeriod::All, today, 0, 0, 0).unbounded);
+    const auto swapped = burndot::period_span(burndot::PanelPeriod::Custom, today, 0, 20261201, 20261001);
+    CHECK_EQ(swapped.from_yyyymmdd, 20261001);
+    CHECK_EQ(swapped.until_yyyymmdd, 20261201);
+
+    burndot::TimeZone shanghai;
+    std::string error;
+    CHECK(burndot::TimeZone::parse("Asia/Shanghai", shanghai, error));
+    const auto evening = stamp("2026-11-30T18:00:00Z");
+    CHECK_EQ(burndot::format_date(shanghai.to_local_date(evening)), "2026-12-01");
+
+    auto table = prices();
+    burndot::ReportOptions options;
+    options.timezone = "UTC";
+    options.start_of_week = "monday";
+    options.mode = burndot::CostMode::Display;
+    const auto now = stamp("2026-12-01T15:00:00Z");
+    burndot::UsageRecord today_row =
+        record(burndot::Source::Claude, "claude-haiku-4-5-20251001", stamp("2026-12-01T12:00:00Z"), 1, 0);
+    today_row.stored_cost_usd = 1;
+    burndot::UsageRecord monday_row =
+        record(burndot::Source::Codex, "gpt-5", stamp("2026-11-30T12:00:00Z"), 10, 0);
+    monday_row.stored_cost_usd = 2;
+    burndot::UsageRecord october =
+        record(burndot::Source::Grok, "grok-4", stamp("2026-10-20T12:00:00Z"), 1000, 0);
+    october.stored_cost_usd = 4;
+    auto summary = burndot::summarize_current({today_row, monday_row, october}, table, options, now);
+    CHECK_EQ(summary.anchor.year, 2026);
+    CHECK_EQ(summary.anchor.month, 12);
+    CHECK_EQ(summary.anchor.day, 1);
+    const auto today_sum = burndot::summarize_span(
+        summary.daily, burndot::period_span(burndot::PanelPeriod::Today, summary.anchor, 0, 0, 0));
+    CHECK_EQ(today_sum.total.total_tokens, 1);
+    const auto week_sum = burndot::summarize_span(summary.daily, monday);
+    CHECK_EQ(week_sum.total.total_tokens, 11);
+    const auto month_sum = burndot::summarize_span(summary.daily, month);
+    CHECK_EQ(month_sum.total.total_tokens, 1);
+    const auto all_sum = burndot::summarize_span(
+        summary.daily, burndot::period_span(burndot::PanelPeriod::All, summary.anchor, 0, 0, 0));
+    CHECK_EQ(all_sum.total.total_tokens, 1011);
+    const auto only_october = burndot::summarize_span(summary.daily, swapped);
+    CHECK(only_october.total.total_tokens >= 1000);
+
+    const auto readout = burndot::ball_readout(burndot::BallFace::TodayCost, 1, summary.today, summary.week);
+    CHECK(!readout.show_tokens);
+    CHECK_EQ(readout.tokens, summary.today.agents.empty() ? 0 : summary.today.agents[0].total_tokens);
+    CHECK_EQ(burndot::ball_face_name(burndot::ball_face_from_name("icon")), "todayCost");
+    CHECK_EQ(burndot::ball_face_name(burndot::ball_face_from_name("nope")), "todayCost");
+}
+
+TEST(diagnose_uses_crlf_and_the_problem_report_is_scrubbed) {
+    burndot::ScanStats scan;
+    scan.home = "/home/alice";
+    scan.sources[0].source = burndot::Source::Claude;
+    scan.sources[0].files = 3;
+    scan.sources[0].discover_ms = 1.5;
+    scan.sources[0].parse_ms = 4.0;
+    scan.searched.push_back({burndot::Source::Claude, "/home/alice/.claude/projects", true, 3});
+    burndot::Warning warning{"/home/alice/.claude/projects/chat.jsonl",
+                                "alice said: please keep this transcript of the conversation"};
+    const std::string diagnose = burndot::format_diagnose(scan, {warning}, "en");
+    CHECK(!diagnose.empty());
+    CHECK(diagnose.find("\r\n") != std::string::npos);
+    for (std::size_t i = 0; i < diagnose.size(); ++i) {
+        if (diagnose[i] == '\n') CHECK(i > 0 && diagnose[i - 1] == '\r');
+    }
+    const std::string report = burndot::build_problem_report(scan, {warning}, "en", "test");
+    CHECK(report.find("BurnDot ") != std::string::npos);
+    CHECK(report.find("/home/alice") == std::string::npos);
+    CHECK(report.find("alice") == std::string::npos);
+    CHECK(report.find("transcript of the conversation") == std::string::npos);
+    CHECK(report.find("<home>") != std::string::npos || report.find("<path>") != std::string::npos);
+    CHECK(report.find("<omitted>") != std::string::npos);
+    CHECK(report.find("files") != std::string::npos);
+
+    const auto link = burndot::github_issue_link("https://example.test/issues/new", "Title", "short");
+    CHECK(link.prefilled);
+    CHECK(link.url.find("title=") != std::string::npos);
+    CHECK(link.url.find("body=") != std::string::npos);
+    const std::string huge(8000, 'x');
+    const auto too_long = burndot::github_issue_link("https://example.test/issues/new", "Title", huge, 200);
+    CHECK(!too_long.prefilled);
+    CHECK_EQ(too_long.url, "https://example.test/issues/new");
+    CHECK(too_long.url.find("body=") == std::string::npos);
+}
+
+TEST(cache_is_not_written_until_a_data_folder_is_chosen) {
+    auto root = scratch("cache");
+    const char* line =
+        "{\"type\":\"assistant\",\"timestamp\":\"2026-01-01T00:00:00Z\","
+        "\"message\":{\"id\":\"m\",\"model\":\"claude-haiku-4-5-20251001\",\"usage\":{\"input_tokens\":4,\"output_"
+        "tokens\":1}}}\n";
+    write_file(root / "projects" / "p" / "a.jsonl", line);
+    burndot::LoadOptions options;
+    options.discover.claude_roots = {root};
+    options.discover.load_codex = false;
+    options.discover.load_grok = false;
+    options.use_cache = true;
+    auto first = burndot::load_usage(options);
+    CHECK_EQ(first.records.size(), 1u);
+    CHECK_EQ(first.records[0].input_tokens, 4);
+    CHECK(!std::filesystem::exists(root / "usage-cache.json"));
+    CHECK(!std::filesystem::exists(root / "settings.json"));
+    std::string error;
+    burndot::Settings settings;
+    CHECK(!burndot::save_settings({}, settings, error));
+
+    options.data_dir = root / "data";
+    auto cached = burndot::load_usage(options);
+    CHECK(std::filesystem::is_regular_file(options.data_dir / "usage-cache.json"));
+    write_file(root / "projects" / "p" / "a.jsonl",
+               std::string(line) +
+                   "{\"type\":\"assistant\",\"timestamp\":\"2026-01-02T00:00:00Z\","
+                   "\"message\":{\"id\":\"n\",\"model\":\"claude-haiku-4-5-20251001\",\"usage\":{\"input_tokens\":9,"
+                   "\"output_tokens\":1}}}\n");
+    auto again = burndot::load_usage(options);
+    CHECK_EQ(again.records.size(), 2u);
+    std::filesystem::remove_all(root);
+}
+
+TEST(price_update_refuses_to_write_or_use_plain_http) {
+    auto refused = burndot::update_prices({}, burndot::default_price_url());
+    CHECK(!refused.ok);
+    CHECK(refused.message.find("data folder") != std::string::npos);
+    auto http = burndot::update_prices(std::filesystem::temp_directory_path() / "burndot-should-not-write",
+                                          "http://example.com/prices.json");
+    CHECK(!http.ok);
+    CHECK(http.message.find("https") != std::string::npos);
+    CHECK(!std::filesystem::exists(std::filesystem::temp_directory_path() / "burndot-should-not-write"));
+}
+
+TEST(settings_strings_exist_in_english_and_chinese) {
+    const auto ids = burndot::settings_string_ids();
+    CHECK(ids.size() >= 20);
+    for (const char* id : ids) {
+        CHECK(burndot::i18n_localized(id));
+        const std::string en = burndot::tr("en", id);
+        const std::string zh = burndot::tr("zh", id);
+        CHECK(!en.empty());
+        CHECK(!zh.empty());
+        CHECK(en != id);
+        CHECK(zh != id);
+    }
+    CHECK(!burndot::i18n_localized("faceIcon"));
+    CHECK_EQ(std::string(burndot::tr("en", "faceIcon")), "faceIcon");
+}
+
+TEST(saved_icon_face_loads_as_today_cost) {
+    auto root = scratch("face");
+    write_file(root / "settings.json", "{\"language\":\"zh\",\"ballFace\":\"icon\",\"ballSources\":7}\n");
+    auto icon = burndot::load_settings(root);
+    CHECK_EQ(icon.ball_face, "todayCost");
+    CHECK_EQ(icon.language, "zh");
+    write_file(root / "settings.json", "{\"ballFace\":\"not-a-face\"}\n");
+    auto unknown = burndot::load_settings(root);
+    CHECK_EQ(unknown.ball_face, "todayCost");
+    write_file(root / "settings.json", "{\"ballFace\":\"weekCost\"}\n");
+    auto week = burndot::load_settings(root);
+    CHECK_EQ(week.ball_face, "weekCost");
+    std::string error;
+    CHECK(burndot::save_settings(root, week, error));
+    auto again = burndot::load_settings(root);
+    CHECK_EQ(again.ball_face, "weekCost");
+    std::filesystem::remove_all(root);
+}
+
+TEST(warning_kinds_split_partial_cache_and_skipped) {
+    burndot::Warning torn;
+    torn.message = "A truncated zstd frame was dropped after the prefix";
+    burndot::classify_warning(torn);
+    CHECK(torn.kind == burndot::WarningKind::Partial);
+    burndot::Warning early;
+    early.message = "The log ended early";
+    burndot::classify_warning(early);
+    CHECK(early.kind == burndot::WarningKind::Partial);
+    burndot::Warning skipped_line;
+    skipped_line.message = "Torn last line was skipped";
+    burndot::classify_warning(skipped_line);
+    CHECK(skipped_line.kind == burndot::WarningKind::Skipped);
+    burndot::Warning cache;
+    cache.message = "Could not write the usage cache";
+    burndot::classify_warning(cache);
+    CHECK(cache.kind == burndot::WarningKind::Cache);
+    burndot::Warning folder;
+    folder.message = "Could not create the cache folder";
+    burndot::classify_warning(folder);
+    CHECK(folder.kind == burndot::WarningKind::Cache);
+    burndot::Warning unreadable;
+    unreadable.message = "Could not read file";
+    burndot::classify_warning(unreadable);
+    CHECK(unreadable.kind == burndot::WarningKind::Skipped);
+    burndot::ScanStats scan;
+    std::vector<burndot::Warning> warnings;
+    burndot::note_scan_exception(scan, warnings, "boom");
+    CHECK(scan.failed);
+    CHECK_EQ(warnings.size(), 1u);
+    CHECK(warnings[0].kind == burndot::WarningKind::Failed);
+    CHECK(warnings[0].kind_set);
+}
+
+TEST(source_status_and_diagnose_name_unpriced_models) {
+    auto root = scratch("status");
+    std::filesystem::create_directories(root / "empty-claude");
+    const char* line =
+        "{\"type\":\"assistant\",\"timestamp\":\"2026-01-01T00:00:00Z\","
+        "\"message\":{\"id\":\"m\",\"model\":\"totally-unknown-model-xyz\",\"usage\":{\"input_tokens\":4,\"output_"
+        "tokens\":1}}}\n";
+    write_file(root / "projects" / "p" / "a.jsonl", line);
+    burndot::LoadOptions options;
+    options.discover.home = (root / "no-such-home").string();
+    options.discover.claude_roots = {root};
+    options.discover.codex_roots = {root / "empty-claude"};
+    options.discover.load_grok = false;
+    options.discover.load_pi = false;
+    options.discover.load_dsh = false;
+    options.use_cache = false;
+    options.parse_threads = 1;
+    auto loaded = burndot::load_usage(options);
+    CHECK(loaded.scan.sources[static_cast<int>(burndot::Source::Claude)].status == burndot::SourceStatus::Ok);
+    CHECK(loaded.scan.sources[static_cast<int>(burndot::Source::Codex)].status == burndot::SourceStatus::NoLogs);
+    CHECK(loaded.scan.sources[static_cast<int>(burndot::Source::Grok)].status == burndot::SourceStatus::NoHome);
+    CHECK(!loaded.scan.unpriced_models.empty());
+    bool named = false;
+    for (const auto& model : loaded.scan.unpriced_models) {
+        if (model == "totally-unknown-model-xyz") named = true;
+    }
+    CHECK(named);
+    const std::string diagnose = burndot::format_diagnose(loaded.scan, loaded.warnings, "en");
+    CHECK(diagnose.find("totally-unknown-model-xyz") != std::string::npos);
+    CHECK(diagnose.find("status") != std::string::npos);
+    CHECK(!loaded.scan.failed);
+    std::filesystem::remove_all(root);
+
+    auto missing = scratch("missing-folder");
+    burndot::LoadOptions gone;
+    gone.discover.home = missing.string();
+    gone.discover.load_codex = false;
+    gone.discover.load_grok = false;
+    gone.discover.load_pi = false;
+    gone.discover.load_dsh = false;
+    gone.use_cache = false;
+    auto empty = burndot::load_usage(gone);
+    CHECK(empty.scan.sources[0].status == burndot::SourceStatus::FolderMissing);
+    std::filesystem::remove_all(missing);
+}
+
+TEST(panel_strings_exist_in_english_and_chinese) {
+    const auto ids = burndot::panel_string_ids();
+    CHECK(ids.size() >= 20);
+    for (const char* id : ids) {
+        CHECK(burndot::i18n_localized(id));
+        const std::string en = burndot::tr("en", id);
+        const std::string zh = burndot::tr("zh", id);
+        CHECK(!en.empty());
+        CHECK(!zh.empty());
+        CHECK(en != id);
+        CHECK(zh != id);
+    }
+    CHECK_EQ(std::string(burndot::tr("zh", "segAuto")), "自动");
+    CHECK_EQ(std::string(burndot::tr("en", "noPrice")), "no price");
+    CHECK_EQ(std::string(burndot::tr("zh", "scanFailedKeep")), "扫描失败，显示的是之前的数据。");
+}
+
+TEST(text_summary_can_be_chinese) {
+    CHECK_EQ(std::string(burndot::tr("en", "today")), "Today");
+    CHECK_EQ(std::string(burndot::tr("zh", "today")), "今天");
+    CHECK_EQ(std::string(burndot::tr("zh", "estimateTitle")), "估计");
+    CHECK_EQ(std::string(burndot::tr("fr", "today")), "Today");
+}

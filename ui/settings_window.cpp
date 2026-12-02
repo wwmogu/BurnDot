@@ -1,0 +1,464 @@
+#include "settings_window.hpp"
+#include "native_properties.hpp"
+#include "utf.hpp"
+#include "ui_strings.hpp"
+#include "burndot/zones.hpp"
+#include <windowsx.h>
+#include "burndot/geometry.hpp"
+
+namespace ui {
+namespace {
+constexpr UINT kPriceDone = WM_APP + 8;
+struct PriceNote {
+    bool ok = false;
+    std::string detail;
+};
+std::wstring fill_n(const std::wstring& text, int count) {
+    std::wstring out = text;
+    const auto at = out.find(L"{n}");
+    if (at != std::wstring::npos) out.replace(at, 3, std::to_wstring(count));
+    return out;
+}
+}  // namespace
+
+std::wstring SettingsWindow::label(const char* key) const { return widen(ui_string(settings->language, key)); }
+void SettingsWindow::path_caption() {
+    SetWindowTextW(path_label, pending_dir.empty() ? label("notSaving").c_str() : pending_dir.c_str());
+    price_caption();
+}
+void SettingsWindow::price_caption() {
+    if (!price_label) return;
+    const bool file = !pending_dir.empty() && std::filesystem::is_regular_file(pending_dir / "prices.json");
+    SetWindowTextW(price_label, label(file ? "priceFile" : "priceBuiltin").c_str());
+}
+void SettingsWindow::source_captions() {
+    for (const auto& spec : burndot::source_registry()) {
+        const int slot = static_cast<int>(spec.id);
+        const std::wstring text = label("onBall") + L"  " + label(spec.label_key);
+        SetWindowTextW(source_checks[slot], text.c_str());
+        const auto& scan_row = scan.sources[slot];
+        std::wstring status = label("folderMissing");
+        if (scan_row.status == burndot::SourceStatus::Ok)
+            status = fill_n(label("filesCount"), scan_row.files);
+        else if (scan_row.status == burndot::SourceStatus::NoLogs)
+            status = label("noLogsYet");
+        else if (scan_row.status == burndot::SourceStatus::NoHome)
+            status = label("noAgentLogs");
+        SetWindowTextW(source_status[slot], status.c_str());
+    }
+}
+std::vector<std::string> SettingsWindow::zone_catalog() const {
+    std::vector<std::string> names;
+    names.push_back(narrow(label("systemZoneLong")));
+    names.emplace_back("UTC");
+    for (int hour = -12; hour <= 14; ++hour)
+        if (hour) names.push_back((hour > 0 ? "UTC+" : "UTC") + std::to_string(hour));
+    for (const char* zone :
+         {"UTC-3:30", "UTC+3:30", "UTC+5:30", "UTC+5:45", "UTC+6:30", "UTC+8:45", "UTC+9:30", "UTC+12:45"})
+        names.emplace_back(zone);
+    for (const auto& zone : burndot::iana_zone_names()) names.push_back(zone);
+    return names;
+}
+bool SettingsWindow::zone_accepted(std::string& stored) const {
+    wchar_t text[160]{};
+    GetWindowTextW(zone_box, text, 160);
+    stored = narrow(text);
+    for (const char* alias : {"", "local", "Local", "System"})
+        if (stored == alias) {
+            stored = "local";
+            return true;
+        }
+    if (stored == burndot::tr("en", "systemZone") || stored == burndot::tr("zh", "systemZone") ||
+        stored == burndot::tr("en", "systemZoneLong") || stored == burndot::tr("zh", "systemZoneLong")) {
+        stored = "local";
+        return true;
+    }
+    burndot::TimeZone zone;
+    std::string error;
+    return burndot::TimeZone::parse(stored, zone, error);
+}
+void SettingsWindow::note_zone(const std::wstring& current) {
+    std::string stored;
+    zone_ok = current.empty() || zone_accepted(stored);
+    if (zone_error) {
+        SetWindowTextW(zone_error, zone_ok ? L"" : label("unknownZone").c_str());
+        ShowWindow(zone_error, zone_ok ? SW_HIDE : SW_SHOW);
+    }
+}
+void SettingsWindow::apply() {
+    std::string zone;
+    if (!zone_accepted(zone)) {
+        note_zone(widen(zone));
+        return;
+    }
+    auto draft = *settings;
+    const auto selection = [](HWND box) { return SendMessageW(box, CB_GETCURSEL, 0, 0); };
+    const auto checked = [](HWND box) { return SendMessageW(box, BM_GETCHECK, 0, 0) == BST_CHECKED; };
+    draft.language = selection(language_box) == 1 ? "zh" : "en";
+    const auto mode = selection(mode_box);
+    draft.cost_mode = mode == 1 ? "calculate" : mode == 2 ? "display" : "auto";
+    draft.timezone = zone;
+    draft.start_of_week = selection(week_box) == 1 ? "sunday" : "monday";
+    const auto opacity = selection(opacity_box);
+    draft.opacity_percent = opacity == 2 ? 60 : opacity == 1 ? 80 : 100;
+    draft.always_on_top = checked(top_box);
+    const auto face = selection(face_box);
+    draft.ball_face = face == 1 ? "todayTokens" : face == 2 ? "weekCost" : "todayCost";
+    draft.ball_sources = 0;
+    for (const auto& spec : burndot::source_registry()) {
+        if (checked(source_checks[static_cast<int>(spec.id)])) draft.ball_sources |= spec.mask_bit;
+    }
+    draft.exclude_cn_holidays = checked(holiday_box);
+    const bool relabel = draft.language != settings->language;
+    if (!host.persist(hwnd, draft, pending_dir)) return;
+    if (relabel) {
+        SetWindowTextW(hwnd, label("settings").c_str());
+        for (const auto& item : captions) SetWindowTextW(item.hwnd, label(item.key).c_str());
+        populate(*settings);
+        path_caption();
+        source_captions();
+    }
+    SetWindowTextW(status_label, label(pending_dir.empty() ? "appliedSession" : "applied").c_str());
+}
+void SettingsWindow::finish_price(bool ok, const std::string& detail) {
+    updating = false;
+    if (update_button) {
+        SetWindowTextW(update_button, label("updatePrices").c_str());
+        EnableWindow(update_button, TRUE);
+    }
+    std::wstring text = label(ok ? "priceOk" : "priceFail");
+    if (!detail.empty()) text += L" " + widen(detail);
+    SetWindowTextW(status_label, text.c_str());
+    price_caption();
+    if (ok) host.prices_changed(pending_dir);
+}
+void SettingsWindow::update_prices() {
+    const auto title = label("title");
+    if (updating) return;
+    if (pending_dir.empty()) {
+        MessageBoxW(hwnd, label("notSaving").c_str(), title.c_str(), MB_ICONINFORMATION);
+        return;
+    }
+    if (MessageBoxW(hwnd, label("updateConfirm").c_str(), title.c_str(), MB_YESNO | MB_ICONQUESTION) != IDYES) return;
+    if (price_thread.joinable()) price_thread.join();
+    updating = true;
+    SetWindowTextW(update_button, label("updating").c_str());
+    EnableWindow(update_button, FALSE);
+    const Path dir = pending_dir;
+    const HWND window = hwnd;
+    price_thread = std::thread([dir, window] {
+        const auto result = burndot::update_prices(dir, {});
+        auto* note = new PriceNote{result.ok, result.message};
+        if (!PostMessageW(window, kPriceDone, 0, reinterpret_cast<LPARAM>(note))) delete note;
+    });
+}
+void SettingsWindow::rebuild_font() {
+    if (!hwnd) return;
+    const UINT dpi = window_dpi(hwnd);
+    HFONT next = CreateFontW(-pixels(15, dpi), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH,
+                             theme::family(settings && settings->language == "zh"));
+    for (const auto& child : children) SendMessageW(child.hwnd, WM_SETFONT, reinterpret_cast<WPARAM>(next), TRUE);
+    if (font) DeleteObject(font);
+    font = next;
+}
+void SettingsWindow::layout() {
+    if (!hwnd) return;
+    RECT client{};
+    GetClientRect(hwnd, &client);
+    const auto dpi = window_dpi(hwnd);
+    const int view = std::max(1, static_cast<int>(dips(client.bottom, dpi)));
+    scroll.measure({0, 0, 500, view}, content_dip);
+    SCROLLINFO si{};
+    si.cbSize = sizeof(si);
+    si.fMask = SIF_RANGE | SIF_PAGE | SIF_POS;
+    si.nMax = content_dip - 1;
+    si.nPage = static_cast<UINT>(view);
+    si.nPos = scroll.offset();
+    SetScrollInfo(hwnd, SB_VERT, &si, TRUE);
+    for (const auto& child : children) {
+        const auto& r = child.rect;
+        MoveWindow(child.hwnd, pixels(r.x, dpi), pixels(r.y - scroll.offset(), dpi), pixels(r.w, dpi), pixels(r.h, dpi),
+                   TRUE);
+    }
+}
+void SettingsWindow::show(HWND owner, HWND panel, HMONITOR monitor, const DialogStyle& style,
+                          const burndot::Settings& data, const Path& dir, const burndot::ScanStats& usage,
+                          Host callbacks) {
+    if (hwnd) {
+        SetForegroundWindow(hwnd);
+        return;
+    }
+    host = callbacks;
+    settings = &data;
+    pending_dir = dir;
+    scan = usage;
+    done = false;
+    scroll.scroll_by(-scroll.offset());
+    constexpr DWORD flags = WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VSCROLL | WS_CLIPCHILDREN;
+    constexpr DWORD ex = WS_EX_TOPMOST | WS_EX_DLGMODALFRAME;
+    const UINT dpi = dpi_for_monitor(monitor);
+    RECT frame{0, 0, pixels(500, dpi), pixels(620, dpi)};
+    adjust_frame(frame, flags, ex, dpi);
+    const auto r =
+        burndot::center_in_work(work_of(monitor), frame.right - frame.left, frame.bottom - frame.top).outer;
+    auto instance = reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(owner, GWLP_HINSTANCE));
+    hwnd = CreateWindowExW(ex, L"BurnDotSettings", label("settings").c_str(), flags, r.x, r.y, r.w, r.h, owner,
+                           nullptr, instance, this);
+    if (!hwnd) return;
+    dark_caption(hwnd);
+    font = CreateFontW(-pixels(15, dpi), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                       CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, theme::family(data.language == "zh"));
+    create_fields(
+        [&](const wchar_t* cls, const wchar_t* text, DWORD child_style, int x, int y, int w, int h, int id) {
+            HWND child = CreateWindowW(cls, text, WS_CHILD | WS_VISIBLE | child_style, 0, 0, 1, 1, hwnd,
+                                       reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), instance, nullptr);
+            SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(font), FALSE);
+            children.push_back({child, {x, y, w, h}});
+            return child;
+        },
+        style);
+    populate(data);
+    path_caption();
+    source_captions();
+    layout();
+    run_modal(hwnd, owner, panel);
+    if (price_thread.joinable()) price_thread.join();
+    MSG leftover{};
+    while (PeekMessageW(&leftover, hwnd, kPriceDone, kPriceDone, PM_REMOVE))
+        delete reinterpret_cast<PriceNote*>(leftover.lParam);
+    DestroyWindow(hwnd);
+    hwnd = nullptr;
+    children.clear();
+    captions.clear();
+    DeleteObject(font);
+    font = nullptr;
+}
+void SettingsWindow::filter_zones(const std::wstring& current) {
+    if (zone_guard || !zone_box) return;
+    zone_guard = true;
+    SendMessageW(zone_box, CB_RESETCONTENT, 0, 0);
+    for (const auto& name : burndot::filter_zones(narrow(current), zone_catalog())) {
+        const std::wstring wide = widen(name);
+        SendMessageW(zone_box, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(wide.c_str()));
+    }
+    SetWindowTextW(zone_box, current.c_str());
+    SendMessageW(zone_box, CB_SETEDITSEL, 0,
+                 MAKELPARAM(static_cast<int>(current.size()), static_cast<int>(current.size())));
+    zone_guard = false;
+    note_zone(current);
+    bool exact = false;
+    const int count = static_cast<int>(SendMessageW(zone_box, CB_GETCOUNT, 0, 0));
+    for (int i = 0; i < count && !exact; ++i) {
+        wchar_t item[160]{};
+        SendMessageW(zone_box, CB_GETLBTEXT, static_cast<WPARAM>(i), reinterpret_cast<LPARAM>(item));
+        exact = current == item;
+    }
+    if (!current.empty() && !exact) SendMessageW(zone_box, CB_SHOWDROPDOWN, TRUE, 0);
+}
+void SettingsWindow::populate(const burndot::Settings& s) {
+    auto choices = [&](HWND box, std::initializer_list<const char*> keys, int selection) {
+        SendMessageW(box, CB_RESETCONTENT, 0, 0);
+        for (auto key : keys) SendMessageW(box, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label(key).c_str()));
+        SendMessageW(box, CB_SETCURSEL, selection, 0);
+    };
+    accessible_property(language_box, label("language").c_str());
+    accessible_property(zone_box, label("timezone").c_str());
+    SendMessageW(language_box, CB_RESETCONTENT, 0, 0);
+    for (auto name : {L"English", L"中文"}) SendMessageW(language_box, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(name));
+    SendMessageW(language_box, CB_SETCURSEL, s.language == "zh", 0);
+    choices(mode_box, {"modeAuto", "modeCalculate", "modeDisplay"},
+            s.cost_mode == "calculate" ? 1
+            : s.cost_mode == "display" ? 2
+                                       : 0);
+    choices(week_box, {"monday", "sunday"}, s.start_of_week == "sunday");
+    SendMessageW(opacity_box, CB_RESETCONTENT, 0, 0);
+    for (auto percent : {L"100%", L"80%", L"60%"})
+        SendMessageW(opacity_box, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(percent));
+    SendMessageW(opacity_box, CB_SETCURSEL, s.opacity_percent <= 70 ? 2 : s.opacity_percent <= 90 ? 1 : 0, 0);
+    auto face = burndot::ball_face_from_name(s.ball_face);
+    choices(face_box, {"faceTodayCost", "faceTodayTokens", "faceWeekCost"},
+            face == burndot::BallFace::TodayTokens ? 1
+            : face == burndot::BallFace::WeekCost  ? 2
+                                                      : 0);
+    auto check = [](HWND box, bool enabled) {
+        SendMessageW(box, BM_SETCHECK, enabled ? BST_CHECKED : BST_UNCHECKED, 0);
+    };
+    check(top_box, s.always_on_top);
+    check(holiday_box, s.exclude_cn_holidays);
+    SYSTEMTIME now{};
+    GetLocalTime(&now);
+    if (now.wYear > burndot::cn_holiday_last_year()) {
+        EnableWindow(holiday_box, FALSE);
+        SetWindowTextW(status_label, fill_n(label("holidayEnded"), burndot::cn_holiday_last_year()).c_str());
+    }
+    for (const auto& spec : burndot::source_registry())
+        check(source_checks[static_cast<int>(spec.id)], (s.ball_sources & spec.mask_bit) != 0);
+    source_captions();
+    filter_zones(s.timezone.empty() || s.timezone == "local" ? label("systemZoneLong") : widen(s.timezone));
+}
+void SettingsWindow::run_modal(HWND window, HWND owner, HWND panel) {
+    EnableWindow(owner, FALSE);
+    if (panel) EnableWindow(panel, FALSE);
+    ShowWindow(window, SW_SHOW);
+    MSG msg{};
+    while (!done) {
+        const auto got = GetMessageW(&msg, nullptr, 0, 0);
+        if (!got) PostQuitMessage(static_cast<int>(msg.wParam));
+        if (got <= 0) break;
+        if (msg.message == WM_KEYDOWN && msg.wParam == VK_RETURN &&
+            (msg.hwnd == zone_box || IsChild(zone_box, msg.hwnd))) {
+            const LRESULT count = SendMessageW(zone_box, CB_GETCOUNT, 0, 0);
+            if (count > 0) {
+                wchar_t text[160]{};
+                SendMessageW(zone_box, CB_GETLBTEXT, 0, reinterpret_cast<LPARAM>(text));
+                SendMessageW(zone_box, CB_SHOWDROPDOWN, FALSE, 0);
+                filter_zones(text);
+            }
+            continue;
+        }
+        if (!IsDialogMessageW(window, &msg)) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+    EnableWindow(owner, TRUE);
+    if (panel) EnableWindow(panel, TRUE);
+}
+LRESULT CALLBACK SettingsWindow::proc(HWND window, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_NCCREATE)
+        SetWindowLongPtrW(window, GWLP_USERDATA,
+                          reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTW*>(lp)->lpCreateParams));
+    auto* self = reinterpret_cast<SettingsWindow*>(GetWindowLongPtrW(window, GWLP_USERDATA));
+    if (!self) return DefWindowProcW(window, msg, wp, lp);
+    auto& area = self->scroll;
+    switch (msg) {
+        case WM_CTLCOLORSTATIC:
+            if (reinterpret_cast<HWND>(lp) == self->zone_error) {
+                auto dc = reinterpret_cast<HDC>(wp);
+                SetTextColor(dc, RGB(232, 93, 76));
+                SetBkColor(dc, RGB(31, 35, 42));
+                SetDCBrushColor(dc, RGB(31, 35, 42));
+                return reinterpret_cast<LRESULT>(GetStockObject(DC_BRUSH));
+            }
+            return dark_field(wp);
+        case WM_CTLCOLORLISTBOX:
+        case WM_CTLCOLOREDIT:
+            return dark_field(wp);
+        case WM_ERASEBKGND:
+            return erase_dialog(window, wp);
+        case WM_SIZE:
+            self->layout();
+            return 0;
+        case WM_DPICHANGED:
+            suggested_rect(window, lp);
+            self->rebuild_font();
+            self->layout();
+            return 0;
+        case WM_MOUSEWHEEL:
+            area.wheel(GET_WHEEL_DELTA_WPARAM(wp), 2);
+            self->layout();
+            return 0;
+        case WM_VSCROLL: {
+            const int step = LOWORD(wp);
+            const int view = area.rect.h;
+            area.scroll_by(step == SB_LINEUP       ? -24
+                           : step == SB_LINEDOWN   ? 24
+                           : step == SB_PAGEUP     ? -view
+                           : step == SB_PAGEDOWN   ? view
+                           : step == SB_THUMBTRACK ? HIWORD(wp) - area.offset()
+                                                   : 0);
+            self->layout();
+            return 0;
+        }
+        case WM_CLOSE:
+            self->done = true;
+            return 0;
+        case kPriceDone: {
+            auto* note = reinterpret_cast<PriceNote*>(lp);
+            if (note) {
+                self->finish_price(note->ok, note->detail);
+                delete note;
+            }
+            return 0;
+        }
+        case WM_COMMAND:
+            if (HIWORD(wp) == CBN_EDITCHANGE && LOWORD(wp) == 12) {
+                wchar_t text[160]{};
+                GetWindowTextW(self->zone_box, text, 160);
+                self->filter_zones(text);
+                return 0;
+            }
+            if (HIWORD(wp) == CBN_DROPDOWN || HIWORD(wp) == CBN_CLOSEUP) {
+                SetWindowPos(reinterpret_cast<HWND>(lp), HIWORD(wp) == CBN_DROPDOWN ? HWND_TOP : HWND_BOTTOM, 0, 0, 0,
+                             0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                return 0;
+            }
+            if (HIWORD(wp) == BN_CLICKED) switch (LOWORD(wp)) {
+                    case 1:
+                        self->apply();
+                        return 0;
+                    case 2:
+                        self->done = true;
+                        return 0;
+                    case 3:
+                        if (auto path = self->host.pick_folder(window)) {
+                            self->pending_dir = *path;
+                            self->path_caption();
+                        }
+                        return 0;
+                    case 4:
+                        self->update_prices();
+                        return 0;
+                }
+            break;
+    }
+    return DefWindowProcW(window, msg, wp, lp);
+}
+void SettingsWindow::create_fields(const Add& add, const DialogStyle& style) {
+    auto caption = [&](bool button, const char* key, DWORD flags, int x, int y, int w, int h, int id) {
+        HWND child = add(button ? L"BUTTON" : L"STATIC", label(key).c_str(), flags, x, y, w, h, id);
+        style_control(child, style, button);
+        captions.push_back({child, key});
+        return child;
+    };
+    auto combo = [&](const char* key, int y, int height, int id, bool editable = false) {
+        caption(false, key, 0, 16, y + 2, 170, 22, 0);
+        return add(L"COMBOBOX", L"",
+                   (editable ? CBS_DROPDOWN | CBS_AUTOHSCROLL : CBS_DROPDOWNLIST) | WS_VSCROLL | WS_TABSTOP, 200, y,
+                   274, height, id);
+    };
+    auto group = [&](const char* key, int y) { caption(false, key, 0, 16, y, 460, 22, 0); };
+    content_dip = 860;
+    group("groupGeneral", 8);
+    language_box = combo("language", 32, 200, 10);
+    zone_box = combo("timezone", 68, 240, 12, true);
+    zone_error = add(L"STATIC", L"", 0, 200, 96, 274, 18, 40);
+    week_box = combo("weekStarts", 118, 160, 13);
+    group("groupCost", 156);
+    mode_box = combo("costMode", 180, 200, 11);
+    constexpr DWORD check = BS_AUTOCHECKBOX | WS_TABSTOP;
+    holiday_box = caption(true, "holidayLong", check, 16, 216, 460, 36, 22);
+    price_label = add(L"STATIC", L"", 0, 16, 258, 460, 22, 41);
+    update_button = caption(true, "updatePrices", WS_TABSTOP, 16, 284, 220, 28, 4);
+    group("groupBall", 328);
+    face_box = combo("ballFace", 352, 160, 20);
+    top_box = caption(true, "alwaysOnTop", check, 16, 388, 220, 24, 15);
+    opacity_box = combo("opacity", 418, 160, 16);
+    caption(false, "onBall", 0, 16, 454, 200, 22, 0);
+    for (int i = 0; i < burndot::kSourceCount; ++i) {
+        const int y = 480 + i * 28;
+        source_checks[i] = add(L"BUTTON", L"", check, 16, y, 240, 24, 17 + i);
+        style_control(source_checks[i], style, true);
+        source_status[i] = add(L"STATIC", L"", 0, 270, y, 200, 24, 50 + i);
+    }
+    group("groupData", 628);
+    caption(false, "dataFolder", 0, 16, 652, 180, 22, 0);
+    path_label = add(L"STATIC", L"", 0, 16, 676, 460, 36, 14);
+    caption(true, "browse", WS_TABSTOP, 16, 718, 140, 28, 3);
+    status_label = add(L"STATIC", L"", 0, 16, 756, 460, 36, 21);
+    caption(true, "apply", WS_TABSTOP | BS_DEFPUSHBUTTON, 260, 804, 100, 30, 1);
+    caption(true, "close", WS_TABSTOP, 370, 804, 100, 30, 2);
+    content_dip = 848;
+}
+}  // namespace ui
