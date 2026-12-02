@@ -15,6 +15,7 @@
 #include "burndot/geometry.hpp"
 #include "burndot/burndot.hpp"
 #include "burndot/panel_layout.hpp"
+#include "burndot/refresh_state.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -95,13 +96,9 @@ struct App {
     bool hidden = false;
     bool panel_open = false;
     bool menu_open = false;
-    bool loading = false;
-    bool failed = false;
-    bool partial = false;
-    bool queued = false;
-    bool have_update = false;
-    bool closing = false;
-    std::atomic<int> generation{0};
+    burndot::RefreshState refresh;
+    // Copy of refresh.generation that the worker thread reads.
+    std::atomic<int> live_generation{0};
     burndot::PanelPeriod view = burndot::PanelPeriod::Today;
     int custom_from = 0;
     int custom_until = 0;
@@ -138,7 +135,6 @@ struct App {
     IDWriteTextFormat* small_font = nullptr;
     IDWriteTextFormat* tag_font = nullptr;
     HWND ball_tip = nullptr;
-    bool scan_failed = false;
     burndot::PanelModel panel_model;
     burndot::PanelLayout card_layout;
     HDC screen = nullptr;
@@ -411,7 +407,7 @@ int progress_total() {
 }
 
 std::wstring age_text() {
-    if (!g.have_update) return L"—";
+    if (!g.refresh.have_update) return L"—";
     const auto seconds =
         std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - g.updated_at).count();
     if (seconds < 5) return trw("justNow");
@@ -433,10 +429,10 @@ burndot::PanelModelInput make_model_input() {
     input.warnings = g.warnings;
     input.face = burndot::ball_face_from_name(g.settings_data.ball_face);
     input.source_mask = g.settings_data.ball_sources;
-    input.loading = g.loading;
-    input.have_update = g.have_update;
-    input.scan_failed = g.scan_failed && !g.loading;
-    input.error_text = g.loading ? std::string() : g.summary.error;
+    input.loading = g.refresh.loading;
+    input.have_update = g.refresh.have_update;
+    input.scan_failed = g.refresh.scan_failed && !g.refresh.loading;
+    input.error_text = g.refresh.loading ? std::string() : g.summary.error;
     input.have_data_dir = !g.data_dir.empty();
     input.progress_done = progress_done();
     input.progress_total = progress_total();
@@ -522,7 +518,7 @@ void publish_ball_text(const std::wstring& text) {
 }
 
 void paint_ball() {
-    if (!g.ball || g.closing) return;
+    if (!g.ball || g.refresh.closing) return;
     const int size = ball_size_px();
     if (!g.ball_font || !g.ball_surface.ensure(g.d2d, g.screen, size, size, ui::window_dpi(g.ball))) return;
     auto* rt = g.ball_surface.target;
@@ -552,7 +548,7 @@ void paint_ball() {
 }
 
 void paint_panel() {
-    if (!g.panel || !g.panel_open || g.closing || !g.d2d) return;
+    if (!g.panel || !g.panel_open || g.refresh.closing || !g.d2d) return;
     prepare_card();
     // The panel is one HWND. Include its keyboard target in the accessible
     // window name until individual painted children have fragment providers.
@@ -621,9 +617,9 @@ void paint_panel() {
     g.panel_target->BeginDraw();
     g.panel_target->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
     g.panel_target->Clear(D2D1::ColorF(0, 0, 0, 0));
-    ui::CardScene scene{g.panel_model,          g.card_layout, g.summary.recent_days,
-                        g.settings_data,        g.view,        age_text(),
-                        g.card.scroll_offset(), g.loading,     g.failed || g.scan_failed};
+    ui::CardScene scene{g.panel_model,          g.card_layout,       g.summary.recent_days,
+                        g.settings_data,        g.view,              age_text(),
+                        g.card.scroll_offset(), g.refresh.loading,   g.refresh.failed || g.refresh.scan_failed};
     ui::paint_card(*g.panel_target, g.dwrite, g.card, g.panel_colors, scene,
                    {{g.body_font, g.small_font, g.tag_font}, g.title_font, g.hero_font});
 
@@ -736,37 +732,33 @@ void show_panel(bool open) {
 void apply_snapshot() {
     Snapshot* snapshot = g.pending.exchange(nullptr, std::memory_order_acq_rel);
     if (!snapshot) return;
-    if (snapshot->generation != g.generation || g.closing) {
+    burndot::SnapshotArrival arrival;
+    arrival.generation = snapshot->generation;
+    arrival.done = snapshot->done;
+    arrival.recent = snapshot->recent;
+    arrival.scan_failed = snapshot->stats.failed;
+    arrival.summary_error = !snapshot->summary.error.empty();
+    arrival.shown_summary_error = !g.summary.error.empty();
+    const auto step = burndot::snapshot_arrived(g.refresh, arrival);
+    g.refresh = step.state;
+    if (!step.effects.accept_snapshot) {
         delete snapshot;
         return;
     }
-    const bool scan_failed = snapshot->stats.failed;
-    const bool summary_error = !snapshot->summary.error.empty();
-    const bool keep_numbers = scan_failed && g.have_update && snapshot->done;
-    if (!keep_numbers) {
+    if (step.effects.replace_numbers) {
         g.summary = std::move(snapshot->summary);
         g.stats = std::move(snapshot->stats);
-        g.have_stats = !scan_failed;
+        g.have_stats = !arrival.scan_failed;
     }
     g.warnings = std::move(snapshot->warnings);
-    g.scan_failed = scan_failed;
-    g.failed = g.scan_failed || summary_error || !g.summary.error.empty();
-    g.partial = snapshot->recent && !snapshot->done;
-    if (snapshot->done) {
-        g.loading = false;
-        if (!scan_failed && !summary_error) {
-            g.have_update = true;
-            g.updated_at = std::chrono::steady_clock::now();
-        }
-    }
+    if (step.effects.mark_updated) g.updated_at = std::chrono::steady_clock::now();
     delete snapshot;
-    paint_ball();
-    if (g.panel_open) paint_panel();
-    if (g.detail_edit && IsWindowVisible(g.detail)) fill_detail();
-    if (!g.loading && g.queued && !g.closing) {
-        g.queued = false;
-        start_refresh();
+    if (step.effects.repaint) {
+        paint_ball();
+        if (g.panel_open) paint_panel();
+        if (g.detail_edit && IsWindowVisible(g.detail)) fill_detail();
     }
+    if (step.effects.start_queued) start_refresh();
 }
 
 burndot::LoadOptions make_load_options() {
@@ -810,23 +802,24 @@ burndot::ReportOptions make_report_options() {
 }
 
 void start_refresh() {
-    if (!g.ball || g.closing) return;
-    if (g.loading) {
-        g.queued = true;
+    const auto step = burndot::refresh_requested(g.refresh, g.ball != nullptr);
+    if (!step.effects.start_worker) {
+        g.refresh = step.state;
         return;
     }
     if (g.worker.joinable()) g.worker.join();
-    ++g.generation;
-    g.loading = true;
-    g.failed = false;
+    g.refresh = step.state;
+    g.live_generation.store(g.refresh.generation);
     for (int i = 0; i < burndot::kSourceCount; ++i) {
         g.prog_done[i].store(0);
         g.prog_total[i].store(0);
     }
-    paint_ball();
-    if (g.panel_open) paint_panel();
-    if (g.detail && IsWindowVisible(g.detail)) fill_detail();
-    const int generation = g.generation;
+    if (step.effects.repaint) {
+        paint_ball();
+        if (g.panel_open) paint_panel();
+        if (g.detail && IsWindowVisible(g.detail)) fill_detail();
+    }
+    const int generation = g.refresh.generation;
     HWND window = g.ball;
     auto load = make_load_options();
     auto report = make_report_options();
@@ -852,7 +845,7 @@ void start_refresh() {
                 burndot::note_scan_exception(loaded.scan, loaded.warnings,
                                                 burndot::tr(report.language, "scanFailed"));
             }
-            if (g.scan_stop.load() || generation != g.generation.load()) return;
+            if (g.scan_stop.load() || generation != g.live_generation.load()) return;
             auto* snapshot = new Snapshot;
             snapshot->generation = generation;
             snapshot->done = true;
@@ -866,10 +859,10 @@ void start_refresh() {
             PostMessageW(window, kMsgLoaded, 0, 0);
         });
     } catch (...) {
-        g.loading = false;
-        g.failed = true;
+        const auto failed = burndot::worker_start_failed(g.refresh);
+        g.refresh = failed.state;
         g.summary.error = burndot::tr(g.settings_data.language, "scanFailed");
-        paint_ball();
+        if (failed.effects.repaint) paint_ball();
     }
 }
 
@@ -991,7 +984,7 @@ void copy_wide(HWND owner, const std::wstring& text) {
 
 std::wstring detail_text() {
     std::string text;
-    if (g.loading) {
+    if (g.refresh.loading) {
         text += burndot::tr(g.settings_data.language, "scanStillRunning");
         text += "\r\n\r\n";
     }
@@ -1019,9 +1012,9 @@ void fill_detail() {
     ui::DetailsWindow::update(g.detail_edit,
                               ui::detail_sections(g.stats, g.warnings, g.settings_data.language, g.have_stats),
                               detail_text(), g.settings_data.language,
-                              g.loading       ? trw("scanStillRunning")
-                              : g.scan_failed ? trw(g.have_stats ? "scanFailedKeep" : "scanFailed")
-                                              : L"");
+                              g.refresh.loading       ? trw("scanStillRunning")
+                              : g.refresh.scan_failed ? trw(g.have_stats ? "scanFailedKeep" : "scanFailed")
+                                                      : L"");
 }
 
 void open_report();
@@ -1493,7 +1486,7 @@ LRESULT CALLBACK ball_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
                     }
                 }
             } else if (wparam == kProgressTimer) {
-                if (g.loading) {
+                if (g.refresh.loading) {
                     paint_ball();
                     if (g.panel_open) paint_panel();
                 }
@@ -1515,7 +1508,7 @@ LRESULT CALLBACK ball_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
             }
             return 0;
         case WM_DESTROY:
-            g.closing = true;
+            g.refresh = burndot::closing(g.refresh).state;
             g.scan_stop.store(true);
             if (g.worker.joinable()) g.worker.join();
             if (g.tray_added) {
@@ -1857,7 +1850,7 @@ int run_ui(HINSTANCE instance) {
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
-    g.closing = true;
+    g.refresh = burndot::closing(g.refresh).state;
     g.scan_stop.store(true);
     if (g.worker.joinable()) g.worker.join();
     Snapshot* leftover = g.pending.exchange(nullptr);

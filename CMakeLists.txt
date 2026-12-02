@@ -90,6 +90,7 @@ set(CORE_SOURCES
   src/pricing.cpp
   src/report.cpp
   src/panel_model.cpp
+  src/refresh_state.cpp
   src/load.cpp
   src/price_update.cpp
   src/i18n.cpp
@@ -191,6 +192,7 @@ set(TEST_SOURCES
   tests/test_sources.cpp
   tests/test_fixes.cpp
   tests/test_panel_model.cpp
+  tests/test_refresh_state.cpp
 )
 if(NOT WIN32)
   list(APPEND TEST_SOURCES tests/test_privacy.cpp)
