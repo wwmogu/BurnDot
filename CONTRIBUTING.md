@@ -87,8 +87,8 @@ every change small enough to review, easy to revert, and traceable to the reason
    `<type>: <summary> (#<pull request>)`. Do not push directly to `main`.
 
 The repository owner follows this too: branch protection on `main` applies to administrators, so every
-change, including the owner's, lands through a pull request. Squash merging lets the branch hold work-in-
-progress commits while `main` keeps one clean commit per change.
+change, including the owner's, lands through a pull request. Squash merging lets the branch hold
+work-in-progress commits while `main` keeps one clean commit per change.
 
 ### When one change is not possible
 
