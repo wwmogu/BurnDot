@@ -61,6 +61,7 @@ cmake -S . -B build -G Ninja
 cmake --build build
 ./build/burndot_tests          # prints "N passed, 0 failed"
 python3 scripts/check_privacy.py  # prints "privacy scan ok"
+python3 scripts/check_layers.py   # prints "layer check ok"
 ```
 
 Windows (MSVC, Visual Studio 2022):
@@ -74,8 +75,11 @@ The test target (`burndot_tests`) is built on Linux and Windows; run it with `ct
 there must be described as hand-checked or unchecked. Never claim a Windows change was verified if you
 only built on Linux.
 
-Before you finish a change, run the unit tests and the privacy scan, and keep the build free of warnings
-(`-Wall -Wextra -Wpedantic`, `/W4` on MSVC).
+The layer check runs as the `layers` CTest test and checks include boundaries between the core,
+public headers, and UI.
+
+Before you finish a change, run the unit tests, privacy scan, and layer check, and keep the build
+free of warnings (`-Wall -Wextra -Wpedantic`, `/W4` on MSVC).
 
 ## Contribution workflow
 
