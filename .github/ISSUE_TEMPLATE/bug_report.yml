@@ -49,3 +49,8 @@ body:
     id: steps
     attributes:
       label: Steps to reproduce (optional)
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Required if the problem is in the window (ball, card, Settings, tray). Drag images here. Crop or cover anything you do not want public, such as your user name, folder paths, or your real numbers.

@@ -77,6 +77,32 @@ only built on Linux.
 Before you finish a change, run the unit tests and the privacy scan, and keep the build free of warnings
 (`-Wall -Wextra -Wpedantic`, `/W4` on MSVC).
 
+## Contribution workflow
+
+Follow the workflow in [CONTRIBUTING.md](CONTRIBUTING.md#contribution-workflow). It applies to you
+exactly as it does to people, and these rules are added for agents:
+
+1. **Work from one issue.** Before you change anything, name the issue you are working on. If the
+   person's request has no issue, draft one (title, problem, intended change) and ask them to open it,
+   or open it yourself if you are allowed to. If the request covers several problems, propose one issue
+   per problem and work on them one at a time.
+2. **One branch and one pull request per issue.** Branch name `<type>/<issue>-<short-name>`. Never
+   commit or push to `main`. Never combine two issues in one pull request unless the person agrees and
+   the description explains why (see "When one change is not possible" in `CONTRIBUTING.md`).
+3. **Stay inside the issue.** Do not reformat, rename, or "tidy" code the change does not need. If you
+   find another bug, a weak test, or stale documentation, do not fix it in passing: report it to the
+   person as a proposed new issue.
+4. **Fill in the pull request template.** Link the issue with a closing keyword (`Fixes #N`), state
+   what you built and tested and on which platform, and list what you did not check. The `pr-policy`
+   check fails a pull request without an issue link.
+5. **Keep commits readable.** English, imperative subject line under 72 characters, a body that says
+   why. The pull request is squash merged, so its title becomes the commit on `main`:
+   `<type>: <summary>`.
+   Credit yourself with one trailer as described under "AI attribution" in `CONTRIBUTING.md`.
+6. **Explain your change to the maintainer.** The maintainer wants to understand the code, not only
+   accept it. In the pull request description, say in plain words where the change sits in the
+   pipeline (see "Repository map") and why this approach was chosen over the obvious alternative.
+
 ## Hard rules
 
 These are product promises. A change that breaks one will be rejected.
@@ -108,7 +134,8 @@ These are product promises. A change that breaks one will be rejected.
   wrapping.
 - **Cache.** If a parser change alters the records produced for an unchanged file, increment
   `kParserVersion` in `src/load.cpp` so existing caches are discarded.
-- **Style.** Match the surrounding file. Keep changes focused; one logical change per pull request.
+- **Style.** Match the surrounding file. Keep changes focused; one change per pull request (see
+  "Contribution workflow").
 - **Dependencies.** Adding one needs an MIT-compatible license, a full entry in
   `THIRD_PARTY_NOTICES.md`, and a reason.
 
