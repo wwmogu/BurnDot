@@ -33,7 +33,7 @@ them local. For a bug report, share counts and error text only.
 | Path | Contents |
 | --- | --- |
 | `include/burndot/burndot.hpp` | Public API of the portable core. Start here. |
-| `include/burndot/{geometry,panel_layout,panel_model,zones}.hpp` | Pure layout and view-model logic shared by the UI and the tests. No Win32 types. |
+| `include/burndot/{geometry,panel_layout,panel_model,refresh_state,zones}.hpp` | Pure layout, view-model, and refresh-state logic shared by the UI and the tests. No Win32 types. |
 | `src/names.cpp` | Source registry (`kSources`), cost-mode and speed-tier names. |
 | `src/files.cpp` | Log discovery, the credential-name block list, file reading, zstd. |
 | `src/{claude,codex,grok,pi,dsh}.cpp` | One parser and one dedup function per source. |
