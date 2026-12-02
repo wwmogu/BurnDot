@@ -1,0 +1,62 @@
+#include "fixture_files.hpp"
+#include "cli.hpp"
+
+#include <string_view>
+
+// Each source has one distinct turn. Dates straddle the November/December boundary
+// so the daily, weekly and monthly views count different subsets of the fixture.
+static void write_golden_fixture(const std::filesystem::path& home) {
+    const std::string claude =
+        R"({"type":"assistant","timestamp":"2026-12-02T08:00:00Z","sessionId":"alice","requestId":"acme",)"
+        R"("message":{"id":"alice","model":"claude-sonnet-4-5","usage":{"input_tokens":1200,"output_tokens":80,)"
+        R"("cache_creation_input_tokens":40,"cache_read_input_tokens":60}}})"
+        "\n";
+    test::write_file(home / ".claude/projects/acme/alice.jsonl", claude + claude);
+
+    test::write_zstd(home / ".codex/sessions/2026/12/01/acme.jsonl.zst",
+                     R"({"type":"session_meta","payload":{"id":"alice"}})"
+                     "\n"
+                     R"({"type":"event_msg","timestamp":"2026-12-01T09:00:00Z","payload":{"type":"token_count",)"
+                     R"("info":{"model":"gpt-5","last_token_usage":{"input_tokens":800,"cached_input_tokens":300,)"
+                     R"("output_tokens":100,"reasoning_output_tokens":20,"total_tokens":900}}}})"
+                     "\n");
+
+    test::write_file(
+        home / ".grok/sessions/alice/updates.jsonl",
+        R"({"method":"session/update","params":{"update":{"sessionUpdate":"turn_completed","turnId":"acme",)"
+        R"("timestamp":"2026-11-29T10:00:00Z","modelUsage":{"grok-4.5":{"inputTokens":500,)"
+        R"("cachedReadTokens":100,"outputTokens":90,"reasoningTokens":30,"costUsdTicks":1500000000}}}}})"
+        "\n");
+
+    // Keep the torn final line unterminated. Its complete predecessor must still count.
+    test::write_file(
+        home / ".pi/agent/sessions/acme/alice.jsonl",
+        R"({"type":"session","id":"alice"})"
+        "\n"
+        R"({"type":"message","id":"acme","timestamp":"2026-12-02T11:00:00Z","message":{"role":"assistant",)"
+        R"("model":"acme-unpriced","usage":{"input":60,"output":15}}})"
+        "\n"
+        R"({"type":"message")");
+
+    test::write_file(home / ".dsh/sessions/acme/alice/session.v1.jsonl",
+                     R"({"type":"session","id":"alice"})"
+                     "\n"
+                     R"({"type":"request/header","seq":1,"data":{"header":{"config":{"model":"deepseek-v4-pro",)"
+                     R"("provider":"deepseek"}}}})"
+                     "\n"
+                     // 2026-11-30 00:00:00 UTC
+                     R"({"type":"assistant/message","seq":2,"time":1795996800000,"data":{"turn":1,"step":1,)"
+                     R"("usage":{"inputTokens":700,"cacheReadTokens":200,"outputTokens":75,"reasoningTokens":25}}})"
+                     "\n");
+}
+
+int main(int argc, char** argv) {
+    if (argc == 2 && std::string_view(argv[1]) == "--write-fixture") {
+        const auto home = std::filesystem::current_path();
+        CHECK(std::filesystem::is_empty(home));
+        write_golden_fixture(home);
+        return 0;
+    }
+    // 2026-12-02 12:00:00 UTC, one parse worker.
+    return burndot_main(argc, argv, 1796212800000LL, 1);
+}
