@@ -95,6 +95,9 @@ exactly as it does to people, and these rules are added for agents:
 4. **Fill in the pull request template.** Link the issue with a closing keyword (`Fixes #N`), state
    what you built and tested and on which platform, and list what you did not check. The `pr-policy`
    check fails a pull request without an issue link.
+   If your task is one step of a larger issue, that issue is a parent: work from the sub-issue for your
+   step (ask for one, or create it under the parent, before you start), write `Fixes #<sub-issue>` and
+   `Part of #<parent>`, and never put a closing keyword in front of the parent.
 5. **Keep commits readable.** English, imperative subject line under 72 characters, a body that says
    why. The pull request is squash merged, so its title becomes the commit on `main`:
    `<type>: <summary>`.

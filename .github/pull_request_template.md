@@ -5,6 +5,11 @@ The pr-policy check fails unless the line below links an open issue of this repo
 
 Fixes #
 
+<!-- If this is one step of a larger (parent) issue: "Fixes" names the sub-issue for this step, and the
+line below names the parent. Never write a closing keyword in front of the parent. Delete the line otherwise.
+Part of #
+-->
+
 ## What changed
 
 <!-- One or two sentences: what this pull request does. -->

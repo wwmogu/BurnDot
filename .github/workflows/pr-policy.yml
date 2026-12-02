@@ -1,5 +1,6 @@
 # Pull request policy: the description must link an open issue of this repository with a closing
-# keyword (for example "Fixes #12"). See "Contribution workflow" in CONTRIBUTING.md.
+# keyword (for example "Fixes #12"), and that issue must not have open sub-issues: a pull request for one
+# step closes the sub-issue of that step, not the parent. See "Contribution workflow" in CONTRIBUTING.md.
 # It reads the pull request text only; it does not check out or run any code from the pull request.
 # Make the "pr-policy" check required in the branch protection rule for main.
 name: PR policy
@@ -44,8 +45,21 @@ jobs:
             elif [ "$state" != "open" ]; then
               echo "::error::Issue #${n} is closed. Reopen it or link an open issue."
             else
-              echo "Linked issue #${n} is open."
-              ok=$((ok + 1))
+              # A parent issue stays open until its last step is done. An API failure here counts as
+              # "no sub-issues" so that an outage of this one endpoint does not block every pull request.
+              open_subs=$(gh api "repos/${REPO}/issues/${n}/sub_issues?per_page=100" \
+                --jq '[.[] | select(.state == "open") | "#\(.number)"] | join(" ")' 2>/dev/null) || open_subs=""
+              unchecked=$(gh api "repos/${REPO}/issues/${n}" --jq '.body // ""' 2>/dev/null \
+                | grep -cE '^[[:space:]]*[-*][[:space:]]+\[ \]' || true)
+              if [ -n "$open_subs" ]; then
+                echo "::error::Issue #${n} still has open sub-issues (${open_subs}). Write 'Fixes #<sub-issue>' for the step this pull request completes and 'Part of #${n}' for the parent."
+              else
+                if [ "${unchecked:-0}" -gt 0 ]; then
+                  echo "::warning::Issue #${n} has ${unchecked} unchecked task-list item(s) and will be closed by this pull request. If it has several steps, split it into sub-issues first."
+                fi
+                echo "Linked issue #${n} is open."
+                ok=$((ok + 1))
+              fi
             fi
           done
           [ "$ok" -gt 0 ] && [ "$ok" -eq "$(printf '%s\n' $refs | wc -l)" ]
