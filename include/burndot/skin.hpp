@@ -2,7 +2,9 @@
 
 // The skin: the colours and the few sizes the ball and card painters read. Pure data, no Win32
 // types, so the UI and the tests share it. Painters ask for a colour by role, never by RGB value.
-// Skins are not loaded from files yet; the built-in ones are BITE (the default) and Pixel.
+// The built-in skins are BITE (the default) and Pixel. A local skin is a skin.json file in the data
+// folder (skin_file.hpp reads its text, skin_store.hpp finds and opens it); the Skin setting names it
+// as "local:<id>".
 
 #include "burndot/source.hpp"
 
@@ -12,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 
 namespace burndot {
@@ -57,6 +60,7 @@ struct SkinMark {
     std::array<std::uint16_t, kMaxSize> rows{};
 
     constexpr bool empty() const { return size == 0; }
+    constexpr bool operator==(const SkinMark&) const = default;
     constexpr bool on(int x, int y) const {
         if (x < 0 || y < 0 || x >= size || y >= size) return false;
         return ((rows[static_cast<std::size_t>(y)] >> (size - 1 - x)) & 1u) != 0;
@@ -97,6 +101,7 @@ struct SkinPalette {
 
     constexpr std::uint32_t operator[](SkinRole role) const { return rgb[static_cast<std::size_t>(role)]; }
     constexpr void set(SkinRole role, std::uint32_t value) { rgb[static_cast<std::size_t>(role)] = value; }
+    constexpr bool operator==(const SkinPalette&) const = default;
 };
 
 // Sizes in DIPs. The file format will take whole DIPs (cardRadius 0-16, controlRadius 0-8,
@@ -105,6 +110,7 @@ struct SkinMetrics {
     float card_radius = 0;     // cardRadius: the card body and its shadow
     float control_radius = 0;  // controlRadius: buttons, pills, segments
     float ball_rim_width = 0;  // ballRimWidth: the hairline around the ball
+    constexpr bool operator==(const SkinMetrics&) const = default;
 };
 
 struct Skin {
@@ -113,6 +119,7 @@ struct Skin {
     SkinPalette light;
     SkinMetrics metrics;
     SkinMark mark;  // empty: the BITE mark
+    constexpr bool operator==(const Skin&) const = default;
 };
 
 // The built-in skins, in the order the Settings window lists them. BITE is the default.
@@ -133,6 +140,45 @@ inline constexpr const char* skin_id(SkinChoice choice) {
 // A missing, unknown or differently cased id is BITE.
 inline constexpr SkinChoice skin_from_id(std::string_view id) {
     return id == "pixel" ? SkinChoice::Pixel : SkinChoice::Bite;
+}
+
+// A local skin's id is the name of its folder, <data folder>/skins/<id>/skin.json: 1 to 32 characters
+// of a-z, 0-9, '-' and '_'. Lower case only, so that one id names one folder on file systems that
+// ignore case; the charset also rules out separators, "." and "..", drive letters, and trailing dots
+// and spaces. The Windows device names (con, prn, aux, nul, com0-com9, lpt0-lpt9) are refused too, on
+// every platform, so an id means the same folder everywhere. A folder with any other name is skipped.
+inline constexpr std::size_t kLocalSkinIdMaxLength = 32;
+
+inline constexpr bool valid_local_skin_id(std::string_view id) {
+    if (id.empty() || id.size() > kLocalSkinIdMaxLength) return false;
+    for (const char c : id) {
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_')) return false;
+    }
+    if (id == "con" || id == "prn" || id == "aux" || id == "nul") return false;
+    if (id.size() == 4 && (id.substr(0, 3) == "com" || id.substr(0, 3) == "lpt") && id[3] >= '0' && id[3] <= '9')
+        return false;
+    return true;
+}
+
+// The Skin setting ("skin" in settings.json) names a built-in skin by its id ("bite", "pixel") or a
+// local skin as "local:<id>". Built-in ids are reserved: a local folder named "pixel" is still only
+// "local:pixel".
+inline constexpr std::string_view kLocalSkinPrefix = "local:";
+
+// The id of a local skin setting, or empty when the setting is not "local:" and a valid id.
+inline constexpr std::string_view local_skin_id(std::string_view setting) {
+    if (setting.substr(0, kLocalSkinPrefix.size()) != kLocalSkinPrefix) return {};
+    const auto id = setting.substr(kLocalSkinPrefix.size());
+    return valid_local_skin_id(id) ? id : std::string_view{};
+}
+
+inline std::string local_skin_setting(std::string_view id) { return std::string(kLocalSkinPrefix) + std::string(id); }
+
+// "bite", "pixel" and "local:<valid id>" stay as they are; anything else, a missing value included,
+// becomes "bite".
+inline std::string normalize_skin_setting(std::string_view setting) {
+    if (!local_skin_id(setting).empty()) return std::string(setting);
+    return skin_id(skin_from_id(setting));
 }
 
 // The built-in skin: BITE, a quiet near-neutral palette with one burnt orange accent, in a dark and

@@ -24,6 +24,7 @@
 #include "burndot/report.hpp"
 #include "burndot/scan.hpp"
 #include "burndot/settings.hpp"
+#include "burndot/skin.hpp"
 #include "burndot/source.hpp"
 #include "burndot/panel_layout.hpp"
 #include "burndot/refresh_state.hpp"
@@ -124,6 +125,9 @@ struct App {
     std::thread worker;
     std::chrono::steady_clock::time_point updated_at{};
     burndot::Settings settings_data;
+    // The skin the Skin setting resolved to when it was last read (start-up or Apply). BITE when a
+    // local skin failed to load; the setting keeps its value, so fixing the file and applying again works.
+    burndot::Skin skin = burndot::builtin_skin();
     std::filesystem::path data_dir;
     burndot::Summary summary;
     burndot::ScanStats stats;
@@ -189,6 +193,9 @@ void message_box(HWND owner, const std::wstring& text, UINT flags = MB_OK);
 int ball_size_px();
 LRESULT CALLBACK ball_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam);
 int run_ui(HINSTANCE instance);
+// Reads the Skin setting into g.skin: a built-in skin, or a local skin's file from the data folder.
+// Called at start-up and when Settings are applied, never on a timer or a file change.
+void load_skin_setting();
 void apply_theme();
 
 // app_fonts.cpp

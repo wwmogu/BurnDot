@@ -205,6 +205,7 @@ The program ships its own string table; there is no gettext or resource DLL.
 | `README.md` | Users and contributors. The canonical document. | English |
 | `README_CN.md` | Chinese translation of the README. May lag; English wins on conflict. | Chinese |
 | `AGENTS.md` | AI coding agents. | English |
+| `docs/skins.md` (with the example `docs/examples/skins/pixel/skin.json`) | People who make skins. The skin file format; `skinFormat` 1 is a compatibility promise. | English |
 | `CONTRIBUTING.md` (including the release checklist), `SECURITY.md`, `CHANGELOG.md`, `THIRD_PARTY_NOTICES.md` | Contributors and maintainers. | English |
 
 Rules:
