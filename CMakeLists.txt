@@ -116,6 +116,7 @@ set(CORE_SOURCES
   src/pixel_icons.cpp
   src/pixel_shapes.cpp
   src/scan_plan.cpp
+  src/skin_file.cpp
   src/i18n.cpp
   third_party/yyjson/yyjson.c
 )
@@ -282,6 +283,7 @@ set(TEST_SOURCES
   tests/test_refresh_state.cpp
   tests/test_ball_state.cpp
   tests/test_skin.cpp
+  tests/test_skin_file.cpp
   tests/test_pixel.cpp
 )
 if(NOT WIN32)
