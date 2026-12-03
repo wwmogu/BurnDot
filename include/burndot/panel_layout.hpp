@@ -311,6 +311,21 @@ inline PanelLayout layout_panel(const PanelModel& model, int expanded_row, int a
         const int view_h = target - (chart_scroll.height - chart_scroll.row_viewport.h);
         if (view_h >= 2 * chart_scroll.row_height) {
             place(chart_scroll, CompactLevel::Full, view_h, 0);
+            // End the viewport between rows, or between the lines of the open row, so the rows show no
+            // half line before they are scrolled; the rest of the height goes under the viewport.
+            int fits = 0;
+            for (const int id : chart_scroll.row_order) {
+                const bool inactive = id == static_cast<int>(PanelHit::Inactive);
+                const int index = id - static_cast<int>(PanelHit::RowBase);
+                const DipRect r = inactive ? chart_scroll.inactive : chart_scroll.rows[static_cast<std::size_t>(index)];
+                if (r.bottom() <= view_h) fits = std::max(fits, r.bottom());
+                if (!inactive && index == expanded_row) {
+                    for (int line = r.y + chart_scroll.row_height + 2 + 14; line <= std::min(r.bottom(), view_h);
+                         line += 14)
+                        fits = std::max(fits, line);
+                }
+            }
+            if (fits > 0 && fits < view_h) place(chart_scroll, CompactLevel::Full, fits, view_h - fits);
             return chart_scroll;
         }
     }

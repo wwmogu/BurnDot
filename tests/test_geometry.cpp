@@ -643,6 +643,17 @@ TEST(the_card_keeps_one_height_across_periods) {
     CHECK(open.row_content_height > open.row_viewport.h);
     CHECK_EQ(open.periods.y, b.periods.y);
     CHECK(open.row_viewport.inside(open.width, open.height));
+    // The viewport ends on a row edge or between the open row's lines, never through a line.
+    bool on_edge = false;
+    for (std::size_t i = 0; i < open.rows.size(); ++i) {
+        const auto& r = open.rows[i];
+        if (r.h == 0) continue;
+        if (r.bottom() == open.row_viewport.h) on_edge = true;
+        if (static_cast<int>(i) == 0)
+            for (int line = r.y + open.row_height + 2 + 14; line <= r.bottom(); line += 14)
+                if (line == open.row_viewport.h) on_edge = true;
+    }
+    CHECK(on_edge);
 
     // The cap: never taller than 560 DIPs or the screen.
     CHECK_EQ(burndot::stable_card_height({900, 300}, 2000), burndot::kCardMaxHeight);
