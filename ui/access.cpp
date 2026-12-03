@@ -75,7 +75,15 @@ public:
         if (id < 1 || id > static_cast<long>(snap.items.size())) return E_INVALIDARG;
         return string_out(snap.items[static_cast<std::size_t>(id - 1)].name, name);
     }
-    HRESULT STDMETHODCALLTYPE get_accValue(VARIANT, BSTR* value) override { return empty_string(value); }
+    HRESULT STDMETHODCALLTYPE get_accValue(VARIANT child, BSTR* value) override {
+        if (!value) return E_INVALIDARG;
+        const long id = child_id(child);
+        if (id < 1) return empty_string(value);
+        const auto snap = load();
+        if (id > static_cast<long>(snap.items.size())) return E_INVALIDARG;
+        const auto& text = snap.items[static_cast<std::size_t>(id - 1)].value;
+        return text.empty() ? empty_string(value) : string_out(text, value);
+    }
     HRESULT STDMETHODCALLTYPE get_accDescription(VARIANT, BSTR* value) override { return empty_string(value); }
     HRESULT STDMETHODCALLTYPE get_accRole(VARIANT child, VARIANT* role) override {
         if (!role) return E_INVALIDARG;
@@ -93,11 +101,17 @@ public:
     }
     HRESULT STDMETHODCALLTYPE get_accState(VARIANT child, VARIANT* state) override {
         if (!state) return E_INVALIDARG;
-        if (child_id(child) < 0) return E_INVALIDARG;
+        const long id = child_id(child);
+        if (id < 0) return E_INVALIDARG;
         VariantInit(state);
         state->vt = VT_I4;
         state->lVal = STATE_SYSTEM_FOCUSABLE;
-        if (GetFocus() == hwnd_ && child_id(child) == 0) state->lVal |= STATE_SYSTEM_FOCUSED;
+        if (GetFocus() == hwnd_ && id == 0) state->lVal |= STATE_SYSTEM_FOCUSED;
+        if (id > 0) {
+            const auto snap = load();
+            if (id <= static_cast<long>(snap.items.size()))
+                state->lVal |= snap.items[static_cast<std::size_t>(id - 1)].state;
+        }
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_accHelp(VARIANT, BSTR* value) override { return empty_string(value); }

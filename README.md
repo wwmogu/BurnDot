@@ -57,7 +57,7 @@ On first launch BurnDot asks where to keep its cache and price snapshot: choose 
 
 **The ball.** Drag it anywhere; near the left, right, or top edge it docks and tucks half out of sight. Click for the card. Right-click for Refresh, Settings, Reset position, Report a problem, and Quit. A tray icon offers Show/Hide.
 
-**The card.** Tabs for Today, This week, and This month (More: Yesterday, Last 7 days, Last 30 days, This year, All, or a custom range). A switch picks the cost mode: Auto, Price table, or Logged only. Click a source to expand input, output, and cache counts and the top models. Details shows the same text as `--diagnose`.
+**The card.** Tabs for Today, This week, and This month (More: Yesterday, Last 7 days, Last 30 days, This year, All, or a custom range). The `Auto ▾` menu beside the total picks the cost mode: Auto, Price table, or Logged only. A bar and a percent on each source row show each source's share of the tokens. Click a source to expand input, output, and cache counts and the top models; sources with no usage in the period are grouped under "Inactive (N)", which opens to list them. Details shows the same text as `--diagnose`.
 
 **Command line** (`burndot-cli.exe` on Windows, `burndot` on Linux):
 

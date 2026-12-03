@@ -10,7 +10,10 @@
 #include "burndot/scan.hpp"
 #include "burndot/source.hpp"
 
+#include <cstdint>
+#include <initializer_list>
 #include <string>
+#include <vector>
 
 TEST(clamp_keeps_a_dialog_inside_the_work_area) {
     const burndot::WorkArea work{0, 40, 1280, 800};
@@ -230,9 +233,10 @@ TEST(the_panel_layout_fits_and_does_not_overlap) {
         row.source = static_cast<burndot::Source>(i);
         row.status = burndot::SourceStatus::Ok;
         row.show_numbers = true;
+        row.tokens = 1000 * (i + 1);
         model.rows.push_back(row);
     }
-    const int expected[] = {2, 3, 4, 10, 11, 12, 16, 17, 18, 19, 20, 21, 22, 23, 24, 30};
+    const int expected[] = {2, 3, 4, 10, 11, 12, 16, 17, 20, 21, 22, 23, 24, 30};
     for (int avail = 420; avail <= 700; avail += 20) {
         for (int expanded : {-1, 0, 4}) {
             const auto layout = burndot::layout_panel(model, expanded, avail);
@@ -286,6 +290,225 @@ TEST(the_no_usage_line_has_its_own_space_above_the_rows) {
     CHECK(quiet.no_usage.inside(quiet.width, quiet.height));
     CHECK(quiet.no_usage.bottom() + 8 <= quiet.rows[0].y);
     CHECK_EQ(quiet.rows[0].y - plain.rows[0].y, quiet.height - plain.height);
+}
+
+namespace {
+burndot::PanelModel five_rows(std::initializer_list<std::int64_t> tokens) {
+    burndot::PanelModel model;
+    int i = 0;
+    for (const auto t : tokens) {
+        burndot::PanelModelRow row;
+        row.source = static_cast<burndot::Source>(i++);
+        row.status = burndot::SourceStatus::Ok;
+        row.show_numbers = true;
+        row.tokens = t;
+        model.rows.push_back(row);
+    }
+    return model;
+}
+
+int focus_index(const burndot::PanelLayout& layout, int id) {
+    for (std::size_t i = 0; i < layout.focus.size(); ++i)
+        if (layout.focus[i].id == id) return static_cast<int>(i);
+    return -1;
+}
+}  // namespace
+
+TEST(inactive_sources_fold_into_one_row_that_opens) {
+    const int inactive = static_cast<int>(burndot::PanelHit::Inactive);
+    auto model = five_rows({500, 0, 0, 20, 0});
+    const auto closed = burndot::layout_panel(model, -1, 900);
+    CHECK_EQ(closed.inactive_count, 3);
+    CHECK(!closed.inactive_open);
+    CHECK_EQ(closed.row_order.size(), 3u);
+    CHECK_EQ(closed.row_order[0], 20);
+    CHECK_EQ(closed.row_order[1], 23);
+    CHECK_EQ(closed.row_order[2], inactive);
+    CHECK_EQ(closed.rows[1].h, 0);
+    CHECK_EQ(closed.rows[2].h, 0);
+    CHECK_EQ(closed.rows[4].h, 0);
+    CHECK_EQ(closed.inactive.h, closed.row_height);
+    CHECK_EQ(closed.inactive.y, closed.rows[3].bottom());
+    CHECK(focus_index(closed, 22) < 0);
+    CHECK(focus_index(closed, 23) < focus_index(closed, inactive));
+    CHECK(focus_index(closed, inactive) < focus_index(closed, static_cast<int>(burndot::PanelHit::Details)));
+
+    const auto open = burndot::layout_panel(model, -1, 900, true);
+    CHECK(open.inactive_open);
+    const std::vector<int> order{20, 23, inactive, 21, 22, 24};
+    CHECK(open.row_order == order);
+    CHECK_EQ(open.rows[1].y, open.inactive.bottom());
+    CHECK_EQ(open.rows[4].y, open.rows[2].bottom());
+    CHECK_EQ(open.height - closed.height, 3 * open.row_height);
+    for (std::size_t i = 0; i + 1 < order.size(); ++i)
+        CHECK(focus_index(open, order[i]) + 1 == focus_index(open, order[i + 1]));
+
+    // An inactive row can still be expanded once it is listed.
+    const auto expanded = burndot::layout_panel(model, 2, 900, true);
+    CHECK_EQ(expanded.rows[2].h, expanded.row_height + expanded.row_extra);
+    // A folded row stays hidden even if it was the expanded one.
+    CHECK_EQ(burndot::layout_panel(model, 2, 900).rows[2].h, 0);
+}
+
+TEST(with_no_usage_every_source_is_listed_and_there_is_no_inactive_row) {
+    auto model = five_rows({0, 0, 0, 0, 0});
+    model.show_no_usage = true;
+    const auto layout = burndot::layout_panel(model, -1, 900, true);
+    CHECK_EQ(layout.inactive_count, 0);
+    CHECK_EQ(layout.inactive.h, 0);
+    CHECK_EQ(layout.row_order.size(), 5u);
+    CHECK_EQ(layout.share.h, 0);
+    CHECK_EQ(layout.share_label.h, 0);
+    CHECK(focus_index(layout, static_cast<int>(burndot::PanelHit::Inactive)) < 0);
+
+    auto all = five_rows({1, 2, 3, 4, 5});
+    const auto busy = burndot::layout_panel(all, -1, 900);
+    CHECK_EQ(busy.inactive_count, 0);
+    CHECK_EQ(busy.share.h, 8);
+    CHECK(busy.share_label.bottom() <= busy.share.y);
+    CHECK(busy.subtotal.bottom() <= busy.share_label.y);
+    CHECK(busy.share.bottom() < busy.rows[0].y);
+}
+
+TEST(scrolling_rows_include_the_inactive_row_in_order) {
+    auto model = five_rows({500, 0, 0, 20, 0});
+    const auto layout = burndot::layout_panel(model, 0, 300, true);
+    CHECK(layout.scroll_rows);
+    CHECK(layout.height <= 300);
+    CHECK(layout.row_viewport.inside(layout.width, layout.height));
+    CHECK(layout.row_content_height > layout.row_viewport.h);
+    CHECK_EQ(layout.row_order.size(), 6u);
+    int y = 0;
+    for (const int id : layout.row_order) {
+        const auto& rect = id == static_cast<int>(burndot::PanelHit::Inactive)
+                               ? layout.inactive
+                               : layout.rows[static_cast<std::size_t>(id - 20)];
+        CHECK_EQ(rect.y, y);
+        y = rect.bottom();
+    }
+    CHECK_EQ(y, layout.row_content_height);
+    for (const auto& box : layout.focus) {
+        CHECK(box.id < 20 || box.id >= 30);
+        CHECK(box.id != static_cast<int>(burndot::PanelHit::Inactive));
+    }
+}
+
+TEST(the_card_header_controls_and_columns_do_not_overlap) {
+    const auto layout = burndot::layout_panel(five_rows({5, 4, 3, 2, 1}), -1, 900);
+    const auto at = [&](burndot::PanelHit id) {
+        return layout.focus[static_cast<std::size_t>(focus_index(layout, static_cast<int>(id)))].rect;
+    };
+    const auto more = at(burndot::PanelHit::RangeMore);
+    CHECK_EQ(at(burndot::PanelHit::RangeToday).x, layout.periods.x);
+    CHECK_EQ(more.right(), layout.periods.right());
+    CHECK_EQ(at(burndot::PanelHit::RangeWeek).x, at(burndot::PanelHit::RangeToday).right());
+    CHECK_EQ(more.x, at(burndot::PanelHit::RangeMonth).right());
+    const auto mode = at(burndot::PanelHit::CostMode);
+    CHECK_EQ(mode.right(), layout.total.right());
+    CHECK(mode.y >= layout.total.y && mode.bottom() <= layout.total.bottom());
+    CHECK(layout.periods.bottom() <= layout.total.y);
+    CHECK(layout.header.bottom() <= layout.periods.y);
+    const auto details = at(burndot::PanelHit::Details);
+    CHECK_EQ(details.y, layout.footer.y);
+    CHECK_EQ(details.right(), layout.footer.right());
+    CHECK(layout.chart.bottom() <= layout.footer.y);
+    CHECK_EQ(layout.bars.size(), 14u);
+    CHECK_EQ(layout.bars.front().rect.x, layout.chart.x);
+    CHECK_EQ(layout.bars.back().rect.right(), layout.chart.right());
+
+    const auto c = burndot::row_columns(368);
+    CHECK(c.dot + 8 <= c.name);
+    CHECK(c.name < c.name_end);
+    // Room between columns for "100%", "999.9M" and "$9999.99".
+    CHECK(c.share_right - c.name_end >= 34);
+    CHECK(c.tokens_right - c.share_right >= 48);
+    CHECK(c.cost_right - c.tokens_right >= 64);
+    CHECK(c.cost_right <= c.chevron);
+    CHECK_EQ(c.chevron + 10, 368);
+}
+
+namespace {
+// Two rings whose rectangles are 2 DIPs apart touch at most, even with the 2 DIP high-contrast stroke.
+bool rings_apart(const burndot::DipRect& a, const burndot::DipRect& b) {
+    return a.right() + 2 <= b.x || b.right() + 2 <= a.x || a.bottom() + 2 <= b.y || b.bottom() + 2 <= a.y;
+}
+}  // namespace
+
+TEST(hover_and_focus_rings_of_neighbours_never_overlap) {
+    using burndot::PanelHit;
+    const int segments[] = {static_cast<int>(PanelHit::RangeToday), static_cast<int>(PanelHit::RangeWeek),
+                            static_cast<int>(PanelHit::RangeMonth), static_cast<int>(PanelHit::RangeMore)};
+    struct Variant {
+        bool some_inactive;  // Two sources without usage fold into "Inactive (2)".
+        int expanded;
+        int avail;
+        bool inactive_open;
+    };
+    // Full, expanded, the Inactive row closed and open, no chart, short rows and scrolling rows.
+    const Variant variants[] = {{false, -1, 900, false}, {false, 0, 900, false}, {true, -1, 900, false},
+                                {true, 0, 900, true},    {false, 4, 640, false}, {false, 0, 560, false},
+                                {true, 0, 300, true},    {false, 4, 420, false}};
+    int scrolling = 0;
+    for (const auto& v : variants) {
+        const auto model = v.some_inactive ? five_rows({500, 0, 0, 20, 0}) : five_rows({5, 4, 3, 2, 1});
+        const auto layout = burndot::layout_panel(model, v.expanded, v.avail, v.inactive_open);
+        // Every control's ring as it is drawn; scrolling rows shifted and clipped as the window does.
+        std::vector<burndot::PanelBox> rings;
+        for (const auto& box : layout.focus) rings.push_back({box.id, burndot::control_ring(layout, box.id, box.rect)});
+        for (const auto& bar : layout.bars) rings.push_back({bar.id, burndot::control_ring(layout, bar.id, bar.rect)});
+        if (layout.scroll_rows) {
+            ++scrolling;
+            const auto& view = layout.row_viewport;
+            for (const int offset : {0, 7, layout.row_content_height - view.h}) {
+                for (const int id : layout.row_order) {
+                    auto r = id == static_cast<int>(PanelHit::Inactive)
+                                 ? layout.inactive
+                                 : layout.rows[static_cast<std::size_t>(id - static_cast<int>(PanelHit::RowBase))];
+                    r.y += view.y - offset;
+                    const int bottom = std::min(r.bottom(), view.bottom());
+                    r.y = std::max(r.y, view.y);
+                    r.h = std::max(0, bottom - r.y);
+                    if (r.h == 0) continue;
+                    const auto ring = burndot::control_ring(layout, id, r);
+                    CHECK(ring.y >= view.y && ring.bottom() <= view.bottom());
+                    // The scroll bar's slot starts 2 DIPs right of the viewport; its ring 1 DIP inside it.
+                    CHECK(ring.right() + 2 <= view.right() + 2 + 1);
+                    if (offset == 0) rings.push_back({id, ring});
+                }
+            }
+        }
+        // Inside the card, with room for the stroke.
+        for (const auto& ring : rings) {
+            CHECK(ring.rect.w > 0 && ring.rect.h > 0);
+            CHECK(ring.rect.x >= 2 && ring.rect.y >= 2);
+            CHECK(ring.rect.right() + 2 <= layout.width && ring.rect.bottom() + 2 <= layout.height);
+        }
+        for (std::size_t i = 0; i < rings.size(); ++i)
+            for (std::size_t j = i + 1; j < rings.size(); ++j) CHECK(rings_apart(rings[i].rect, rings[j].rect));
+
+        // Each segment's ring stays in its own slot, except that the outer two reach into the padding;
+        // labels start kRingAir inside the ring.
+        for (std::size_t i = 0; i < 4; ++i) {
+            const auto slot = layout.focus[static_cast<std::size_t>(focus_index(layout, segments[i]))].rect;
+            const auto ring = burndot::control_ring(layout, segments[i], slot);
+            CHECK(ring.y > slot.y && ring.bottom() < slot.bottom());
+            CHECK(i == 0 ? ring.x == slot.x - burndot::kRingAir : ring.x > slot.x);
+            CHECK(i == 3 ? ring.right() == slot.right() + burndot::kRingAir : ring.right() < slot.right());
+            const int label = burndot::period_label_left(layout, segments[i], slot);
+            CHECK_EQ(label, ring.x + burndot::kRingAir);
+            CHECK(label >= slot.x);
+        }
+        CHECK_EQ(
+            burndot::period_label_left(layout, segments[0],
+                                       layout.focus[static_cast<std::size_t>(focus_index(layout, segments[0]))].rect),
+            layout.periods.x);
+        // Rows: the ring clears the colour dot at the row's left edge by kRingAir.
+        for (const auto& box : layout.focus) {
+            if (box.id < static_cast<int>(PanelHit::RowBase) || box.id >= static_cast<int>(PanelHit::Details)) continue;
+            CHECK_EQ(burndot::control_ring(layout, box.id, box.rect).x + burndot::kRingAir, box.rect.x);
+        }
+    }
+    CHECK(scrolling >= 2);
 }
 
 TEST(pick_monitor_uses_the_saved_point_and_filter_zones_prefers_prefixes) {

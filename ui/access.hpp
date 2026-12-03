@@ -8,6 +8,8 @@ namespace ui {
 struct AccessItem {
     std::wstring name;
     long role = 0;
+    std::wstring value;  // accValue, such as the current choice of a menu button; empty for none
+    long state = 0;      // STATE_SYSTEM_* flags added to FOCUSABLE, such as EXPANDED or COLLAPSED
     int x = 0;
     int y = 0;
     int w = 0;

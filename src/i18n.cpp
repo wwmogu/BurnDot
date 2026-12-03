@@ -202,6 +202,8 @@ const Line kLines[] = {
     {"groupBall", "Ball", "悬浮球"},
     {"groupData", "Data", "数据"},
     {"hideDiagnostics", "Hide raw diagnostics", "隐藏原始诊断文本"},
+    {"tokenShare", "Token share", "令牌占比"},
+    {"inactiveCount", "Inactive ({n})", "未使用 ({n})"},
     {"holidayEnded", "The built-in holiday list ends with {n}. Update BurnDot for later years.",
      "内置节假日表只到 {n} 年，更新 BurnDot 可获得之后年份。"},
 };
@@ -225,13 +227,14 @@ bool i18n_localized(std::string_view id) {
 
 std::span<const char* const> panel_string_ids() {
     static const char* ids[] = {
-        "capToday",    "capWeek",     "capTokens",   "capFailed",   "noLogs",       "folderMissing", "noLogsYet",
-        "noAgentLogs", "showFolders", "noPrice",     "partialTag",  "est",          "moreModels",    "dshEstimateLine",
-        "segAuto",     "segTable",    "segLogged",   "partialLogs", "skippedCount", "unpricedCount", "scanFailedKeep",
-        "noUsage",     "notSaving",   "statusLabel", "statusOk",    "statusNoHome", "statusMissing", "statusNoLogs",
-        "today",       "week",        "month",       "moreRanges",  "details",      "refresh",       "settings",
-        "close",       "chart",       "input",       "output",      "cacheRead",    "cacheWrite",    "footer",
-        "unpriced"};
+        "capToday",     "capWeek",         "capTokens",      "capFailed",    "noLogs",     "folderMissing",
+        "noLogsYet",    "noAgentLogs",     "showFolders",    "noPrice",      "partialTag", "est",
+        "moreModels",   "dshEstimateLine", "segAuto",        "segTable",     "segLogged",  "partialLogs",
+        "skippedCount", "unpricedCount",   "scanFailedKeep", "noUsage",      "notSaving",  "statusLabel",
+        "statusOk",     "statusNoHome",    "statusMissing",  "statusNoLogs", "today",      "week",
+        "month",        "moreRanges",      "details",        "refresh",      "settings",   "close",
+        "chart",        "input",           "output",         "cacheRead",    "cacheWrite", "footer",
+        "unpriced",     "tokenShare",      "inactiveCount",  "costMode",     "refreshing", "updated"};
     return ids;
 }
 

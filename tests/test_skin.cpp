@@ -67,8 +67,8 @@ TEST(builtin_skin_is_the_bite_palette_with_the_current_sizes) {
     CHECK_EQ(l[SkinRole::SourcePi], 0x35718Cu);
     CHECK_EQ(l[SkinRole::SourceDsh], 0x965476u);
     CHECK(skin.style == burndot::SkinStyle::Smooth);
-    CHECK_EQ(skin.metrics.card_radius, 16.f);
-    CHECK_EQ(skin.metrics.control_radius, 6.f);
+    CHECK_EQ(skin.metrics.card_radius, 8.f);
+    CHECK_EQ(skin.metrics.control_radius, 4.f);
     CHECK_EQ(skin.metrics.ball_rim_width, 1.f);
 }
 

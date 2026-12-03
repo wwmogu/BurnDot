@@ -98,4 +98,18 @@ struct PanelModelInput {
 
 PanelModel build_panel_model(const PanelModelInput& input);
 
+// Whether a source row is listed on its own in the card. A row with no tokens and no cost in the
+// period is inactive: it folds into the one "Inactive (N)" row.
+inline bool row_active(const PanelModelRow& row) { return row.tokens != 0 || row.cost != 0.0; }
+
+// A source's share of the period's tokens as the card writes it: whole percent rounded from the
+// counts ("56%"), "<1%" for a non-zero share that rounds to 0, and "0%" when `part` is zero.
+std::string token_share_text(std::int64_t part, std::int64_t total);
+
+// Widths, in DIPs, of the segments of the token share bar, one per entry of `tokens` (source order).
+// Segments sit `gap` apart and fill `width` exactly. A source with tokens gets at least `min_width`;
+// the width that minimum needs is taken from the widest segment. Otherwise widths follow the token
+// counts. A source with no tokens gets 0. All widths are 0 when there are no tokens at all.
+std::vector<int> token_share_widths(const std::vector<std::int64_t>& tokens, int width, int gap = 2, int min_width = 2);
+
 }  // namespace burndot

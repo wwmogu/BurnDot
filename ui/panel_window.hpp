@@ -1,4 +1,5 @@
 #pragma once
+#include "access.hpp"
 #include "widget_container.hpp"
 #include <array>
 
@@ -15,16 +16,20 @@ public:
     void layout(const burndot::PanelLayout&);
     int hit(float x, float y) const;
     void tab(bool backwards);
-    void controls(ID2D1RenderTarget*, IDWriteTextFormat*, const Labels&, int selected_range, int selected_mode) const;
+    // Paints the widgets that draw themselves (the row scroll bar); paint_card draws the rest.
+    void controls(ID2D1RenderTarget*) const;
     void overlay(ID2D1RenderTarget*) const;
-    void publish_access(HWND hwnd, std::wstring name, const std::function<std::wstring(int)>& name_of) const;
+    // `describe` gives each control's accessible name (empty: not published), role (0: push button),
+    // value and state.
+    void publish_access(HWND hwnd, std::wstring name, const std::function<AccessItem(int)>& describe) const;
 
 private:
     static constexpr int scroll_action = 64;
     std::shared_ptr<ScrollArea> scroll = std::make_shared<ScrollArea>(scroll_action);
     PillGroup pills, rows;
-    SegmentedControl modes;
-    std::vector<burndot::DipRect> scroll_rows;
+    // The scrolling rows and the Inactive row, by hit id, in content coordinates.
+    std::vector<burndot::PanelBox> scroll_rows;
+    burndot::PanelLayout layout_;  // the last layout, for placing the hover and focus rings
     void reveal_focus();
 };
 }  // namespace ui

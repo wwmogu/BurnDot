@@ -4,7 +4,9 @@
 // The window adds a 14 DIP shadow around this card.
 
 #include "burndot/panel_model.hpp"
+#include "burndot/source.hpp"
 
+#include <algorithm>
 #include <vector>
 
 namespace burndot {
@@ -19,15 +21,16 @@ enum class PanelHit : int {
     RangeWeek = 11,
     RangeMonth = 12,
     RangeMore = 16,
-    ModeAuto = 17,
-    ModeTable = 18,
-    ModeLogged = 19,
-    RowBase = 20,
+    CostMode = 17,  // opens the menu of the three cost modes
+    RowBase = 20,   // RowBase + the source's index in PanelModel::rows
     Details = 30,
     NoticeBase = 31,
     ShowFolders = 33,
+    Inactive = 34,  // the "Inactive (N)" row; shows or hides the inactive sources
     BarBase = 40
 };
+static_assert(static_cast<int>(PanelHit::RowBase) + kSourceCount <= static_cast<int>(PanelHit::Details),
+              "row ids must not reach the next hit id");
 
 struct DipRect {
     int x = 0;
@@ -49,6 +52,36 @@ struct PanelBox {
     DipRect rect;
 };
 
+// Where the columns of a source row end, as offsets from the row's left edge. Numbers are drawn
+// right-aligned against their `*_right`; the name may run from `name` to `name_end`.
+struct RowColumns {
+    int dot = 0;       // left of the 8 DIP colour dot
+    int name = 16;     // the name starts here
+    int name_end = 0;  // the name and its chips stop here
+    int share_right = 0;
+    int tokens_right = 0;
+    int cost_right = 0;
+    int chevron = 0;  // left of the 10 DIP chevron box
+};
+
+inline RowColumns row_columns(int row_width) {
+    RowColumns c;
+    c.chevron = row_width - 10;
+    c.cost_right = row_width - 22;
+    c.tokens_right = row_width - 98;
+    c.share_right = row_width - 160;
+    c.name_end = row_width - 198;
+    return c;
+}
+
+// The extra height an expanded row takes: a 14 DIP line for input, output and cache, one per model
+// line (at most three, then "+N more"), one for the DeepSeek estimate note, and 8 DIPs of air.
+inline int row_expansion_height(const PanelModelRow& row) {
+    const int lines =
+        1 + static_cast<int>(row.models.size()) + (row.more_models > 0 ? 1 : 0) + (row.deepseek_line ? 1 : 0);
+    return 8 + 14 * lines;
+}
+
 struct PanelLayout {
     int width = 400;
     int height = 0;
@@ -57,124 +90,244 @@ struct PanelLayout {
     bool scroll_rows = false;
     DipRect row_viewport;
     int row_content_height = 0;
+    // Header: the mark, the name and the updated time; the icon buttons are focus boxes.
+    DipRect header;
+    // The period segments (focus boxes) sit in this band; a hairline runs along its bottom.
+    DipRect periods;
+    // The line of the big total; the cost-mode control is a focus box at its right end.
+    DipRect total;
+    // Tokens and date range, under the total.
+    DipRect subtotal;
     DipRect chart;
     // The "no usage in this period" line under the totals; empty unless the model shows it.
     DipRect no_usage;
+    // The token share bar, 8 DIP tall; its label sits in `share_label`. Both empty without tokens.
+    DipRect share_label;
+    DipRect share;
+    // The footer band: the disclaimer at the left, Details (a focus box) at the right.
+    DipRect footer;
     bool show_chart = true;
-    int row_height = 44;
-    int row_extra = 64;
+    int row_height = 30;
+    int row_extra = 0;  // the expanded row's extra height (row_expansion_height)
+    // One rectangle per PanelModel row, in the same coordinates as row_viewport (content
+    // coordinates when scroll_rows). A row folded into "Inactive (N)" and not shown has h == 0.
     std::vector<DipRect> rows;
+    // The "Inactive (N)" row, in the same coordinates as `rows`; h == 0 when there is none.
+    DipRect inactive;
+    int inactive_count = 0;
+    bool inactive_open = false;
+    // Hit ids of the rows and the Inactive row, top to bottom.
+    std::vector<int> row_order;
+    // Focus boxes in keyboard order (top to bottom). Scrolling rows are not in it.
     std::vector<PanelBox> focus;
     std::vector<PanelBox> bars;
 };
 
-// avail_h is the card height that fits in the work area. expanded_row is -1 or 0..4.
-inline PanelLayout layout_panel(const PanelModel& model, int expanded_row, int avail_h) {
+// avail_h is the card height that fits in the work area. expanded_row is -1 or an index into
+// model.rows. inactive_open lists the inactive sources under the "Inactive (N)" row.
+//
+// When at least one source has usage, the active sources are listed in source order and every
+// inactive one folds into a single "Inactive (N)" row. When none has usage (no usage in the
+// period, or a first scan still running) all sources are listed, as before.
+inline PanelLayout layout_panel(const PanelModel& model, int expanded_row, int avail_h, bool inactive_open = false) {
     const int pad = 16;
     const int inner_w = 400 - pad * 2;
     const int left = pad;
-    auto place = [&](PanelLayout& layout, CompactLevel level) {
+    const int row_count = static_cast<int>(model.rows.size());
+    bool any_active = false;
+    std::int64_t share_total = 0;
+    for (const auto& row : model.rows) {
+        if (row_active(row)) any_active = true;
+        if (row.tokens > 0) share_total += row.tokens;
+    }
+    int inactive_count = 0;
+    if (any_active) {
+        for (const auto& row : model.rows) inactive_count += row_active(row) ? 0 : 1;
+    }
+
+    // rows_block < 0 lays the rows out at full height; otherwise it is the scrolling viewport height.
+    auto place = [&](PanelLayout& layout, CompactLevel level, int rows_block) {
         layout = PanelLayout{};
         layout.compact = level;
         layout.expanded_row = expanded_row;
         layout.show_chart = level == CompactLevel::Full;
-        layout.row_height = level == CompactLevel::ShortRows || level == CompactLevel::ScrollRows ? 36 : 44;
+        layout.row_height = level == CompactLevel::ShortRows || level == CompactLevel::ScrollRows ? 28 : 30;
         layout.scroll_rows = level == CompactLevel::ScrollRows;
-        const int row_count = static_cast<int>(model.rows.size());
-        int y = pad;
-        auto push = [&](int id, int x, int yy, int w, int h) {
-            layout.focus.push_back(PanelBox{id, DipRect{x, yy, w, h}});
+        layout.inactive_count = inactive_count;
+        layout.inactive_open = inactive_open && inactive_count > 0;
+        if (expanded_row >= 0 && expanded_row < row_count)
+            layout.row_extra = row_expansion_height(model.rows[static_cast<std::size_t>(expanded_row)]);
+        auto push = [&](PanelHit id, int x, int yy, int w, int h) {
+            layout.focus.push_back(PanelBox{static_cast<int>(id), DipRect{x, yy, w, h}});
         };
-        push(static_cast<int>(PanelHit::Refresh), left + inner_w - 28 * 3 - 8, y + 10, 28, 28);
-        push(static_cast<int>(PanelHit::Settings), left + inner_w - 28 * 2 - 4, y + 10, 28, 28);
-        push(static_cast<int>(PanelHit::Close), left + inner_w - 28, y + 10, 28, 28);
+        int y = pad;
+        layout.header = DipRect{left, y, inner_w, 40};
+        push(PanelHit::Refresh, left + inner_w - 28 * 3 - 4, y + 2, 28, 28);
+        push(PanelHit::Settings, left + inner_w - 28 * 2 - 2, y + 2, 28, 28);
+        push(PanelHit::Close, left + inner_w - 28, y + 2, 28, 28);
         y += 48;
-        const int pill_w = (inner_w - 12) / 4;
-        const int pills[] = {static_cast<int>(PanelHit::RangeToday), static_cast<int>(PanelHit::RangeWeek),
-                             static_cast<int>(PanelHit::RangeMonth), static_cast<int>(PanelHit::RangeMore)};
-        for (int i = 0; i < 4; ++i) push(pills[i], left + i * (pill_w + 4), y, pill_w, 28);
-        y += 28 + 8;
-        const int seg_w = (inner_w - 8) / 3;
-        push(static_cast<int>(PanelHit::ModeAuto), left, y, seg_w, 26);
-        push(static_cast<int>(PanelHit::ModeTable), left + seg_w + 4, y, seg_w, 26);
-        push(static_cast<int>(PanelHit::ModeLogged), left + (seg_w + 4) * 2, y, inner_w - (seg_w + 4) * 2, 26);
-        y += 26 + 10;
-        y += 56;
+
+        // Period segments: three fixed slots and More taking the rest (its label can be a longer
+        // period name). The slots tile the band, so the whole band is clickable.
+        layout.periods = DipRect{left, y, inner_w, 32};
+        const int slot[] = {72, 88, 96};
+        push(PanelHit::RangeToday, left, y, slot[0], 32);
+        push(PanelHit::RangeWeek, left + slot[0], y, slot[1], 32);
+        push(PanelHit::RangeMonth, left + slot[0] + slot[1], y, slot[2], 32);
+        const int more_x = left + slot[0] + slot[1] + slot[2];
+        push(PanelHit::RangeMore, more_x, y, left + inner_w - more_x, 32);
+        y += 32 + 12;
+
+        layout.total = DipRect{left, y, inner_w, 40};
+        push(PanelHit::CostMode, left + inner_w - 112, y + 6, 112, 28);
+        y += 40;
+        layout.subtotal = DipRect{left, y, inner_w, 16};
+        y += 16;
         if (model.show_no_usage) {
-            layout.no_usage = DipRect{left, y - 2, inner_w, 16};
-            y += 18;
+            layout.no_usage = DipRect{left, y + 4, inner_w, 16};
+            y += 20;
         }
-        y += 8;
+        if (share_total > 0) {
+            y += 14;
+            layout.share_label = DipRect{left, y, inner_w, 16};
+            y += 22;
+            layout.share = DipRect{left, y, inner_w, 8};
+            y += 8;
+        }
+        y += 12;
         const int rows_top = y;
+
+        // Rows and the Inactive row, top to bottom, in content coordinates starting at 0.
+        layout.rows.assign(static_cast<std::size_t>(row_count), DipRect{left, 0, inner_w, 0});
         int content = 0;
-        layout.rows.clear();
-        for (int i = 0; i < row_count; ++i) {
+        auto add_row = [&](int i) {
             int h = layout.row_height;
             if (i == expanded_row) h += layout.row_extra;
-            layout.rows.push_back(DipRect{left, content, inner_w, h});
+            layout.rows[static_cast<std::size_t>(i)] = DipRect{left, content, inner_w, h};
+            layout.row_order.push_back(static_cast<int>(PanelHit::RowBase) + i);
             content += h;
+        };
+        if (!model.no_logs_anywhere) {
+            for (int i = 0; i < row_count; ++i) {
+                if (!any_active || row_active(model.rows[static_cast<std::size_t>(i)])) add_row(i);
+            }
+            if (inactive_count > 0) {
+                layout.inactive = DipRect{left, content, inner_w, layout.row_height};
+                layout.row_order.push_back(static_cast<int>(PanelHit::Inactive));
+                content += layout.row_height;
+                if (layout.inactive_open) {
+                    for (int i = 0; i < row_count; ++i) {
+                        if (!row_active(model.rows[static_cast<std::size_t>(i)])) add_row(i);
+                    }
+                }
+            }
         }
+        auto row_rect = [&](int id) -> DipRect& {
+            if (id == static_cast<int>(PanelHit::Inactive)) return layout.inactive;
+            return layout.rows[static_cast<std::size_t>(id - static_cast<int>(PanelHit::RowBase))];
+        };
+
         if (model.no_logs_anywhere) {
-            layout.rows.clear();
+            layout.row_order.clear();
             content = 0;
-            push(static_cast<int>(PanelHit::ShowFolders), left, y, 180, 28);
-            y += 36;
+            push(PanelHit::ShowFolders, left, y, 180, 28);
+            y += 28;
         } else if (layout.scroll_rows) {
-            const int footer_block = 56 + pad + (layout.show_chart ? 88 : 0) + 8;
-            int view_h = avail_h - rows_top - footer_block;
-            if (view_h < layout.row_height) view_h = layout.row_height;
+            const int view_h = std::max(rows_block, layout.row_height);
             layout.row_viewport = DipRect{left, rows_top, inner_w, view_h};
             layout.row_content_height = content;
             y += view_h;
         } else {
             layout.row_viewport = DipRect{left, rows_top, inner_w, content};
             layout.row_content_height = content;
-            for (int i = 0; i < row_count; ++i) {
-                DipRect rect = layout.rows[static_cast<std::size_t>(i)];
+            for (const int id : layout.row_order) {
+                DipRect& rect = row_rect(id);
                 rect.y += rows_top;
-                layout.rows[static_cast<std::size_t>(i)] = rect;
-                layout.focus.push_back(PanelBox{static_cast<int>(PanelHit::RowBase) + i, rect});
+                layout.focus.push_back(PanelBox{id, rect});
             }
             y += content;
         }
-        y += 8;
+        y += 14;
         if (layout.show_chart) {
-            layout.chart = DipRect{left, y, inner_w, 80};
+            layout.chart = DipRect{left, y, inner_w, 88};
             const int bars = model.rows.empty() ? 0 : 14;
-            if (bars > 0) {
-                const int slot = inner_w / bars;
-                for (int i = 0; i < bars; ++i) {
-                    layout.bars.push_back(PanelBox{static_cast<int>(PanelHit::BarBase) + i,
-                                                   DipRect{left + i * slot, y + 16, std::max(slot - 2, 1), 64}});
-                }
+            for (int i = 0; i < bars; ++i) {
+                const int x0 = left + inner_w * i / bars;
+                const int x1 = left + inner_w * (i + 1) / bars;
+                layout.bars.push_back(
+                    PanelBox{static_cast<int>(PanelHit::BarBase) + i, DipRect{x0, y + 24, x1 - x0, 64}});
             }
-            y += 88;
+            y += 88 + 14;
         }
         const int notice_count = std::min(static_cast<int>(model.notices.size()), 2);
         for (int i = 0; i < notice_count; ++i) {
-            push(static_cast<int>(PanelHit::NoticeBase) + i, left, y, inner_w, 16);
-            y += 16;
+            push(static_cast<PanelHit>(static_cast<int>(PanelHit::NoticeBase) + i), left, y, inner_w, 26);
+            y += 26 + (i + 1 < notice_count ? 6 : 0);
         }
-        const int footer_top = y;
-        push(static_cast<int>(PanelHit::Details), left, footer_top + 28, 88, 26);
-        y = footer_top + 56;
-        y += pad;
+        if (notice_count > 0) y += 10;
+        layout.footer = DipRect{left, y, inner_w, 28};
+        push(PanelHit::Details, left + inner_w - 76, y, 76, 28);
+        y += 28 + pad;
         layout.height = y;
     };
 
     PanelLayout full;
-    place(full, CompactLevel::Full);
+    place(full, CompactLevel::Full, -1);
     if (avail_h >= full.height) return full;
     PanelLayout no_chart;
-    place(no_chart, CompactLevel::NoChart);
+    place(no_chart, CompactLevel::NoChart, -1);
     if (avail_h >= no_chart.height) return no_chart;
     PanelLayout short_rows;
-    place(short_rows, CompactLevel::ShortRows);
+    place(short_rows, CompactLevel::ShortRows, -1);
     if (avail_h >= short_rows.height) return short_rows;
+    // Measure everything but the rows, then give the rows what is left.
     PanelLayout scrolling;
-    place(scrolling, CompactLevel::ScrollRows);
+    place(scrolling, CompactLevel::ScrollRows, 0);
+    const int fixed = scrolling.height - scrolling.row_viewport.h;
+    place(scrolling, CompactLevel::ScrollRows, avail_h - fixed);
     if (scrolling.height > avail_h) scrolling.height = std::max(avail_h, 200);
     return scrolling;
+}
+
+// The air between a hover or focus ring and the text or dot it surrounds, in DIPs.
+constexpr int kRingAir = 6;
+
+// The hover and focus ring of the card control `id`, in card DIPs. `r` is the control's rectangle as
+// it is drawn (a scrolling row already shifted and clipped to the viewport). The ring's stroke, 1 DIP
+// or 2 in high contrast, is centred on the edges of the returned rectangle, so two rings 2 DIPs apart
+// touch at most.
+//
+// Period segments, rows and chart bars tile their band with no gap, so their rings sit 1 DIP inside
+// every edge they share with a neighbour, and two neighbours' rings never cross. Where a segment or
+// a row meets the card's padding instead, its ring reaches kRingAir DIPs into the padding, clear of
+// the text or dot that starts at that edge. Scrolling rows reach only 1 DIP to the right: the scroll
+// bar starts 2 DIPs right of the viewport and keeps its own ring 1 DIP inside its slot. Every other
+// control has no neighbour within 2 DIPs and is ringed on its own rectangle.
+inline DipRect control_ring(const PanelLayout& layout, int id, DipRect r) {
+    int left = r.x, top = r.y, right = r.right(), bottom = r.bottom();
+    const auto is = [&](PanelHit hit) { return id == static_cast<int>(hit); };
+    const int row_base = static_cast<int>(PanelHit::RowBase);
+    if (is(PanelHit::RangeToday) || is(PanelHit::RangeWeek) || is(PanelHit::RangeMonth) || is(PanelHit::RangeMore)) {
+        left = r.x == layout.periods.x ? left - kRingAir : left + 1;
+        right = r.right() == layout.periods.right() ? right + kRingAir : right - 1;
+        top += 1;
+        bottom -= 1;
+    } else if ((id >= row_base && id < row_base + kSourceCount) || is(PanelHit::Inactive)) {
+        left -= kRingAir;
+        right += layout.scroll_rows ? 1 : kRingAir;
+        top += 1;
+        bottom -= 1;
+    } else if (id >= static_cast<int>(PanelHit::BarBase) &&
+               id < static_cast<int>(PanelHit::BarBase) + static_cast<int>(layout.bars.size())) {
+        left += 1;
+        right -= 1;
+    }
+    return DipRect{left, top, std::max(0, right - left), std::max(0, bottom - top)};
+}
+
+// Where a period segment's label starts: kRingAir DIPs inside its ring. More is right-aligned instead.
+inline int period_label_left(const PanelLayout& layout, int id, DipRect slot) {
+    return control_ring(layout, id, slot).x + kRingAir;
 }
 
 }  // namespace burndot

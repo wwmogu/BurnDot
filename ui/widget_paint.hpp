@@ -43,16 +43,6 @@ protected:
 private:
     std::wstring caption;
 };
-class Pill : public Button {
-public:
-    Pill(int action, burndot::DipRect bounds, size_t index) : Button(action, bounds), index_(index) {}
-    void paint(Canvas& c, D2D1_RECT_F r, IDWriteTextFormat* font, const Labels& labels, bool selected) const override {
-        face(c, r, font, labels[index_], selected, theme::skin.metrics.control_radius);
-    }
-
-private:
-    size_t index_;
-};
 class PillGroup {
 public:
     std::vector<int> order;
@@ -61,20 +51,6 @@ public:
         input.tab(order, backwards);
         return true;
     }
-};
-class SegmentedControl : public PillGroup {
-public:
-    class Segment : public Button {
-    public:
-        Segment(int action, burndot::DipRect bounds, size_t index) : Button(action, bounds), index_(index) {}
-        void paint(Canvas& c, D2D1_RECT_F r, IDWriteTextFormat* font, const Labels& labels,
-                   bool selected) const override {
-            face(c, r, font, labels[index_], selected, theme::skin.metrics.control_radius);
-        }
-
-    private:
-        size_t index_;
-    };
 };
 class Chip : public Button {
 public:

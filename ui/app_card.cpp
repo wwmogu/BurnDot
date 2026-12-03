@@ -64,28 +64,26 @@ int card_avail_dip() {
 void prepare_card() {
     g.panel_model = burndot::build_panel_model(make_model_input());
     const int expanded = g.expanded == 0 ? -1 : g.expanded - 1;
-    // Measure both notice slots, but expose only real notices as controls.
-    const auto count = g.panel_model.notices.size();
-    if (count < 2) g.panel_model.notices.resize(2);
-    g.card_layout = burndot::layout_panel(g.panel_model, expanded, card_avail_dip());
-    if (count < 2) {
-        g.panel_model.notices.resize(count);
-        const int base = static_cast<int>(burndot::PanelHit::NoticeBase);
-        std::erase_if(g.card_layout.focus,
-                      [&](const auto& box) { return box.id >= base + static_cast<int>(count) && box.id < base + 2; });
-    }
+    g.card_layout = burndot::layout_panel(g.panel_model, expanded, card_avail_dip(), g.inactive_open);
     g.card.layout(g.card_layout);
 }
 
-void paint_panel() {
-    if (!g.panel || !g.panel_open || g.refresh.closing || !g.d2d) return;
-    prepare_card();
-    // The panel is one HWND. Include its keyboard target in the accessible
-    // window name until individual painted children have fragment providers.
-    const int focus = g.card.input.focus;
-    std::wstring title = ball_sentence(g.panel_model);
+const char* cost_mode_key(const std::string& mode) {
+    return mode == "display" ? "segLogged" : mode == "calculate" ? "segTable" : "segAuto";
+}
+
+std::wstring inactive_label() {
+    auto label = trw("inactiveCount");
+    const auto pos = label.find(L"{n}");
+    if (pos != std::wstring::npos) label.replace(pos, 3, std::to_wstring(g.card_layout.inactive_count));
+    return label;
+}
+
+// The accessible name, role, value and state of a card control; an empty name leaves it out.
+ui::AccessItem describe_control(int id) {
+    ui::AccessItem item;
     const char* key = nullptr;
-    switch (static_cast<burndot::PanelHit>(focus)) {
+    switch (static_cast<burndot::PanelHit>(id)) {
         using enum burndot::PanelHit;
         case Refresh:
             key = "refresh";
@@ -108,15 +106,16 @@ void paint_panel() {
         case RangeMore:
             key = "moreRanges";
             break;
-        case ModeAuto:
-            key = "segAuto";
-            break;
-        case ModeTable:
-            key = "segTable";
-            break;
-        case ModeLogged:
-            key = "segLogged";
-            break;
+        case CostMode:
+            // A menu button: its name is what it sets, its value the mode in use.
+            item.name = trw("costMode");
+            item.role = ROLE_SYSTEM_BUTTONMENU;
+            item.value = trw(cost_mode_key(g.settings_data.cost_mode));
+            return item;
+        case Inactive:
+            item.name = inactive_label();
+            item.state = g.card_layout.inactive_open ? STATE_SYSTEM_EXPANDED : STATE_SYSTEM_COLLAPSED;
+            return item;
         case Details:
             key = "details";
             break;
@@ -126,9 +125,54 @@ void paint_panel() {
         default:
             break;
     }
-    const int row = focus - static_cast<int>(burndot::PanelHit::RowBase);
-    if (row >= 0 && static_cast<size_t>(row) < g.panel_model.rows.size()) key = g.panel_model.rows[row].label_key;
-    if (key) title = trw(key) + L" · " + title;
+    const int row = id - static_cast<int>(burndot::PanelHit::RowBase);
+    if (row >= 0 && static_cast<std::size_t>(row) < g.panel_model.rows.size() &&
+        id < static_cast<int>(burndot::PanelHit::Details)) {
+        const auto& model_row = g.panel_model.rows[static_cast<std::size_t>(row)];
+        item.name = trw(model_row.label_key);
+        if (model_row.show_numbers) {
+            std::int64_t total = 0;
+            for (const auto& other : g.panel_model.rows) total += std::max<std::int64_t>(other.tokens, 0);
+            if (total > 0 && burndot::row_active(model_row)) {
+                item.name += L" ";
+                item.name += widen(burndot::token_share_text(model_row.tokens, total));
+            }
+            item.name += L" ";
+            item.name += widen(grouped(model_row.tokens));
+            item.name += L" ";
+            item.name += widen(money_short(model_row.cost));
+        }
+        item.state = g.expanded == row + 1 ? STATE_SYSTEM_EXPANDED : STATE_SYSTEM_COLLAPSED;
+        return item;
+    }
+    const int notice = id - static_cast<int>(burndot::PanelHit::NoticeBase);
+    if (notice >= 0 && static_cast<std::size_t>(notice) < g.panel_model.notices.size()) {
+        item.name = trw("partialLogs");
+        return item;
+    }
+    if (key) item.name = trw(key);
+    return item;
+}
+
+void paint_panel() {
+    if (!g.panel || !g.panel_open || g.refresh.closing || !g.d2d) return;
+    prepare_card();
+    // The card's height follows its content (active sources, notices). When new numbers change it,
+    // resize and place the window again; that paints.
+    if (g.card_layout.height != g.card_placed_height && g.ball) {
+        place_panel_window();
+        return;
+    }
+    // The panel is one HWND. Include its keyboard target in the accessible
+    // window name until individual painted children have fragment providers.
+    const int focus = g.card.input.focus;
+    std::wstring title = ball_sentence(g.panel_model);
+    const auto focused = describe_control(focus);
+    if (!focused.name.empty()) {
+        std::wstring target = focused.name;
+        if (!focused.value.empty()) target += L": " + focused.value;
+        title = target + L" · " + title;
+    }
     SetWindowTextW(g.panel, title.c_str());
     RECT window{};
     GetWindowRect(g.panel, &window);
@@ -151,7 +195,7 @@ void paint_panel() {
                         g.settings_data,        g.view,              age_text(),
                         g.card.scroll_offset(), g.refresh.loading,   g.refresh.failed || g.refresh.scan_failed};
     ui::paint_card(*g.panel_target, g.dwrite, g.card, g.panel_colors, scene,
-                   {{g.body_font, g.small_font, g.tag_font}, g.title_font, g.hero_font});
+                   {{g.body_font, g.small_font, g.tag_font}, g.title_font, g.hero_font, g.strong_font, g.icon_font});
 
     HRESULT end = g.panel_target->EndDraw();
 
@@ -165,65 +209,7 @@ void paint_panel() {
     POINT source{0, 0};
     BLENDFUNCTION blend{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
     UpdateLayeredWindow(g.panel, g.screen, &origin, &size, g.panel_surface.dc, &source, 0, &blend, ULW_ALPHA);
-    g.card.publish_access(g.panel, ball_sentence(g.panel_model), [](int id) {
-        const char* key = nullptr;
-        switch (static_cast<burndot::PanelHit>(id)) {
-            using enum burndot::PanelHit;
-            case Refresh:
-                key = "refresh";
-                break;
-            case Settings:
-                key = "settings";
-                break;
-            case Close:
-                key = "close";
-                break;
-            case RangeToday:
-                key = "today";
-                break;
-            case RangeWeek:
-                key = "week";
-                break;
-            case RangeMonth:
-                key = "month";
-                break;
-            case RangeMore:
-                key = "moreRanges";
-                break;
-            case ModeAuto:
-                key = "segAuto";
-                break;
-            case ModeTable:
-                key = "segTable";
-                break;
-            case ModeLogged:
-                key = "segLogged";
-                break;
-            case Details:
-                key = "details";
-                break;
-            case ShowFolders:
-                key = "showFolders";
-                break;
-            default:
-                break;
-        }
-        const int row = id - static_cast<int>(burndot::PanelHit::RowBase);
-        if (row >= 0 && static_cast<std::size_t>(row) < g.panel_model.rows.size()) {
-            const auto& model_row = g.panel_model.rows[static_cast<std::size_t>(row)];
-            std::wstring name = trw(model_row.label_key);
-            if (model_row.show_numbers) {
-                name += L" ";
-                name += widen(grouped(model_row.tokens));
-                name += L" ";
-                name += widen(money_short(model_row.cost));
-            }
-            return name;
-        }
-        const int notice = id - static_cast<int>(burndot::PanelHit::NoticeBase);
-        if (notice >= 0 && static_cast<std::size_t>(notice) < g.panel_model.notices.size()) return trw("partialLogs");
-        return key ? trw(key) : std::wstring();
-    });
+    g.card.publish_access(g.panel, ball_sentence(g.panel_model), describe_control);
 }
 
 void place_panel_window() {
@@ -235,6 +221,7 @@ void place_panel_window() {
     const int gap = scale(10);
     const int width = scale(g.card_layout.width + 2 * kShadow);
     const int height = scale(g.card_layout.height + 2 * kShadow);
+    g.card_placed_height = g.card_layout.height;
     const auto placed = burndot::place_panel(work, ball.left, ball.top, ball.right - ball.left, width, height, gap);
     SetWindowPos(g.panel, z_order(), placed.outer.x, placed.outer.y, placed.outer.w, placed.outer.h, SWP_NOACTIVATE);
     if (g.panel_open) paint_panel();
@@ -298,7 +285,49 @@ void choose_more_range(HWND hwnd) {
     paint_panel();
 }
 
+// The cost-mode menu button: a native menu of the three modes with the one in use checked, opened
+// under the control so that it lands in the same place from the mouse and from the keyboard.
+void choose_cost_mode(HWND hwnd) {
+    static const char* const modes[] = {"auto", "calculate", "display"};
+    HMENU menu = CreatePopupMenu();
+    UINT current = 1;
+    for (UINT i = 0; i < 3; ++i) {
+        AppendMenuW(menu, MF_STRING, i + 1, trw(cost_mode_key(modes[i])).c_str());
+        if (g.settings_data.cost_mode == modes[i]) current = i + 1;
+    }
+    CheckMenuRadioItem(menu, 1, 3, current, MF_BYCOMMAND);
+    POINT point;
+    GetCursorPos(&point);
+    UINT align = TPM_LEFTALIGN;
+    for (const auto& box : g.card_layout.focus) {
+        if (box.id != static_cast<int>(burndot::PanelHit::CostMode)) continue;
+        RECT window{};
+        GetWindowRect(g.panel, &window);
+        point.x = window.left + scale(box.rect.right() + kShadow);
+        point.y = window.top + scale(box.rect.bottom() + kShadow);
+        align = TPM_RIGHTALIGN;
+    }
+    SetForegroundWindow(hwnd);
+    g.menu_open = true;
+    const int command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | align | TPM_TOPALIGN, point.x, point.y,
+                                       0, hwnd, nullptr);
+    g.menu_open = false;
+    DestroyMenu(menu);
+    g.card.input.press = g.card.input.hover = 0;
+    paint_panel();
+    if (command < 1 || command > 3) return;
+    const char* mode = modes[command - 1];
+    if (g.settings_data.cost_mode == mode) return;
+    g.settings_data.cost_mode = mode;
+    if (!g.data_dir.empty()) {
+        std::string error;
+        burndot::save_settings(g.data_dir, g.settings_data, error);
+    }
+    start_refresh();
+}
+
 void activate_panel(HWND hwnd, int hit) {
+    using Hit = burndot::PanelHit;
     if (hit == 2)
         start_refresh();
     else if (hit == 3)
@@ -313,16 +342,11 @@ void activate_panel(HWND hwnd, int hit) {
         place_panel_window();
     } else if (hit == 16) {
         choose_more_range(hwnd);
-    } else if (hit >= 17 && hit <= 19) {
-        const char* mode = hit == 18 ? "calculate" : hit == 19 ? "display" : "auto";
-        if (g.settings_data.cost_mode != mode) {
-            g.settings_data.cost_mode = mode;
-            if (!g.data_dir.empty()) {
-                std::string error;
-                burndot::save_settings(g.data_dir, g.settings_data, error);
-            }
-            start_refresh();
-        }
+    } else if (hit == static_cast<int>(Hit::CostMode)) {
+        choose_cost_mode(hwnd);
+    } else if (hit == static_cast<int>(Hit::Inactive)) {
+        g.inactive_open = !g.inactive_open;
+        place_panel_window();
     } else if (hit >= 20 && hit < 20 + burndot::kSourceCount) {
         const int row = hit - 19;
         g.expanded = g.expanded == row ? 0 : row;
