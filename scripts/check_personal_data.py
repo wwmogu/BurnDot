@@ -172,8 +172,8 @@ def local_names():
     for value, rule in ((os.environ.get("USERNAME") or os.environ.get("USER"), "local-account"),
                         (os.environ.get("COMPUTERNAME") or socket.gethostname(), "local-machine-name")):
         value = (value or "").strip().lower()
-        if (len(value) >= 4 and value not in PLACEHOLDER_USERS and value not in GENERIC_ACCOUNT_NAMES and
-                value != "localhost"):
+        if (len(value) >= 4 and value not in PLACEHOLDER_USERS and
+                (rule != "local-account" or value not in GENERIC_ACCOUNT_NAMES) and value != "localhost"):
             names.append((value, rule))
     return names
 
