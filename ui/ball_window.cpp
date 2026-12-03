@@ -312,7 +312,7 @@ void BallWindow::paint(ID2D1RenderTarget& rt, const burndot::PanelModel& model, 
     // The face and its hairline. The state is told by the signs and words on the face, not by colour.
     const D2D1_ELLIPSE face{kCenter, kFaceRadius, kFaceRadius};
     rt.FillEllipse(face, brush);
-    brush->SetColor(D2D1::ColorF(theme::color(Role::Border)));
+    brush->SetColor(D2D1::ColorF(theme::color(Role::BallRim)));
     rt.DrawEllipse(face, brush, theme::high_contrast() ? 2.f : theme::skin.metrics.ball_rim_width);
     if (model.ball_tucked) {
         paint_tucked(rt, brush, model, font, value);
