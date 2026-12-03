@@ -8,12 +8,17 @@
 // Each scene is drawn in English and Chinese at 100% and 150% scale, in the dark and the light
 // palette whatever the Windows app mode is, as <scene>-<language>-<percent>-<dark|light>-card.png and
 // <scene>-<language>-<percent>-<dark|light>-ball.png.
-// Card and ball scenes: many-rows (the cost face), no-usage, empty (no logs), loading (first scan) and
-// failed. Ball-only scenes, which have no card picture: tokens (the tokens face), long-cost, attention,
-// refreshing, and docked-left, docked-right, docked-top, docked-right-failed, docked-right-loading and
-// docked-right-empty. A docked ball is parked half outside that screen edge; its picture is the whole
-// 64 DIP window, of which only the half away from the edge is on screen.
-// Windows high contrast mode changes the colours, exactly as it does in the app.
+// Card and ball scenes: many-rows (the cost face), no-usage, empty (no logs), loading (first scan),
+// failed, row-expanded (Claude's row open), inactive (two sources without usage, folded),
+// inactive-open (the same, listed), more-period (Last 30 days picked from More), cost-mode (Logged
+// only), tiny-share (a source under 1%), unpriced (a model without a price, and skipped logs), long
+// (the longest labels and notices, DeepSeek expanded and the inactive sources listed) and compact (a
+// short screen: the rows scroll). cost-mode and inactive-open draw the keyboard focus ring on the
+// control they show, and row-expanded the chart's tip for the day under the mouse. Ball-only scenes, which have no card
+// picture: tokens (the tokens face), long-cost, attention, refreshing, and docked-left, docked-right, docked-top,
+// docked-right-failed, docked-right-loading and docked-right-empty. A docked ball is parked half outside that screen
+// edge; its picture is the whole 64 DIP window, of which only the half away from the edge is on screen. Windows high
+// contrast mode changes the colours, exactly as it does in the app.
 
 #include "ball_window.hpp"
 #include "brush_cache.hpp"
@@ -63,6 +68,13 @@ struct Scene {
     bool loading = false;
     bool failed = false;
     bool chart = false;      // The 14-day chart has bars only where the scene has usage.
+    int expanded = -1;       // The open source row, an index into PanelModel::rows.
+    bool inactive_open = false;
+    burndot::PanelPeriod period = burndot::PanelPeriod::ThisWeek;
+    const char* cost_mode = "auto";
+    int avail_dip = 900;     // The card height the screen allows.
+    int focus = 0;           // The control with the keyboard focus ring (a PanelHit id), or 0.
+    int hover = 0;           // The control under the mouse, or 0.
     bool ball_only = false;  // Draw only the ball.
     bool tucked = false;     // The ball is half hidden at `edge`.
     burndot::ScreenEdge edge = burndot::ScreenEdge::Right;
@@ -158,6 +170,113 @@ std::vector<Scene> scenes() {
     failed.chart = true;
     out.push_back(failed);
 
+    Scene row_open{"row-expanded", many.input};
+    row_open.chart = true;
+    row_open.expanded = 0;
+    row_open.hover = static_cast<int>(burndot::PanelHit::BarBase) + 12;  // the chart's day tip
+    out.push_back(row_open);
+
+    // Grok and Pi have no usage in the period.
+    Scene inactive{"inactive", base};
+    inactive.input.viewed = bucket({
+        agent(Source::Claude, {{"claude-sonnet-4-5", 18'400'000}, {"claude-haiku-4-5", 2'100'000}}, 1.1),
+        agent(Source::Codex, {{"gpt-5-codex", 9'750'000}}, 0.9),
+        agent(Source::Dsh, {{"deepseek-chat", 5'300'000}}, 0.3, true),
+    });
+    inactive.input.today = many.input.today;
+    inactive.input.week = inactive.input.viewed;
+    inactive.chart = true;
+    out.push_back(inactive);
+    Scene inactive_open{"inactive-open", inactive.input};
+    inactive_open.chart = true;
+    inactive_open.inactive_open = true;
+    inactive_open.focus = static_cast<int>(burndot::PanelHit::Inactive);
+    out.push_back(inactive_open);
+
+    Scene more{"more-period", many.input};
+    more.input.range_begin = "2026-11-07";
+    more.chart = true;
+    more.period = burndot::PanelPeriod::Last30;
+    out.push_back(more);
+
+    Scene logged{"cost-mode", many.input};
+    logged.chart = true;
+    logged.cost_mode = "display";
+    logged.focus = static_cast<int>(burndot::PanelHit::CostMode);
+    out.push_back(logged);
+
+    // Pi's 90,000 tokens are 0.2% of the total.
+    Scene tiny{"tiny-share", base};
+    tiny.input.viewed = bucket({
+        agent(Source::Claude, {{"claude-sonnet-4-5", 30'000'000}}, 1.1),
+        agent(Source::Codex, {{"gpt-5-codex", 9'750'000}}, 0.9),
+        agent(Source::Grok, {{"grok-code-fast-1", 3'200'000}}, 0.2),
+        agent(Source::Pi, {{"example-model", 90'000}}, 0.5),
+        agent(Source::Dsh, {{"deepseek-chat", 5'300'000}}, 0.3, true),
+    });
+    tiny.input.today = many.input.today;
+    tiny.input.week = tiny.input.viewed;
+    tiny.chart = true;
+    out.push_back(tiny);
+
+    // Codex used a model with no price, and some logs were skipped. Codex's row is open.
+    Scene unpriced_card{"unpriced", many.input};
+    {
+        auto codex = agent(Source::Codex, {{"gpt-5-codex", 9'750'000}, {"example-new-model", 400'000}}, 0.9);
+        codex.cost -= codex.model_breakdowns[1].cost;
+        codex.model_breakdowns[1].cost = 0;
+        codex.model_breakdowns[1].missing_pricing = true;
+        unpriced_card.input.viewed.agents[1] = codex;
+        burndot::Warning skipped;
+        skipped.kind = burndot::WarningKind::Skipped;
+        skipped.message = "example";
+        for (int i = 0; i < 4; ++i) unpriced_card.input.warnings.push_back(skipped);
+    }
+    unpriced_card.chart = true;
+    unpriced_card.expanded = 1;
+    out.push_back(unpriced_card);
+
+    // Everything long at once: a custom range, Logged only, a partial log, an unpriced model, DeepSeek
+    // open with more models than fit, and the inactive sources listed.
+    Scene long_card{"long", base};
+    {
+        auto claude = agent(Source::Claude, {{"claude-sonnet-4-5", 18'400'000}}, 1.1);
+        auto dsh = agent(Source::Dsh,
+                         {{"deepseek-chat", 5'300'000},
+                          {"deepseek-reasoner", 1'200'000},
+                          {"deepseek-v4-flash", 800'000},
+                          {"deepseek-v4-pro", 300'000},
+                          {"example-dsh-model", 90'000}},
+                         0.3, true);
+        dsh.model_breakdowns[4].missing_pricing = true;
+        long_card.input.viewed = bucket({claude, dsh});
+        burndot::Warning partial;
+        partial.kind = burndot::WarningKind::Partial;
+        partial.source = Source::Dsh;
+        partial.source_set = true;
+        partial.message = "example";
+        long_card.input.warnings.push_back(partial);
+        long_card.input.scan.sources[static_cast<int>(Source::Pi)].status = burndot::SourceStatus::FolderMissing;
+        long_card.input.scan.sources[static_cast<int>(Source::Grok)].status = burndot::SourceStatus::NoLogs;
+    }
+    long_card.input.today = many.input.today;
+    long_card.input.week = long_card.input.viewed;
+    long_card.input.range_begin = "2025-12-07";
+    long_card.chart = true;
+    long_card.expanded = 4;
+    long_card.inactive_open = true;
+    long_card.period = burndot::PanelPeriod::Custom;
+    long_card.cost_mode = "display";
+    out.push_back(long_card);
+
+    // A short screen: the chart goes and the rows scroll.
+    Scene compact{"compact", inactive.input};
+    compact.chart = true;
+    compact.expanded = 0;
+    compact.inactive_open = true;
+    compact.avail_dip = 420;
+    out.push_back(compact);
+
     Scene tokens{"tokens", many.input};
     tokens.input.face = burndot::BallFace::TodayTokens;
     tokens.ball_only = true;
@@ -214,19 +333,9 @@ std::vector<burndot::DayPoint> recent_days(bool usage) {
     return days;
 }
 
-// Matches prepare_card in app_card.cpp: both notice slots are measured, only real notices are controls.
-burndot::PanelLayout card_layout(burndot::PanelModel& model) {
-    const auto count = model.notices.size();
-    if (count < 2) model.notices.resize(2);
-    constexpr int avail_dip = 900;
-    auto layout = burndot::layout_panel(model, -1, avail_dip);
-    if (count < 2) {
-        model.notices.resize(count);
-        const int first = static_cast<int>(burndot::PanelHit::NoticeBase);
-        std::erase_if(layout.focus,
-                      [&](const auto& box) { return box.id >= first + static_cast<int>(count) && box.id < first + 2; });
-    }
-    return layout;
+// Matches prepare_card in app_card.cpp.
+burndot::PanelLayout card_layout(const burndot::PanelModel& model, const Scene& scene) {
+    return burndot::layout_panel(model, scene.expanded, scene.avail_dip, scene.inactive_open);
 }
 
 struct Renderer {
@@ -300,16 +409,19 @@ int wmain(int argc, wchar_t** argv) {
         }
         for (const char* language : {"en", "zh"}) {
             auto fonts = ui::create_text_formats(renderer.dwrite.p, ui::theme::family(std::string(language) == "zh"));
-            burndot::Settings settings;
-            settings.language = language;
             for (const auto& scene : scenes()) {
+                burndot::Settings settings;
+                settings.language = language;
+                settings.cost_mode = scene.cost_mode;
                 const auto days = recent_days(scene.chart);
                 auto model = burndot::build_panel_model(scene.input);
                 model.ball_tucked = scene.tucked;
                 model.ball_tucked_edge = scene.edge;
-                const auto layout = card_layout(model);
+                const auto layout = card_layout(model, scene);
                 ui::PanelWindow panel;
                 panel.layout(layout);
+                panel.input.focus = scene.focus;
+                panel.input.hover = scene.hover;
                 const std::wstring value = ui::ball_value_text(model);
                 const std::wstring caption = ui::widen(ui::ui_string(language, model.ball_caption_key));
                 const std::wstring age = L"12" + ui::widen(ui::ui_string(language, "secondsAgo"));
@@ -324,11 +436,14 @@ int wmain(int argc, wchar_t** argv) {
                             card_ok = renderer.shoot(
                                 out_dir / (stem + "-card.png"), layout.width + 2 * ui::theme::shadow,
                                 layout.height + 2 * ui::theme::shadow, dpi, [&](ID2D1RenderTarget& target) {
-                                    ui::CardScene card{
-                                        model, layout, days,          settings,    burndot::PanelPeriod::ThisWeek,
-                                        age,   0,      scene.loading, scene.failed};
+                                    ui::CardScene card{model, layout, days,          settings,    scene.period,
+                                                       age,   0,      scene.loading, scene.failed};
                                     ui::paint_card(target, renderer.dwrite.p, panel, colors, card,
-                                                   {{fonts.body, fonts.detail, fonts.tag}, fonts.title, fonts.hero});
+                                                   {{fonts.body, fonts.detail, fonts.tag},
+                                                    fonts.title,
+                                                    fonts.hero,
+                                                    fonts.strong,
+                                                    fonts.icon});
                                 });
                         const bool ball_ok = renderer.shoot(
                             out_dir / (stem + "-ball.png"), ui::theme::ball_dip, ui::theme::ball_dip, dpi,

@@ -19,6 +19,8 @@ struct CardFonts {
     RowFonts row;
     IDWriteTextFormat* title;
     IDWriteTextFormat* hero;
+    IDWriteTextFormat* strong;  // the selected period
+    IDWriteTextFormat* icon;    // Segoe MDL2 Assets glyphs
 };
 void paint_card(ID2D1RenderTarget&, IDWriteFactory*, PanelWindow&, BrushCache&, const CardScene&, CardFonts);
 }  // namespace ui

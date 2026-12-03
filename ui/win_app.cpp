@@ -399,6 +399,8 @@ int run_ui(HINSTANCE instance) {
     release_format(g.body_font);
     release_format(g.small_font);
     release_format(g.tag_font);
+    release_format(g.strong_font);
+    release_format(g.icon_font);
     g.panel_colors.clear();
     g.panel_surface.reset();
     g.ball_surface.reset();

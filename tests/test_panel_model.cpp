@@ -1,5 +1,9 @@
 #include "test_runner.hpp"
 
+#include <algorithm>
+#include <string>
+#include <vector>
+
 #include "burndot/panel_model.hpp"
 #include "burndot/record.hpp"
 #include "burndot/report.hpp"
@@ -147,4 +151,79 @@ TEST(no_logs_and_a_failed_scan_choose_the_ball_face) {
     model = burndot::build_panel_model(input);
     CHECK(model.ball == burndot::BallVisual::Refreshing);
     CHECK(model.show_caption);
+}
+
+TEST(token_share_text_rounds_to_whole_percent) {
+    CHECK_EQ(burndot::token_share_text(56, 100), std::string("56%"));
+    CHECK_EQ(burndot::token_share_text(2, 3), std::string("67%"));
+    CHECK_EQ(burndot::token_share_text(1, 200), std::string("1%"));
+    CHECK_EQ(burndot::token_share_text(1, 201), std::string("<1%"));
+    CHECK_EQ(burndot::token_share_text(1, 1'000'000'000'000), std::string("<1%"));
+    CHECK_EQ(burndot::token_share_text(0, 100), std::string("0%"));
+    CHECK_EQ(burndot::token_share_text(0, 0), std::string("0%"));
+    CHECK_EQ(burndot::token_share_text(100, 100), std::string("100%"));
+    CHECK_EQ(burndot::token_share_text(9'000'000'000'000'000'000, 9'100'000'000'000'000'000), std::string("99%"));
+}
+
+namespace {
+int sum_with_gaps(const std::vector<int>& widths, int gap) {
+    int sum = 0, used = 0;
+    for (const int w : widths) {
+        sum += w;
+        used += w > 0 ? 1 : 0;
+    }
+    return sum + gap * std::max(0, used - 1);
+}
+}  // namespace
+
+TEST(token_share_widths_fill_the_bar_in_proportion) {
+    const auto even = burndot::token_share_widths({100, 100, 0, 100, 0}, 368);
+    CHECK_EQ(even.size(), 5u);
+    CHECK_EQ(even[2], 0);
+    CHECK_EQ(even[4], 0);
+    CHECK_EQ(sum_with_gaps(even, 2), 368);
+    CHECK(even[0] >= 121 && even[0] <= 122);
+    CHECK(even[3] >= 121 && even[3] <= 122);
+
+    // 56% / 27% / 15% / 2% of 362 DIPs (368 less three gaps).
+    const auto shares = burndot::token_share_widths({5600, 2700, 0, 200, 1500}, 368);
+    CHECK_EQ(sum_with_gaps(shares, 2), 368);
+    CHECK(shares[0] >= 202 && shares[0] <= 203);
+    CHECK(shares[1] >= 97 && shares[1] <= 98);
+    CHECK(shares[3] >= 7 && shares[3] <= 8);
+    CHECK(shares[4] >= 54 && shares[4] <= 55);
+
+    const auto none = burndot::token_share_widths({0, 0, 0, 0, 0}, 368);
+    for (const int w : none) CHECK_EQ(w, 0);
+    CHECK(burndot::token_share_widths({}, 368).empty());
+
+    const auto one = burndot::token_share_widths({0, 0, 42, 0, 0}, 368);
+    CHECK_EQ(one[2], 368);
+}
+
+TEST(token_share_widths_give_tiny_shares_two_dips_from_the_largest) {
+    const auto plain = burndot::token_share_widths({1'000'000, 0, 0, 0, 0}, 368);
+    const auto tiny = burndot::token_share_widths({1'000'000, 1, 0, 1, 2}, 368);
+    CHECK_EQ(tiny[1], 2);
+    CHECK_EQ(tiny[3], 2);
+    CHECK_EQ(tiny[4], 2);
+    CHECK_EQ(sum_with_gaps(tiny, 2), 368);
+    // The largest gives up the three minimums and the three gaps.
+    CHECK_EQ(tiny[0], plain[0] - 3 * 2 - 3 * 2);
+
+    // The minimum comes from the largest segment, not the first one.
+    const auto later = burndot::token_share_widths({300, 1, 900, 0, 0}, 368);
+    CHECK_EQ(later[1], 2);
+    CHECK_EQ(sum_with_gaps(later, 2), 368);
+    CHECK(later[0] >= 90 && later[0] <= 91);
+}
+
+TEST(a_row_is_inactive_without_tokens_or_cost) {
+    burndot::PanelModelRow row;
+    CHECK(!burndot::row_active(row));
+    row.tokens = 1;
+    CHECK(burndot::row_active(row));
+    row.tokens = 0;
+    row.cost = 0.01;
+    CHECK(burndot::row_active(row));
 }

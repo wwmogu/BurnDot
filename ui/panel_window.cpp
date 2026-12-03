@@ -18,61 +18,41 @@ void PanelWindow::layout(const burndot::PanelLayout& l) {
     scroll->measure(l.row_viewport, l.row_content_height);
     using Hit = burndot::PanelHit;
     pills.order.clear();
-    modes.order.clear();
-    rows.order.clear();
-    for (size_t i = 0; i < l.rows.size(); ++i)
-        rows.order.push_back(static_cast<int>(Hit::RowBase) + static_cast<int>(i));
+    rows.order = l.row_order;
+    // Scrolling rows are not focus boxes of the layout: they follow the cost-mode control, in
+    // display order, clipped to the viewport, and then the scroll bar.
+    const auto add_scroll_rows = [&] {
+        for (const int id : l.row_order) {
+            const DipRect content = id == static_cast<int>(Hit::Inactive)
+                                        ? l.inactive
+                                        : l.rows[static_cast<std::size_t>(id - static_cast<int>(Hit::RowBase))];
+            scroll_rows.push_back({id, content});
+            focus_order.push_back(id);
+            const auto r = scroll->clip(content);
+            if (r.h > 0) widgets.push_back(std::make_shared<Button>(id, r));
+        }
+        if (scroll->maximum()) {
+            widgets.push_back(scroll);
+            focus_order.push_back(scroll_action);
+        }
+    };
+    // The layout lists its focus boxes top to bottom, which is the keyboard order.
     for (const auto& [id, r] : l.focus) {
         focus_order.push_back(id);
-        std::wstring_view glyph;
-        const int first_notice = static_cast<int>(Hit::NoticeBase);
-        if (id == first_notice || id == first_notice + 1) {
-            widgets.push_back(std::make_unique<Chip>(id, r, 7 + static_cast<size_t>(id - first_notice)));
-            continue;
-        }
         switch (static_cast<Hit>(id)) {
             case Hit::RangeToday:
             case Hit::RangeWeek:
             case Hit::RangeMonth:
             case Hit::RangeMore:
-                widgets.push_back(std::make_unique<Pill>(id, r, pills.order.size()));
                 pills.order.push_back(id);
-                continue;
-            case Hit::ModeAuto:
-            case Hit::ModeTable:
-            case Hit::ModeLogged:
-                widgets.push_back(std::make_unique<SegmentedControl::Segment>(id, r, 4 + modes.order.size()));
-                modes.order.push_back(id);
-                continue;
-            case Hit::Refresh:
-                glyph = L"\u27F3";
-                break;
-            case Hit::Settings:
-                glyph = L"\u2699";
-                break;
-            case Hit::Close:
-                glyph = L"\u2715";
                 break;
             default:
                 break;
         }
-        widgets.push_back(std::make_unique<Button>(id, r, glyph));
+        widgets.push_back(std::make_shared<Button>(id, r));
+        if (l.scroll_rows && id == static_cast<int>(Hit::CostMode)) add_scroll_rows();
     }
-    if (l.scroll_rows) {
-        scroll_rows = l.rows;
-        if (scroll->maximum()) {
-            widgets.push_back(scroll);
-            focus_order.push_back(scroll_action);
-        }
-        for (std::size_t i = 0; i < l.rows.size(); ++i) {
-            focus_order.push_back(20 + static_cast<int>(i));
-            auto r = scroll->clip(l.rows[i]);
-            if (r.h > 0) widgets.push_back(std::make_unique<Button>(rows.order[i], r));
-        }
-    }
-    std::sort(focus_order.begin(), focus_order.end(),
-              [](int a, int b) { return (a == 30 ? 39 : a) < (b == 30 ? 39 : b); });
-    for (const auto& b : l.bars) widgets.push_back(std::make_unique<Button>(b.id, b.rect));
+    for (const auto& b : l.bars) widgets.push_back(std::make_shared<Button>(b.id, b.rect));
 }
 int PanelWindow::hit(float x, float y) const { return hit_widget(x - theme::shadow, y - theme::shadow); }
 void PanelWindow::tab(bool backwards) {
@@ -80,10 +60,9 @@ void PanelWindow::tab(bool backwards) {
     reveal_focus();
 }
 void PanelWindow::reveal_focus() {
-    const int i = input.focus - 20;
-    if (i < 0 || i >= static_cast<int>(scroll_rows.size())) return;
-    const auto row = scroll_rows[static_cast<std::size_t>(i)];
-    scroll->ensure_visible(row.y, row.h);
+    for (const auto& row : scroll_rows) {
+        if (row.id == input.focus) scroll->ensure_visible(row.rect.y, row.rect.h);
+    }
 }
 
 LRESULT CALLBACK PanelWindow::proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -163,8 +142,7 @@ LRESULT CALLBACK PanelWindow::proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 self->repaint();
             } else if (wp == VK_LEFT || wp == VK_RIGHT || wp == VK_UP || wp == VK_DOWN) {
                 const bool previous = wp == VK_LEFT || wp == VK_UP;
-                if (self->pills.navigate(state, previous) || self->modes.navigate(state, previous) ||
-                    self->rows.navigate(state, previous)) {
+                if (self->pills.navigate(state, previous) || self->rows.navigate(state, previous)) {
                     self->reveal_focus();
                     self->repaint();
                 }
@@ -184,13 +162,12 @@ LRESULT CALLBACK PanelWindow::proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
 }
 
-void PanelWindow::publish_access(HWND hwnd, std::wstring name, const std::function<std::wstring(int)>& name_of) const {
+void PanelWindow::publish_access(HWND hwnd, std::wstring name, const std::function<AccessItem(int)>& describe) const {
     std::vector<AccessItem> items;
     for (const auto& widget : widgets) {
-        AccessItem item;
-        item.name = name_of(widget->id);
+        AccessItem item = describe(widget->id);
         if (item.name.empty()) continue;
-        item.role = ROLE_SYSTEM_PUSHBUTTON;
+        if (item.role == 0) item.role = ROLE_SYSTEM_PUSHBUTTON;
         item.x = widget->rect.x + theme::shadow;
         item.y = widget->rect.y + theme::shadow;
         item.w = widget->rect.w;
@@ -200,15 +177,25 @@ void PanelWindow::publish_access(HWND hwnd, std::wstring name, const std::functi
     access_publish(hwnd, std::move(name), ROLE_SYSTEM_PANE, std::move(items));
 }
 
-void PanelWindow::controls(ID2D1RenderTarget* rt, IDWriteTextFormat* font, const Labels& labels, int range,
-                           int mode) const {
+void PanelWindow::controls(ID2D1RenderTarget* rt) const {
     Canvas canvas(rt);
-    for (const auto& w : widgets) {
-        w->paint(canvas, screen(w->rect), font, labels, w->id == range || w->id == mode);
-    }
+    const Labels none{};
+    for (const auto& w : widgets) w->paint(canvas, screen(w->rect), nullptr, none, false);
 }
 void PanelWindow::overlay(ID2D1RenderTarget* rt) const {
     Canvas canvas(rt);
-    for (const auto& w : widgets) w->overlay(canvas, screen(w->rect), input);
+    for (const auto& w : widgets) {
+        auto r = screen(w->rect);
+        // Period segments and rows start their text or dot at their left edge; ring them a little
+        // wider, into the card's padding, so the hover and focus ring does not touch what they show.
+        const auto in = [&](const PillGroup& group) {
+            return std::find(group.order.begin(), group.order.end(), w->id) != group.order.end();
+        };
+        if (in(pills) || in(rows)) {
+            r.left -= 6;
+            r.right += 6;
+        }
+        w->overlay(canvas, r, input);
+    }
 }
 }  // namespace ui

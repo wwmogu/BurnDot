@@ -52,14 +52,35 @@ public:
     }
 
     void centered(std::wstring_view label, IDWriteTextFormat* font, D2D1_RECT_F rect, Role color) {
+        aligned(label, font, rect, color, DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+    // Text aligned horizontally as asked and centred vertically in `rect`.
+    void aligned(std::wstring_view label, IDWriteTextFormat* font, D2D1_RECT_F rect, Role color,
+                 DWRITE_TEXT_ALIGNMENT alignment) {
         if (!font) return;
         const auto horizontal = font->GetTextAlignment();
         const auto vertical = font->GetParagraphAlignment();
-        font->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+        font->SetTextAlignment(alignment);
         font->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
         text(label, font, rect, color);
         font->SetTextAlignment(horizontal);
         font->SetParagraphAlignment(vertical);
+    }
+    void line(D2D1_POINT_2F from, D2D1_POINT_2F to, Role color, float width = 1.0f) {
+        if (!brush_) return;
+        brush_->SetColor(D2D1::ColorF(theme::color(color)));
+        target_->DrawLine(from, to, brush_, width);
+    }
+    // A plain filled rectangle (square ends), e.g. bar segments and hairlines.
+    void fill(D2D1_RECT_F rect, Role color) {
+        if (!brush_) return;
+        brush_->SetColor(D2D1::ColorF(theme::color(color)));
+        target_->FillRectangle(rect, brush_);
+    }
+    ID2D1RenderTarget* target() const { return target_; }
+    ID2D1SolidColorBrush* brush(Role color) {
+        if (brush_) brush_->SetColor(D2D1::ColorF(theme::color(color)));
+        return brush_;
     }
     void text(std::wstring_view label, IDWriteTextFormat* font, D2D1_RECT_F rect, Role color) {
         if (!brush_ || !font || label.empty()) return;

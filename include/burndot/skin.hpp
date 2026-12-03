@@ -105,7 +105,7 @@ inline constexpr Skin builtin_skin() {
     light.set(SkinRole::SourceGrok, 0x6858A3);
     light.set(SkinRole::SourcePi, 0x35718C);
     light.set(SkinRole::SourceDsh, 0x965476);
-    skin.metrics = {16, 6, 1};
+    skin.metrics = {8, 4, 1};
     return skin;
 }
 

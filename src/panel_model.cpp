@@ -4,6 +4,11 @@
 #include "burndot/report.hpp"
 #include "burndot/source.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <vector>
+
 namespace burndot {
 namespace {
 
@@ -138,6 +143,60 @@ PanelModel build_panel_model(const PanelModelInput& input) {
     if (unpriced_models > 0) model.notices.push_back(PanelNotice{NoticeKind::UnpricedModels, unpriced_models, {}});
     if (!input.have_data_dir) model.notices.push_back(PanelNotice{NoticeKind::NotSaving, 0, {}});
     return model;
+}
+
+std::string token_share_text(std::int64_t part, std::int64_t total) {
+    if (part <= 0 || total <= 0) return "0%";
+    // long double keeps the ratio exact enough for counts far beyond any real total.
+    const long double ratio = static_cast<long double>(part) / static_cast<long double>(total);
+    const auto percent = static_cast<long long>(std::llround(ratio * 100.0L));
+    if (percent < 1) return "<1%";
+    return std::to_string(percent) + "%";
+}
+
+std::vector<int> token_share_widths(const std::vector<std::int64_t>& tokens, int width, int gap, int min_width) {
+    std::vector<int> out(tokens.size(), 0);
+    long double total = 0;
+    int used = 0;
+    for (const auto t : tokens) {
+        if (t <= 0) continue;
+        total += static_cast<long double>(t);
+        ++used;
+    }
+    if (used == 0) return out;
+    const int room = std::max(0, width - gap * (used - 1));
+    // Proportional widths, rounded down; the DIPs that rounding leaves go to the largest remainders.
+    std::vector<long double> exact(tokens.size(), 0);
+    int given = 0;
+    for (std::size_t i = 0; i < tokens.size(); ++i) {
+        if (tokens[i] <= 0) continue;
+        exact[i] = static_cast<long double>(tokens[i]) / total * static_cast<long double>(room);
+        out[i] = static_cast<int>(exact[i]);
+        given += out[i];
+    }
+    while (given < room) {
+        std::size_t best = tokens.size();
+        for (std::size_t i = 0; i < tokens.size(); ++i) {
+            if (tokens[i] <= 0) continue;
+            if (best == tokens.size() || exact[i] - out[i] > exact[best] - out[best]) best = i;
+        }
+        ++out[best];
+        exact[best] = static_cast<long double>(out[best]);  // one extra DIP each at most
+        ++given;
+    }
+    // Lift tiny segments to the minimum and take that width from the widest one.
+    std::size_t widest = tokens.size();
+    for (std::size_t i = 0; i < tokens.size(); ++i) {
+        if (tokens[i] > 0 && (widest == tokens.size() || out[i] > out[widest])) widest = i;
+    }
+    int needed = 0;
+    for (std::size_t i = 0; i < tokens.size(); ++i) {
+        if (i == widest || tokens[i] <= 0 || out[i] >= min_width) continue;
+        needed += min_width - out[i];
+        out[i] = min_width;
+    }
+    out[widest] = std::max(0, out[widest] - needed);
+    return out;
 }
 
 }  // namespace burndot

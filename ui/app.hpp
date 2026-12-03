@@ -112,6 +112,10 @@ struct App {
     int custom_from = 0;
     int custom_until = 0;
     int expanded = 0;
+    // The card lists the sources without usage under its "Inactive (N)" row.
+    bool inactive_open = false;
+    // The card height, in DIPs, that the panel window was last sized for.
+    int card_placed_height = -1;
 
     std::atomic<Snapshot*> pending{nullptr};
     std::atomic<int> prog_done[burndot::kSourceCount];
@@ -136,6 +140,8 @@ struct App {
     IDWriteTextFormat* body_font = nullptr;
     IDWriteTextFormat* small_font = nullptr;
     IDWriteTextFormat* tag_font = nullptr;
+    IDWriteTextFormat* strong_font = nullptr;
+    IDWriteTextFormat* icon_font = nullptr;
     HWND ball_tip = nullptr;
     burndot::PanelModel panel_model;
     burndot::PanelLayout card_layout;
