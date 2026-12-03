@@ -819,3 +819,53 @@ TEST(codex_sub_agent_without_copied_usage_is_not_flagged) {
     CHECK_EQ(kept.size(), 4u);
     CHECK_EQ(warnings.size(), 1u);
 }
+
+namespace {
+
+std::string read_all(const std::filesystem::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+}
+
+}  // namespace
+
+TEST(atomic_write_replaces_whole_file_and_leaves_no_temp) {
+    auto root = scratch("atomic");
+    const auto file = root / "settings.json";
+    write_file(file, "old content that is longer than the new one\n");
+    write_file(root / "settings.json.tmp", "stale temp from an earlier crash");
+    std::string error;
+    CHECK(burndot::write_file_atomic(file, "new\n", error));
+    CHECK_EQ(read_all(file), "new\n");
+    CHECK(!std::filesystem::exists(root / "settings.json.tmp"));
+    CHECK(burndot::write_file_atomic(file, "", error));
+    CHECK_EQ(read_all(file), "");
+    std::filesystem::remove_all(root);
+}
+
+TEST(atomic_write_failure_keeps_the_old_file) {
+    auto root = scratch("atomic-fail");
+    // The target is a non-empty directory, so the rename must fail and nothing may change.
+    const auto blocked = root / "usage-cache.json";
+    write_file(blocked / "keep.txt", "keep");
+    std::string error;
+    CHECK(!burndot::write_file_atomic(blocked, "new", error));
+    CHECK(!error.empty());
+    CHECK_EQ(read_all(blocked / "keep.txt"), "keep");
+    CHECK(!std::filesystem::exists(root / "usage-cache.json.tmp"));
+    error.clear();
+    CHECK(!burndot::write_file_atomic(root / "missing" / "settings.json", "new", error));
+    CHECK(!error.empty());
+    std::filesystem::remove_all(root);
+}
+
+TEST(save_settings_writes_through_a_temp_file) {
+    auto root = scratch("atomic-settings");
+    burndot::Settings settings;
+    settings.language = "zh";
+    std::string error;
+    CHECK(burndot::save_settings(root, settings, error));
+    CHECK(!std::filesystem::exists(root / "settings.json.tmp"));
+    CHECK_EQ(burndot::load_settings(root).language, "zh");
+    std::filesystem::remove_all(root);
+}

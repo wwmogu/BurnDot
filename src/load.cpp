@@ -252,14 +252,10 @@ struct Cache {
             warnings.push_back({path_to_utf8(file), "Could not encode the usage cache"});
             return;
         }
-        std::ofstream output(file, std::ios::binary | std::ios::trunc);
-        if (!output) {
-            std::free(written);
-            warnings.push_back({path_to_utf8(file), "Could not write the usage cache"});
-            return;
-        }
-        output.write(written, static_cast<std::streamsize>(length));
+        std::string write_error;
+        const bool saved = write_file_atomic(file, std::string_view(written, length), write_error);
         std::free(written);
+        if (!saved) warnings.push_back({path_to_utf8(file), "Could not write the usage cache"});
     }
 };
 

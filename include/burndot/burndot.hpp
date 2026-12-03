@@ -691,6 +691,11 @@ bool save_settings(const std::filesystem::path& data_dir, const Settings& settin
 std::string path_to_utf8(const std::filesystem::path& path);
 std::filesystem::path path_from_utf8(std::string_view text);
 
+// Replaces file with data: writes file + ".tmp", flushes it to disk, then renames it over file.
+// A crash leaves the old or the new content, never a truncated file. On failure the old file is
+// untouched, the temp file is removed, and error holds a short reason.
+bool write_file_atomic(const std::filesystem::path& file, std::string_view data, std::string& error);
+
 std::filesystem::path executable_path();
 std::filesystem::path portable_data_dir();
 // Reads the pointer file beside the executable. Missing file yields empty. Never creates it.
