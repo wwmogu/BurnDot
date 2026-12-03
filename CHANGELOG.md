@@ -4,6 +4,10 @@ All notable changes are listed here, newest first. Costs are estimates.
 
 ## Unreleased
 
+Changed:
+
+- Windows: the card keeps one height when you switch between Today, Week and Month: the tallest of the three, at most 560 DIPs. A shorter period leaves space under its rows, and opening a source row scrolls the rows instead of stretching the card. The card hangs from the ball's top (or stands on its bottom in the lower half of the screen), so the period tabs stay put.
+
 Added:
 
 - Google Antigravity (the app, the IDE and the `agy` CLI) is a new source. BurnDot reads each conversation's plain-text transcript under `~/.gemini/antigravity*` (`ANTIGRAVITY_DATA_DIR` or `--antigravity` to choose another folder) and prices it with the Gemini rows now in the price snapshot. It never opens Antigravity's sign-in file, its conversation databases or anything else in that folder. Settings and the ball's source list gain an Antigravity entry; a `settings.json` saved before keeps its ball sources, so turn Antigravity on there if you want it on the ball.

@@ -31,6 +31,8 @@ void apply_snapshot() {
     }
     g.warnings = std::move(snapshot->warnings);
     if (step.effects.mark_updated) g.updated_at = std::chrono::steady_clock::now();
+    // A finished scan may change how tall the periods are; the card takes the new height once.
+    if (arrival.done && step.effects.replace_numbers) measure_card_height();
     delete snapshot;
     if (step.effects.repaint) {
         paint_ball();

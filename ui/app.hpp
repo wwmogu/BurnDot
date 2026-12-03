@@ -117,6 +117,8 @@ struct App {
     bool inactive_open = false;
     // The card height, in DIPs, that the panel window was last sized for.
     int card_placed_height = -1;
+    // The height the card keeps for every period (measure_card_height); 0 until first measured.
+    int card_fixed_height = 0;
 
     std::atomic<Snapshot*> pending{nullptr};
     std::atomic<int> prog_done[burndot::kSourceCount];
@@ -224,6 +226,8 @@ int progress_done();
 int progress_total();
 std::wstring age_text();
 void prepare_card();
+// Sets card_fixed_height from the Today, Week and Month layouts of the current numbers.
+void measure_card_height();
 void paint_panel();
 void place_panel_window();
 void show_panel(bool open);

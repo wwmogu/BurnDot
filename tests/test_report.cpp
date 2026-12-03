@@ -574,7 +574,7 @@ TEST(problem_report_scrubs_the_home_in_any_case_and_slash_direction) {
 
 TEST(details_diagnose_text_is_scrubbed_like_the_problem_report) {
     // The Details window shows and copies this text; it must not carry the home folder or the user name.
-    for (const std::string home : {std::string("C:\\Users\\alice"), std::string("/home/alice")}) {
+    for (const std::string& home : {std::string("C:\\Users\\alice"), std::string("/home/alice")}) {
         const char sep = home[0] == '/' ? '/' : '\\';
         burndot::ScanStats scan;
         scan.home = home;
