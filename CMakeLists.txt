@@ -290,4 +290,5 @@ endif()
 # The privacy gate (network isolation and personal data) also runs with the tests.
 add_test(NAME privacy COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_privacy.py)
 add_test(NAME privacy_account_names COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_personal_data.py)
+add_test(NAME privacy_commit_emails COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_commit_emails.py)
 add_test(NAME layers COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_layers.py)

@@ -53,11 +53,26 @@ matched text. Use placeholders such as `alice`, `acme`, and `/home/alice` instea
    git config core.hooksPath .githooks
    ```
 
-   `.githooks/pre-commit` scans the staged files and stops the commit on a finding.
+   `.githooks/pre-commit` checks the commit e-mail (below), scans the staged files, and stops the commit on a
+   finding.
 2. **With the tests.** `python3 scripts/check_privacy.py` runs it together with the network scan, and
    `ctest` runs that script as the `privacy` test.
 3. **On GitHub.** The `privacy-gate` workflow runs it on every push and pull request. The maintainers
    make it a required check for `main`, so a pull request that fails it cannot be merged.
+
+Commit metadata is public too: every commit's author and committer e-mail is published when it is
+pushed. `scripts/check_commit_emails.py` accepts only GitHub's private address
+(`<id>+<login>@users.noreply.github.com`, see <https://github.com/settings/emails>) and `noreply@` /
+`no-reply@` addresses of bots and AI tools. The pre-commit hook checks the identity the next commit will
+use (`--identity`), and the `privacy-gate` workflow checks every commit a push or pull request adds
+(`--range`). Set the address once per clone:
+
+```sh
+git config user.email <id>+<login>@users.noreply.github.com
+```
+
+A commit that already has a personal address must be rewritten before it is pushed, for example
+`git commit --amend --reset-author` for the last commit.
 
 To catch your own names too, list them, one per line, in a file named `.privacy-denylist` in the repository
 root (for example your account name, computer name, or company). The file is ignored by git, and the scan
