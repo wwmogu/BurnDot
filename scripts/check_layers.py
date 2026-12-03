@@ -28,12 +28,12 @@ RULES = (
     ),
     Rule(
         ("src/",),
-        "rule 2: only allowlisted src/ files may include OS headers",
+        "rule 2: only platform and network files may include OS headers",
         check_os=True,
         exceptions=(
-            "src/files.cpp",  # Native directory traversal and file opening.
-            "src/paths.cpp",  # Native executable path lookup.
-            "src/price_update.cpp",  # Native HTTP client selection.
+            "src/files.cpp",  # burndot_platform: native directory traversal and file opening.
+            "src/paths.cpp",  # burndot_platform: native executable path lookup.
+            "src/price_update.cpp",  # burndot_net: native HTTP client selection.
         ),
     ),
     Rule(
@@ -133,6 +133,24 @@ def project_header(source, header, quoted):
     return ""
 
 
+# burndot_core is pure logic: none of the files allowed OS headers above may be built into it.
+OS_FILES = next(rule.exceptions for rule in RULES if rule.check_os and rule.sources == ("src/",))
+CORE_SOURCES = re.compile(r"set\(CORE_SOURCES\b(.*?)\)", re.DOTALL)
+
+
+def check_core_sources() -> bool:
+    match = CORE_SOURCES.search((ROOT / "CMakeLists.txt").read_text(encoding="utf-8"))
+    if not match:
+        print("CMakeLists.txt: rule 5: set(CORE_SOURCES ...) not found")
+        return False
+    listed = {line.split("#")[0].strip() for line in match[1].splitlines()}
+    ok = True
+    for name in sorted(listed & set(OS_FILES)):
+        print(f"CMakeLists.txt: rule 5: burndot_core must not build a platform or network file: {name}")
+        ok = False
+    return ok
+
+
 def main() -> int:
     scan_dirs = {prefix.split("/")[0] for rule in RULES for prefix in rule.sources}
     paths = sorted(path for directory in scan_dirs for path in (ROOT / directory).rglob("*"))
@@ -161,6 +179,8 @@ def main() -> int:
                 ):
                     print(f"{relative}:{line_number}: {rule.message}: {header}")
                     failed = True
+    if not check_core_sources():
+        failed = True
     if failed:
         return 1
     print("layer check ok")

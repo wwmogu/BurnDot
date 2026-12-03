@@ -78,14 +78,15 @@ TEST(pointer_left_arms_the_hide_timer) {
     CHECK(burndot::pointer_left(state, idle_at(state)).effects.hide_timer == TimerOp::Start);
 }
 
-TEST(no_hide_timer_while_hovering_dragging_panel_or_dialog) {
+TEST(no_hide_timer_while_hovering_dragging_panel_dialog_or_menu) {
     const auto state = docked_right();
-    for (int blocker = 0; blocker < 4; ++blocker) {
+    for (int blocker = 0; blocker < 5; ++blocker) {
         auto input = idle_at(state);
         input.hovering = blocker == 0;
         input.dragging = blocker == 1;
         input.panel_open = blocker == 2;
         input.dialog_open = blocker == 3;
+        input.menu_open = blocker == 4;
         CHECK(burndot::pointer_left(state, input).effects.hide_timer == TimerOp::Stop);
     }
 }
@@ -150,12 +151,20 @@ TEST(hide_elapsed_does_nothing_when_not_docked) {
     CHECK(step.effects.anim_timer == TimerOp::Keep);
 }
 
-TEST(hide_elapsed_with_an_open_dialog_still_hides) {
-    // Kept as is: the dialog only blocks arming the timer, not a timer that is already running.
+TEST(hide_elapsed_does_nothing_while_a_dialog_or_the_menu_is_open) {
+    // A timer armed before the dialog or menu opened must not hide the ball under it.
     const auto state = docked_right();
-    auto input = idle_at(state);
-    input.dialog_open = true;
-    CHECK(burndot::hide_elapsed(state, input, hide_spot(state)).state.animating);
+    for (int blocker = 0; blocker < 2; ++blocker) {
+        auto input = idle_at(state);
+        input.dialog_open = blocker == 0;
+        input.menu_open = blocker == 1;
+        const auto step = burndot::hide_elapsed(state, input, hide_spot(state));
+        CHECK(!step.state.animating);
+        CHECK(!step.state.hidden);
+        CHECK(step.effects.hide_timer == TimerOp::Stop);
+        CHECK(step.effects.anim_timer == TimerOp::Keep);
+        CHECK(!step.effects.move);
+    }
 }
 
 TEST(hide_without_animation_jumps_and_does_not_save) {
@@ -282,18 +291,40 @@ TEST(pointer_entering_a_shown_ball_does_nothing) {
     CHECK(no_effects(burndot::pointer_entered(state, idle_at(state))));
 }
 
-TEST(pointer_entering_during_a_hide_slide_does_not_reverse_it) {
-    // Kept as is (looks like a bug): only a fully hidden ball reacts to the pointer,
-    // so the slide finishes and the ball ends hidden under the pointer.
+TEST(pointer_entering_during_a_hide_slide_reverses_it) {
     const auto state = docked_right();
     auto step = burndot::hide_elapsed(state, idle_at(state), hide_spot(state));
-    step = burndot::animation_tick(step.state, idle_at(state), burndot::kBallAnimStepMs);
+    step = burndot::animation_tick(step.state, idle_at(state), burndot::kBallAnimStepMs * 3);
     auto input = idle_at(state);
     input.hovering = true;
+    input.window_x = step.effects.x;
+    input.window_y = step.effects.y;
     const auto entered = burndot::pointer_entered(step.state, input);
+    CHECK(entered.state.animating);
+    CHECK(!entered.state.anim_hide);
+    CHECK(!entered.state.hidden);
+    CHECK_EQ(entered.state.anim_elapsed, 0);
+    CHECK_EQ(entered.state.anim_x0, step.effects.x);
+    CHECK_EQ(entered.state.anim_x1, state.spot.x);
+    CHECK(entered.effects.hide_timer == TimerOp::Stop);
+    CHECK(entered.effects.anim_timer == TimerOp::Start);
+    // The ball ends fully shown under the pointer and does not re-arm hiding while hovered.
+    const auto end = run_slide(entered.state, input);
+    CHECK(!end.state.hidden);
+    CHECK_EQ(end.effects.x, state.spot.x);
+    CHECK_EQ(end.effects.y, state.spot.y);
+    CHECK(end.effects.hide_timer == TimerOp::Stop);
+}
+
+TEST(pointer_entering_during_a_show_slide_does_not_restart_it) {
+    const auto hidden = hidden_right();
+    auto out = burndot::show_requested(hidden, idle_at(hidden));
+    out = burndot::animation_tick(out.state, idle_at(hidden), burndot::kBallAnimStepMs);
+    auto input = idle_at(hidden);
+    input.hovering = true;
+    const auto entered = burndot::pointer_entered(out.state, input);
     CHECK(no_effects(entered));
-    CHECK(entered.state.anim_hide);
-    CHECK(run_slide(entered.state, input).state.hidden);
+    CHECK_EQ(entered.state.anim_elapsed, out.state.anim_elapsed);
 }
 
 TEST(show_request_during_a_hide_slide_reverses_it) {
@@ -358,6 +389,19 @@ TEST(panel_close_repaints_and_arms_hiding) {
     const auto step = burndot::panel_closed(state, idle_at(state));
     CHECK(step.effects.repaint);
     CHECK(step.effects.hide_timer == TimerOp::Start);
+}
+
+TEST(menu_close_rearms_the_hide_timer) {
+    // The window layer reports a closed context menu through dialog_closed with menu_open false.
+    const auto state = docked_right();
+    auto open = idle_at(state);
+    open.menu_open = true;
+    CHECK(burndot::pointer_left(state, open).effects.hide_timer == TimerOp::Stop);
+    const auto closed = burndot::dialog_closed(state, idle_at(state));
+    CHECK(closed.effects.hide_timer == TimerOp::Start);
+    const auto hidden = burndot::hide_elapsed(closed.state, idle_at(state), hide_spot(state));
+    CHECK(hidden.state.animating);
+    CHECK(hidden.state.anim_hide);
 }
 
 TEST(dialog_close_rearms_only_without_the_panel) {

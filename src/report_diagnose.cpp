@@ -76,32 +76,64 @@ std::string replace_absolute_paths(std::string_view text) {
     return out;
 }
 
+bool ascii_word_byte(unsigned char c) {
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+}
+
+// Replaces user (ASCII letters in any case) where it stands as a whole name: the bytes on both
+// sides are not ASCII letters, digits or '_'. Non-ASCII bytes count as a boundary, so a name in
+// Chinese is replaced inside Chinese text too, where words are not split by spaces.
 std::string replace_username(std::string_view text, std::string_view user) {
     if (user.size() < 2) return std::string(text);
     std::string out;
     std::size_t i = 0;
     while (i < text.size()) {
-        const unsigned char c = static_cast<unsigned char>(text[i]);
-        const bool word = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
-        if (!word) {
+        const std::size_t end = i + user.size();
+        const bool starts = i == 0 || !ascii_word_byte(static_cast<unsigned char>(text[i - 1]));
+        bool whole = starts && end <= text.size() && contains_ci(text.substr(i, user.size()), user);
+        if (whole && end < text.size()) {
+            const unsigned char next = static_cast<unsigned char>(text[end]);
+            // A UTF-8 continuation byte after the match means the match ended inside a character.
+            whole = !ascii_word_byte(next) && (next & 0xC0) != 0x80;
+        }
+        if (whole) {
+            out += "<user>";
+            i = end;
+        } else {
             out.push_back(text[i]);
             ++i;
-            continue;
         }
-        std::size_t end = i + 1;
-        while (end < text.size()) {
-            const unsigned char n = static_cast<unsigned char>(text[end]);
-            if (!((n >= 'A' && n <= 'Z') || (n >= 'a' && n <= 'z') || (n >= '0' && n <= '9') || n == '_')) break;
-            ++end;
-        }
-        const std::string_view token = text.substr(i, end - i);
-        if (token.size() == user.size() && contains_ci(token, user))
-            out += "<user>";
-        else
-            out.append(token);
-        i = end;
     }
     return out;
+}
+
+}  // namespace
+
+namespace {
+
+std::string source_note_text(const ScanStats& scan, const SourceScan& source, std::string_view language) {
+    switch (source.note) {
+        case SourceNote::None:
+            return {};
+        case SourceNote::NoHome:
+            return tr(language, "noHome");
+        case SourceNote::TokenOverflow:
+            return "A token total overflowed";
+        case SourceNote::NoLogsFound:
+            break;
+    }
+    std::string where;
+    for (const auto& dir : scan.searched) {
+        if (dir.source != source.source) continue;
+        if (!where.empty()) where += ", ";
+        where += dir.path;
+        if (!dir.exists) {
+            where += " ";
+            where += tr(language, "missingDir");
+        }
+    }
+    return std::string(tr(language, "noWord")) + " " + tr(language, source_name(source.source)) + " " +
+           tr(language, "logsFoundAt") + " " + where;
 }
 
 }  // namespace
@@ -199,9 +231,9 @@ std::string format_diagnose(const ScanStats& scan, const std::vector<Warning>& w
             out += tr(language, "noHome");
             out += "\n";
         }
-        if (!source.note.empty()) {
+        if (const std::string note = source_note_text(scan, source, language); !note.empty()) {
             out += "  ";
-            out += source.note;
+            out += note;
             out += "\n";
         }
         out += "  ";

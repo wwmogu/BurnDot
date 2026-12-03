@@ -69,7 +69,8 @@ ParseResult parse_claude_jsonl(std::string_view text, std::string project, std::
         yyjson_val* usage = message ? jobj(message, "usage") : nullptr;
         if (!usage) return;
         if (!object_counts_ok(usage)) {
-            result.warnings.push_back({path, "Line " + std::to_string(line_no) + ": unsupported token count"});
+            result.warnings.push_back(
+                {path, "Line " + std::to_string(line_no) + ": unsupported token count", WarningKind::Skipped});
             return;
         }
 
@@ -87,7 +88,8 @@ ParseResult parse_claude_jsonl(std::string_view text, std::string project, std::
             if (record.cache_creation_tokens == 0) {
                 std::int64_t combined = five_minute;
                 if (!checked_add(combined, one_hour)) {
-                    result.warnings.push_back({path, "Line " + std::to_string(line_no) + ": token total overflowed"});
+                    result.warnings.push_back(
+                        {path, "Line " + std::to_string(line_no) + ": token total overflowed", WarningKind::Skipped});
                     return;
                 }
                 record.cache_creation_tokens = combined;
@@ -140,10 +142,12 @@ ParseResult parse_claude_jsonl(std::string_view text, std::string project, std::
         result.records.push_back(std::move(record));
     });
     if (bad_lines > 0) {
-        result.warnings.push_back({path, "Skipped " + std::to_string(bad_lines) + " unreadable JSON lines"});
+        result.warnings.push_back(
+            {path, "Skipped " + std::to_string(bad_lines) + " unreadable JSON lines", WarningKind::Skipped});
     }
     if (missing_time > 0) {
-        result.warnings.push_back({path, std::to_string(missing_time) + " Claude entries had no usable timestamp"});
+        result.warnings.push_back(
+            {path, std::to_string(missing_time) + " Claude entries had no usable timestamp", WarningKind::Info});
     }
     return result;
 }

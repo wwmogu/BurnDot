@@ -1,5 +1,7 @@
 #include "app.hpp"
 
+#include <cwchar>
+
 namespace app {
 
 App g;
@@ -30,7 +32,25 @@ void message_box(HWND owner, const std::wstring& text, UINT flags) {
 
 int ball_size_px() { return std::max(scale(kBallDip), 1); }
 
+namespace {
+
+// Sent by a second burndot.exe from the same program folder before it quits.
+UINT show_card_message() {
+    static const UINT message = RegisterWindowMessageW(L"BurnDot.ShowCard");
+    return message;
+}
+
+}  // namespace
+
 LRESULT CALLBACK ball_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
+    if (message != 0 && message == show_card_message()) {
+        ShowWindow(g.ball, SW_SHOW);
+        if (g.panel_open)
+            SetForegroundWindow(g.panel);
+        else
+            show_panel(true);
+        return 0;
+    }
     switch (message) {
         case WM_RBUTTONUP:
             show_menu(hwnd, false);
@@ -156,8 +176,61 @@ void register_classes() {
 
 using ui::enable_dpi_awareness;
 
+namespace {
+
+struct RunningBall {
+    std::wstring exe;
+    HWND found = nullptr;
+};
+
+BOOL CALLBACK find_running_ball(HWND hwnd, LPARAM data) {
+    auto& search = *reinterpret_cast<RunningBall*>(data);
+    wchar_t klass[32]{};
+    if (!GetClassNameW(hwnd, klass, 32) || std::wcscmp(klass, L"BurnDotBall") != 0) return TRUE;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    if (pid == 0 || pid == GetCurrentProcessId()) return TRUE;
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return TRUE;
+    std::wstring path(32768, L'\0');
+    DWORD length = static_cast<DWORD>(path.size());
+    const bool named = QueryFullProcessImageNameW(process, 0, path.data(), &length) != 0;
+    CloseHandle(process);
+    if (named && CompareStringOrdinal(path.c_str(), static_cast<int>(length), search.exe.c_str(),
+                                      static_cast<int>(search.exe.size()), TRUE) == CSTR_EQUAL) {
+        search.found = hwnd;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+// One burndot.exe per program folder (see single_instance_name). Returns true when another copy
+// from this folder is already running: it is asked to show its card, and this process quits.
+bool hand_off_to_running_copy() {
+    const auto exe = burndot::executable_path();
+    if (exe.empty()) return false;
+    const std::wstring name = widen(burndot::single_instance_name(exe.parent_path()));
+    // The first copy keeps its handle open until it exits; Windows then removes the mutex.
+    HANDLE mutex = CreateMutexW(nullptr, FALSE, name.c_str());
+    if (!mutex || GetLastError() != ERROR_ALREADY_EXISTS) return false;
+    CloseHandle(mutex);
+    RunningBall search{exe.wstring()};
+    EnumWindows(find_running_ball, reinterpret_cast<LPARAM>(&search));
+    // No ball yet (the other copy is still on its first-run question): just quit.
+    if (search.found) {
+        DWORD pid = 0;
+        GetWindowThreadProcessId(search.found, &pid);
+        AllowSetForegroundWindow(pid);
+        PostMessageW(search.found, show_card_message(), 0, 0);
+    }
+    return true;
+}
+
+}  // namespace
+
 int run_ui(HINSTANCE instance) {
     g.instance = instance;
+    if (hand_off_to_running_copy()) return 0;
     enable_dpi_awareness();
     g.dpi = dpi_for_monitor(MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY));
     const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -308,6 +381,10 @@ void write_inherited(HANDLE handle, const char* text) {
 }  // namespace app
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
+    // DLLs loaded at run time (COM, WIC, Direct2D helpers) come from System32 only, never from the
+    // folder the zip was extracted to. Imports resolved before WinMain are covered by
+    // /DEPENDENTLOADFLAG in CMakeLists.txt.
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
     int argc = 0;
     LPWSTR* wide = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (wide) LocalFree(wide);

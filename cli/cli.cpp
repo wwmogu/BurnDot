@@ -108,7 +108,11 @@ void print_help() {
                  "With no path flags, logs are read from CLAUDE_CONFIG_DIR or the default Claude\n"
                  "projects directories, CODEX_HOME or ~/.codex, GROK_HOME or ~/.grok,\n"
                  "PI_CODING_AGENT_SESSION_DIR or ~/.pi/agent/sessions, and DSH_HOME or ~/.dsh.\n"
-                 "Credential, cookie, and auth files are never opened.\n";
+                 "Credential, cookie, and auth files are never opened.\n"
+                 "\n"
+                 "With no --data-dir or --portable, the data folder is BURNDOT_DATA_DIR if set,\n"
+                 "otherwise the folder saved beside the program. burndot.exe (the window) does\n"
+                 "not read BURNDOT_DATA_DIR; it uses the folder chosen in its Settings.\n";
 }
 
 bool take_value(int argc, char** argv, int& index, std::string& out, const char* name) {
@@ -270,28 +274,21 @@ int burndot_main(int argc, char** argv, std::optional<std::int64_t> now_ms, int 
         burndot::LoadOptions load;
         load.parse_threads = parse_threads;
         load.discover.home = home_dir();
-        load.discover.claude_config_dir_env = env_utf8("CLAUDE_CONFIG_DIR");
-        load.discover.codex_home_env = env_utf8("CODEX_HOME");
-        load.discover.grok_home_env = env_utf8("GROK_HOME");
-        load.discover.pi_session_dir_env = env_utf8("PI_CODING_AGENT_SESSION_DIR");
-        load.discover.pi_agent_dir_env = env_utf8("PI_CODING_AGENT_DIR");
-        load.discover.pi_agent_alias_env = env_utf8("PI_AGENT_DIR");
-        load.discover.dsh_home_env = env_utf8("DSH_HOME");
-        load.discover.claude_roots = args.claude;
-        load.discover.codex_roots = args.codex;
-        load.discover.grok_roots = args.grok;
-        load.discover.pi_roots = args.pi;
-        load.discover.dsh_roots = args.dsh;
+        burndot::read_source_env(load.discover, env_utf8);
+        load.discover.roots_of(burndot::Source::Claude) = args.claude;
+        load.discover.roots_of(burndot::Source::Codex) = args.codex;
+        load.discover.roots_of(burndot::Source::Grok) = args.grok;
+        load.discover.roots_of(burndot::Source::Pi) = args.pi;
+        load.discover.roots_of(burndot::Source::Dsh) = args.dsh;
         const bool named_source = args.claude_set || args.codex_set || args.grok_set || args.pi_set || args.dsh_set;
-        load.discover.load_claude = !named_source || args.claude_set;
-        load.discover.load_codex = !named_source || args.codex_set;
-        load.discover.load_grok = !named_source || args.grok_set;
-        load.discover.load_pi = !named_source || args.pi_set;
-        load.discover.load_dsh = !named_source || args.dsh_set;
+        load.discover.set_loaded(burndot::Source::Claude, !named_source || args.claude_set);
+        load.discover.set_loaded(burndot::Source::Codex, !named_source || args.codex_set);
+        load.discover.set_loaded(burndot::Source::Grok, !named_source || args.grok_set);
+        load.discover.set_loaded(burndot::Source::Pi, !named_source || args.pi_set);
+        load.discover.set_loaded(burndot::Source::Dsh, !named_source || args.dsh_set);
         load.data_dir = data_dir;
         load.use_cache = !args.no_cache && !data_dir.empty();
         load.write_cache = false;
-        load.language = args.language;
         std::mutex status_mu;
         auto say = [&](std::string_view line) {
             std::lock_guard<std::mutex> lock(status_mu);
@@ -367,24 +364,18 @@ int burndot_main(int argc, char** argv, std::optional<std::int64_t> now_ms, int 
     burndot::LoadOptions load;
     load.parse_threads = parse_threads;
     load.discover.home = home_dir();
-    load.discover.claude_config_dir_env = env_utf8("CLAUDE_CONFIG_DIR");
-    load.discover.codex_home_env = env_utf8("CODEX_HOME");
-    load.discover.grok_home_env = env_utf8("GROK_HOME");
-    load.discover.pi_session_dir_env = env_utf8("PI_CODING_AGENT_SESSION_DIR");
-    load.discover.pi_agent_dir_env = env_utf8("PI_CODING_AGENT_DIR");
-    load.discover.pi_agent_alias_env = env_utf8("PI_AGENT_DIR");
-    load.discover.dsh_home_env = env_utf8("DSH_HOME");
-    load.discover.claude_roots = args.claude;
-    load.discover.codex_roots = args.codex;
-    load.discover.grok_roots = args.grok;
-    load.discover.pi_roots = args.pi;
-    load.discover.dsh_roots = args.dsh;
+    burndot::read_source_env(load.discover, env_utf8);
+    load.discover.roots_of(burndot::Source::Claude) = args.claude;
+    load.discover.roots_of(burndot::Source::Codex) = args.codex;
+    load.discover.roots_of(burndot::Source::Grok) = args.grok;
+    load.discover.roots_of(burndot::Source::Pi) = args.pi;
+    load.discover.roots_of(burndot::Source::Dsh) = args.dsh;
     const bool named_source = args.claude_set || args.codex_set || args.grok_set || args.pi_set || args.dsh_set;
-    load.discover.load_claude = !named_source || args.claude_set;
-    load.discover.load_codex = !named_source || args.codex_set;
-    load.discover.load_grok = !named_source || args.grok_set;
-    load.discover.load_pi = !named_source || args.pi_set;
-    load.discover.load_dsh = !named_source || args.dsh_set;
+    load.discover.set_loaded(burndot::Source::Claude, !named_source || args.claude_set);
+    load.discover.set_loaded(burndot::Source::Codex, !named_source || args.codex_set);
+    load.discover.set_loaded(burndot::Source::Grok, !named_source || args.grok_set);
+    load.discover.set_loaded(burndot::Source::Pi, !named_source || args.pi_set);
+    load.discover.set_loaded(burndot::Source::Dsh, !named_source || args.dsh_set);
     load.data_dir = data_dir;
     load.use_cache = !args.no_cache && !data_dir.empty();
 
