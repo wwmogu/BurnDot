@@ -480,3 +480,40 @@ TEST(text_summary_can_be_chinese) {
     CHECK_EQ(std::string(burndot::tr("zh", "estimateTitle")), "估计");
     CHECK_EQ(std::string(burndot::tr("fr", "today")), "Today");
 }
+
+TEST(problem_report_scrubs_the_home_in_any_case_and_slash_direction) {
+    const std::string home = "C:\\Users\\alice";
+    const std::string text =
+        "a C:\\Users\\alice\\.codex\r\n"
+        "b c:\\users\\ALICE\\.claude\r\n"
+        "c C:/Users/Alice/.pi\r\n"
+        "d quoted \"c:/USERS/alice\" end\n"
+        "e Logged in as Alice; alice's notes; malice and alicea stay\n";
+    const std::string report = burndot::scrub_problem_report(text, home);
+    std::string lower = report;
+    for (char& c : lower) c = (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+    CHECK(lower.find("users") == std::string::npos);
+    CHECK(report.find("c:") == std::string::npos);
+    CHECK(report.find("C:") == std::string::npos);
+    // Every line that held the home starts its scrubbed path at <home>, not only at the generic <path>.
+    CHECK(report.find("a <home>") != std::string::npos);
+    CHECK(report.find("b <home>") != std::string::npos);
+    CHECK(report.find("c <home>") != std::string::npos);
+    CHECK(report.find("d quoted \"<home>\" end") != std::string::npos);
+    // The user name is replaced as a word in any case; longer words that contain it are kept.
+    CHECK(report.find("as <user>;") != std::string::npos);
+    CHECK(report.find("<user>'s notes") != std::string::npos);
+    CHECK(report.find("malice") != std::string::npos);
+    CHECK(report.find("alicea") != std::string::npos);
+    // Line endings are kept as they were.
+    CHECK(report.find("\r\nb ") != std::string::npos);
+    CHECK(report.find("\nd ") != std::string::npos);
+    CHECK(report.find("end\ne ") != std::string::npos);
+    CHECK(report.find("\r\r") == std::string::npos);
+}
+
+TEST(problem_report_scrubs_a_posix_home_in_other_case) {
+    const std::string report = burndot::scrub_problem_report("cache /HOME/Alice/data and /home/alice\n", "/home/alice");
+    CHECK(report.find("lice") == std::string::npos);
+    CHECK_EQ(report, "cache <home><path> and <home>\n");
+}
