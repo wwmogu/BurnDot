@@ -556,6 +556,10 @@ SummaryBucket summarize_span(const std::vector<PeriodRow>& daily, DateSpan span)
 std::string report_to_json(const Report& report, const Summary* summary, const ReportOptions& options);
 std::string report_to_text(const Summary& summary, const Report& report, std::string_view language);
 
+// Why a source has no rows, or that its token total overflowed. format_diagnose turns it into text,
+// using the folders in ScanStats::searched.
+enum class SourceNote { None, NoHome, NoLogsFound, TokenOverflow };
+
 struct SourceScan {
     Source source = Source::Claude;
     int files = 0;
@@ -569,7 +573,7 @@ struct SourceScan {
     std::int64_t latest_ms = 0;
     int not_opened = 0;
     SourceStatus status = SourceStatus::NoLogs;
-    std::string note;
+    SourceNote note = SourceNote::None;
 };
 
 struct FileProgress {
@@ -621,7 +625,6 @@ struct LoadOptions {
     std::int64_t recent_cutoff_ms = 0;
     // 0 selects a small pool (at most 4). 1 parses files one at a time.
     int parse_threads = 0;
-    std::string language = "en";
     // Called from parser threads. Keep it short and do not wait on the scan.
     std::function<void(const FileProgress&)> on_progress;
     // Called from the scan thread after a source batch, never from the pool.

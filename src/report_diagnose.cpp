@@ -109,6 +109,35 @@ std::string replace_username(std::string_view text, std::string_view user) {
 
 }  // namespace
 
+namespace {
+
+std::string source_note_text(const ScanStats& scan, const SourceScan& source, std::string_view language) {
+    switch (source.note) {
+        case SourceNote::None:
+            return {};
+        case SourceNote::NoHome:
+            return tr(language, "noHome");
+        case SourceNote::TokenOverflow:
+            return "A token total overflowed";
+        case SourceNote::NoLogsFound:
+            break;
+    }
+    std::string where;
+    for (const auto& dir : scan.searched) {
+        if (dir.source != source.source) continue;
+        if (!where.empty()) where += ", ";
+        where += dir.path;
+        if (!dir.exists) {
+            where += " ";
+            where += tr(language, "missingDir");
+        }
+    }
+    return std::string(tr(language, "noWord")) + " " + tr(language, source_name(source.source)) + " " +
+           tr(language, "logsFoundAt") + " " + where;
+}
+
+}  // namespace
+
 std::string format_diagnose(const ScanStats& scan, const std::vector<Warning>& warnings, std::string_view language) {
     std::string out;
     out += tr(language, "diagnoseTitle");
@@ -202,9 +231,9 @@ std::string format_diagnose(const ScanStats& scan, const std::vector<Warning>& w
             out += tr(language, "noHome");
             out += "\n";
         }
-        if (!source.note.empty()) {
+        if (const std::string note = source_note_text(scan, source, language); !note.empty()) {
             out += "  ";
-            out += source.note;
+            out += note;
             out += "\n";
         }
         out += "  ";

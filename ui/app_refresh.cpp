@@ -51,7 +51,6 @@ burndot::LoadOptions make_load_options() {
     });
     options.data_dir = g.data_dir;
     options.use_cache = !g.data_dir.empty();
-    options.language = g.settings_data.language;
     const auto now =
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
             .count();
