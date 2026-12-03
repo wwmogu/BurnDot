@@ -180,6 +180,12 @@ void SettingsWindow::change(int id, int value) {
     commit(draft, active_dir);
 }
 
+void SettingsWindow::refresh() {
+    if (!hwnd) return;
+    build();
+    repaint();
+}
+
 void SettingsWindow::handle(const kit::Event& event) {
     switch (event.type) {
         case kit::EventType::None:
@@ -188,6 +194,14 @@ void SettingsWindow::handle(const kit::Event& event) {
             repaint();
             return;
         case kit::EventType::Changed:
+            if (event.id >= kSourceOpenBase && event.id < kSourceOpenBase + burndot::kSourceCount) {
+                // Opening a source shows its details below it; nothing is saved.
+                const unsigned bit = 1u << (event.id - kSourceOpenBase);
+                expanded = event.value ? (expanded | bit) : (expanded & ~bit);
+                build();
+                repaint(false, event.id);
+                return;
+            }
             if (event.id == kOpacity) {
                 // The value label follows the knob at once; the setting is saved as it moves.
                 if (auto* c = page.find(kOpacity)) c->value_text = std::to_wstring(event.value) + L" %";
@@ -214,6 +228,8 @@ void SettingsWindow::handle(const kit::Event& event) {
                 choose_folder();
             } else if (event.id == kUpdatePrices) {
                 update_prices();
+            } else if (event.id == kRescan) {
+                host.rescan();
             }
             return;
     }
@@ -284,8 +300,15 @@ void SettingsWindow::repaint(bool focus_changed, int changed_id) {
 
 void SettingsWindow::show(HWND owner, RECT anchor, HMONITOR monitor, const DialogStyle& dialog,
                           const burndot::Settings& data, const Path& dir, const burndot::ScanStats& usage,
-                          Host callbacks) {
+                          const std::vector<burndot::Warning>& problems, Host callbacks, std::optional<Tab> start) {
+    if (start) tab = *start;
     if (hwnd) {
+        if (start) {
+            page.scroll.offset = 0;
+            build();
+            page.set_focus(kPageBase + static_cast<int>(tab));
+            repaint(true);
+        }
         if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
         SetForegroundWindow(hwnd);
         return;
@@ -294,6 +317,7 @@ void SettingsWindow::show(HWND owner, RECT anchor, HMONITOR monitor, const Dialo
     style = dialog;
     settings = &data;
     scan = &usage;
+    warnings = &problems;
     active_dir = dir;
     updating = false;
     zone_error = false;

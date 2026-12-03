@@ -225,7 +225,7 @@ if(BURNDOT_WITH_NET AND WIN32)
   configure_file(ui/version.rc.in ${CMAKE_CURRENT_BINARY_DIR}/burndot_version.rc @ONLY)
   add_executable(burndot WIN32
     ui/win_app.cpp ui/app_ball.cpp ui/app_card.cpp ui/app_dialogs.cpp ui/app_fonts.cpp ui/app_refresh.cpp
-    ui/app_setup.cpp ui/app_tray.cpp ui/ball_window.cpp ui/panel_window.cpp ui/details_window.cpp
+    ui/app_setup.cpp ui/app_tray.cpp ui/ball_window.cpp ui/panel_window.cpp
     ui/settings_window.cpp ui/settings_pages.cpp ui/report_window.cpp ui/dialog_paint.cpp ui/action_strip.cpp
     ui/dpi.cpp ui/surface.cpp ui/panel_paint.cpp ui/source_row.cpp ui/access.cpp ui/pixel_text.cpp
     ui/control_kit.cpp
@@ -294,6 +294,7 @@ set(TEST_SOURCES
   tests/test_pixel.cpp
   tests/test_pixel_text.cpp
   tests/test_control_kit.cpp
+  tests/test_source_health.cpp
 )
 if(NOT WIN32)
   list(APPEND TEST_SOURCES tests/test_privacy.cpp)

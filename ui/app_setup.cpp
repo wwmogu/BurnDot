@@ -164,13 +164,18 @@ void settings_closed() {
 
 // Settings is modeless: the ball and the card stay usable while it is open. It opens beside the ball and
 // the open card, so that it never covers them.
-void edit_settings() {
+void settings_rescan() { start_refresh(); }
+
+void edit_settings(std::optional<ui::SettingsWindow::Tab> start) {
     RECT anchor{};
     GetWindowRect(g.ball, &anchor);
     RECT card{};
     if (g.panel_open && g.panel && GetWindowRect(g.panel, &card)) UnionRect(&anchor, &anchor, &card);
     g.settings_ui.show(g.ball, anchor, monitor_for_ball(), dialog_style(), g.settings_data, g.data_dir, g.stats,
-                       {persist_settings, pick_folder, prices_changed, settings_fonts, settings_closed});
+                       g.warnings,
+                       {persist_settings, pick_folder, prices_changed, settings_fonts, settings_closed, settings_rescan,
+                        age_text},
+                       start);
 }
 
 }  // namespace app

@@ -161,7 +161,7 @@ const Line kLines[] = {
      "报告太长，无法放进链接。已复制正文，将打开空白议题页。"},
     {"scanStillRunning", "A scan is still running. Counts below may be incomplete.",
      "扫描仍在进行。下面的计数可能不完整。"},
-    {"details", "Details", "详情"},
+    {"details", "Sources", "来源"},  // the card's footer button; opens Settings > Sources
     {"skippedLogs", "logs were skipped", "条日志被跳过"},
     {"noWord", "No", "没有"},
     {"logsFoundAt", "logs found at", "的日志，已查找"},
@@ -248,7 +248,6 @@ const Line kLines[] = {
     {"groupCost", "Cost", "费用"},
     {"groupBall", "Ball", "悬浮球"},
     {"groupData", "Data", "数据"},
-    {"hideDiagnostics", "Hide raw diagnostics", "隐藏原始诊断文本"},
     {"tokenShare", "Token share", "令牌占比"},
     {"inactiveCount", "Inactive ({n})", "未使用 ({n})"},
     {"holidayEnded", "The built-in holiday list ends with {n}. Update BurnDot for later years.",
@@ -259,6 +258,16 @@ const Line kLines[] = {
     {"pageAbout", "About", "关于"},
     {"folderConfirm", "Use this folder for BurnDot's settings, cache and prices?\n\n{path}",
      "将这个文件夹用于 BurnDot 的设置、缓存和价格表吗？\n\n{path}"},
+    {"healthOk", "OK", "正常"},
+    {"healthNoLogs", "No logs found", "未找到日志"},
+    {"healthFolderMissing", "Folder not found", "未找到文件夹"},
+    {"healthPartial", "Partly read", "部分读取"},
+    {"healthFailed", "Failed", "失败"},
+    {"showOnBall", "Show on ball", "显示在球上"},
+    {"latestUsage", "Latest usage: {t}", "最近用量：{t}"},
+    {"lastScan", "Last successful scan: {t}", "上次成功扫描：{t}"},
+    {"rescan", "Rescan", "重新扫描"},
+    {"rowsTokens", "{rows} rows, {tokens} tokens", "{rows} 行，{tokens} 令牌"},
     {"sessionOnly", "No data folder: changes apply to this run only.", "未选择数据文件夹：更改只在本次运行中生效。"},
 };
 
@@ -382,14 +391,25 @@ std::span<const char* const> settings_string_ids() {
                                 "groupCost",
                                 "groupBall",
                                 "groupData",
-                                "hideDiagnostics",
                                 "close",
                                 "pageBall",
                                 "pageSources",
                                 "pagePricing",
                                 "pageAbout",
                                 "folderConfirm",
-                                "sessionOnly"};
+                                "sessionOnly",
+                                "healthOk",
+                                "healthNoLogs",
+                                "healthFolderMissing",
+                                "healthPartial",
+                                "healthFailed",
+                                "showOnBall",
+                                "latestUsage",
+                                "lastScan",
+                                "rescan",
+                                "rowsTokens",
+                                "latestNone",
+                                "scanStillRunning"};
     return ids;
 }
 

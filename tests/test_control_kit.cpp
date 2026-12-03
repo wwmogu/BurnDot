@@ -92,6 +92,15 @@ TEST(kit_nav_items_and_tiles_move_and_choose) {
     }
 }
 
+TEST(kit_expander_keys) {
+    CHECK(is(burndot::kit_key(KitKind::Expander, 0, 0, {}, KitKey::Space), KitEffect::Change, 1));
+    CHECK(is(burndot::kit_key(KitKind::Expander, 1, 0, {}, KitKey::Enter), KitEffect::Change, 0));
+    CHECK(is(burndot::kit_key(KitKind::Expander, 0, 0, {}, KitKey::Right), KitEffect::Change, 1));
+    CHECK(is(burndot::kit_key(KitKind::Expander, 1, 0, {}, KitKey::Right), KitEffect::None));
+    CHECK(is(burndot::kit_key(KitKind::Expander, 1, 0, {}, KitKey::Left), KitEffect::Change, 0));
+    CHECK(is(burndot::kit_key(KitKind::Expander, 0, 0, {}, KitKey::Down), KitEffect::None));
+}
+
 TEST(kit_buttons_and_headers) {
     CHECK(is(burndot::kit_key(KitKind::Button, 0, 0, {}, KitKey::Space), KitEffect::Activate));
     CHECK(is(burndot::kit_key(KitKind::Button, 0, 0, {}, KitKey::Enter), KitEffect::Activate));

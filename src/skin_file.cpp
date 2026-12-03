@@ -26,7 +26,7 @@ constexpr std::array<const char*, kSkinRoleCount> kRoleKeys = {
 // - Text, 4.5:1. Ink and muted ink on both surfaces; the surface colour on the accent (a selected pill
 //   or segment is filled with the accent and labelled in the surface colour; this also covers accent
 //   text such as "Refreshing" on the surface); error, warning and success, which are drawn as text on
-//   the surface (row tags, the ball's "!", the Details window) and on the raised surface (notices).
+//   the surface (row tags, the ball's "!", the Settings window) and on the raised surface (notices).
 // - Non-text, 3:1. The focus ring on both surfaces; each source colour on the surface (row dots and
 //   the share bar); the light ball rim on its face and on a white desktop.
 // Not checked, because the built-in skins fall below 3:1 by design: border and chartBar (quiet lines

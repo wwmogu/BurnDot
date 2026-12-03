@@ -34,10 +34,13 @@ inline constexpr int kCostMode = 17;
 inline constexpr int kHolidays = 18;
 inline constexpr int kUpdatePrices = 19;
 inline constexpr int kBrowse = 20;
-inline constexpr int kSourceBase = 30;  // one per source, in Source order
+inline constexpr int kRescan = 21;
+inline constexpr int kSourceBase = 30;      // "Show on ball", one per source, in Source order
+inline constexpr int kSourceOpenBase = 40;  // the source's expander, one per source
 inline constexpr int kHeader = 60;
 inline constexpr int kZoneBox = 100;  // the native time zone box
-static_assert(kSourceBase + burndot::kSourceCount <= kHeader, "source ids overlap the header id");
+static_assert(kSourceBase + burndot::kSourceCount <= kSourceOpenBase, "source ids overlap");
+static_assert(kSourceOpenBase + burndot::kSourceCount <= kHeader, "source ids overlap the header id");
 
 inline std::wstring fill(std::wstring text, std::wstring_view key, const std::wstring& value) {
     const auto at = text.find(key);
