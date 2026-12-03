@@ -50,6 +50,7 @@ PLACEHOLDER_USERS = {
     "your-name", "name", "me", "runner", "runneradmin", "example", "public", "default",
     "shared", "all", "test", "tester",
 }
+GENERIC_ACCOUNT_NAMES = {"ubuntu", "root", "admin", "ec2-user", "vagrant"}
 EMAIL_ALLOWED_DOMAINS = ("example.com", "example.org", "example.net", "users.noreply.github.com")
 EMAIL_ALLOWED_LOCAL_PARTS = ("noreply", "no-reply")
 # License texts of vendored code carry their authors' addresses.
@@ -171,7 +172,8 @@ def local_names():
     for value, rule in ((os.environ.get("USERNAME") or os.environ.get("USER"), "local-account"),
                         (os.environ.get("COMPUTERNAME") or socket.gethostname(), "local-machine-name")):
         value = (value or "").strip().lower()
-        if len(value) >= 4 and value not in PLACEHOLDER_USERS and value != "localhost":
+        if (len(value) >= 4 and value not in PLACEHOLDER_USERS and value not in GENERIC_ACCOUNT_NAMES and
+                value != "localhost"):
             names.append((value, rule))
     return names
 
