@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "burndot/i18n.hpp"
 #include "burndot/panel_model.hpp"
 #include "burndot/record.hpp"
 #include "burndot/report.hpp"
@@ -102,6 +103,33 @@ TEST(the_ball_tilde_follows_included_estimated_sources) {
     input.today.agents.push_back(agent(burndot::Source::Dsh, "deepseek-v4-flash", 10, 0.1, false, true));
     model = burndot::build_panel_model(input);
     CHECK(model.ball_approximate);
+}
+
+TEST(the_ball_sentence_says_the_cost_is_approximate_once) {
+    auto input = sample();
+    input.today.agents.push_back(agent(burndot::Source::Dsh, "deepseek-v4-flash", 10, 0.1, false, true));
+    const auto approximate = burndot::build_panel_model(input);
+    CHECK(approximate.ball_approximate);
+    auto exact = approximate;
+    exact.ball_approximate = false;
+    const std::string sign = "≈";
+    for (const char* language : {"en", "zh"}) {
+        const std::string said = burndot::ball_sentence(approximate, language, sign + "$1.60", "1m");
+        CHECK_EQ(said, burndot::ball_sentence(exact, language, sign + "$1.60", "1m"));
+        CHECK(said.find(sign) != std::string::npos);
+        CHECK_EQ(said.find(sign), said.rfind(sign));
+        CHECK(said.find(burndot::tr(language, "est")) == std::string::npos);
+    }
+
+    input.face = burndot::BallFace::TodayTokens;
+    const auto tokens = burndot::build_panel_model(input);
+    CHECK(tokens.ball_approximate);
+    for (const char* language : {"en", "zh"}) {
+        const std::string said = burndot::ball_sentence(tokens, language, "120", "1m");
+        CHECK(said.find(sign) == std::string::npos);
+        CHECK(said.find(burndot::tr(language, "est")) == std::string::npos);
+    }
+    CHECK_EQ(burndot::ball_sentence(tokens, "en", "120", "1m"), std::string("Tokens · 120 · Updated 1m"));
 }
 
 TEST(a_cache_warning_is_not_counted_as_a_skipped_log) {

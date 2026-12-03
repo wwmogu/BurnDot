@@ -21,6 +21,7 @@ Fixed:
 - Windows: `burndot.exe` and `burndot-cli.exe` load system DLLs only from System32, so a DLL placed next to the extracted programs (for example in Downloads) can no longer be loaded in their place.
 - `burndot-cli --help` and the README now say that `BURNDOT_DATA_DIR` applies to `burndot-cli` only; `burndot.exe` uses the data folder chosen in Settings.
 - Windows: starting `burndot.exe` again while it is already running from the same folder opened a second ball and tray icon that scanned and wrote the same data folder. The second start now opens the running copy's card and quits. Copies in different folders still run side by side.
+- Windows: the floating ball's tooltip, tray tip and screen-reader name no longer add "est." after a cost that already reads `≈`, and no longer call a token count an estimate.
 
 Changed:
 
