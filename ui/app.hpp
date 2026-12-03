@@ -110,7 +110,7 @@ struct App {
     bool pair_dragging = false;
     POINT pair_ball_origin{};  // the ball window's position when that drag began
     POINT pair_last{};         // the pointer offset of its last move
-    // While either window is dragged, the card keeps this offset from the ball (no side flip).
+    // While the card's header is dragged, the card keeps this offset from the ball (no side flip).
     POINT card_offset{};
     bool menu_open = false;
     burndot::RefreshState refresh;
