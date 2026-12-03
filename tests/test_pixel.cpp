@@ -3,6 +3,7 @@
 #include "burndot/geometry.hpp"
 #include "burndot/panel_layout.hpp"
 #include "burndot/pixel_font.hpp"
+#include "burndot/pixel_icons.hpp"
 #include "burndot/pixel_shapes.hpp"
 #include "burndot/skin.hpp"
 
@@ -503,4 +504,109 @@ TEST(pixel_chevrons_fit_their_box_and_differ) {
     CHECK_EQ(mask.runs[3].x1, 5);
     CHECK_EQ(mask.runs[6].x0, 0);
     CHECK(burndot::pixel_chevron(PixelChevron::Down, 0, 2).runs.empty());
+}
+
+TEST(pixel_icon_masks_are_square_non_empty_and_distinct) {
+    using burndot::PixelIcon;
+    const PixelIcon icons[] = {PixelIcon::Refresh, PixelIcon::Settings, PixelIcon::Close, PixelIcon::Warning};
+    std::vector<std::pair<int, std::set<std::pair<int, int>>>> seen;  // size, cells
+    for (const auto icon : icons) {
+        const auto masks = burndot::pixel_icon_masks(icon);
+        CHECK_EQ(masks.size(), 2u);
+        int previous = 0;
+        for (const auto& mask : masks) {
+            CHECK(mask.icon == icon);
+            CHECK(mask.size > previous);  // smallest first
+            previous = mask.size;
+            CHECK_EQ(mask.rows.size(), static_cast<std::size_t>(mask.size));
+            std::set<std::pair<int, int>> cells;
+            for (int y = 0; y < static_cast<int>(mask.rows.size()); ++y) {
+                const auto row = mask.rows[static_cast<std::size_t>(y)];
+                CHECK_EQ(row.size(), static_cast<std::size_t>(mask.size));
+                for (int x = 0; x < static_cast<int>(row.size()); ++x) {
+                    const char ch = row[static_cast<std::size_t>(x)];
+                    CHECK(ch == '#' || ch == '.');
+                    if (mask.on(x, y)) cells.insert({x, y});
+                }
+            }
+            CHECK(!mask.on(-1, 0) && !mask.on(0, mask.size) && !mask.on(mask.size, 0));
+            // The drawing fills its box: some cell is on in the first and last row and column.
+            bool top = false, bottom = false, left = false, right = false;
+            for (const auto& [x, y] : cells) {
+                top = top || y == 0;
+                bottom = bottom || y == mask.size - 1;
+                left = left || x == 0;
+                right = right || x == mask.size - 1;
+            }
+            CHECK(top && bottom && left && right);
+            for (const auto& [size, other] : seen) CHECK(size != mask.size || other != cells);
+            seen.emplace_back(mask.size, cells);
+        }
+    }
+    CHECK_EQ(seen.size(), 8u);
+}
+
+TEST(pixel_icon_masks_are_symmetric_as_their_shapes) {
+    using burndot::PixelIcon;
+    for (const auto& mask : burndot::pixel_icon_masks(PixelIcon::Close)) {
+        const int n = mask.size - 1;
+        for (int y = 0; y <= n; ++y) {
+            for (int x = 0; x <= n; ++x) {
+                CHECK_EQ(mask.on(x, y), mask.on(y, x));          // the main diagonal
+                CHECK_EQ(mask.on(x, y), mask.on(n - y, n - x));  // the other diagonal
+            }
+        }
+        // Both diagonals, one cell wide, and nothing else.
+        for (int y = 0; y <= n; ++y)
+            for (int x = 0; x <= n; ++x) CHECK_EQ(mask.on(x, y), x == y || x == n - y);
+    }
+    for (const auto& mask : burndot::pixel_icon_masks(PixelIcon::Settings)) {
+        const int n = mask.size - 1;
+        for (int y = 0; y <= n; ++y)
+            for (int x = 0; x <= n; ++x) CHECK_EQ(mask.on(x, y), mask.on(n - y, x));  // a quarter turn
+        CHECK(!mask.on(n / 2, n / 2));                                                // the centre hole
+    }
+    for (const auto& mask : burndot::pixel_icon_masks(PixelIcon::Warning)) {
+        const int n = mask.size - 1;
+        for (int y = 0; y <= n; ++y)
+            for (int x = 0; x <= n; ++x) CHECK_EQ(mask.on(x, y), mask.on(n - x, y));  // left to right
+        // A full base, a one-cell apex, and the exclamation mark's stem and dot on the middle column
+        // with a gap between them.
+        for (int x = 0; x <= n; ++x) CHECK(mask.on(x, n));
+        CHECK(mask.on(n / 2, 0) && !mask.on(n / 2 - 1, 0));
+        CHECK(mask.on(n / 2, n / 2) && !mask.on(n / 2, n - 3) && mask.on(n / 2, n - 2) && !mask.on(n / 2, n - 1));
+    }
+    // Refresh is a turning arrow: not the same mirrored.
+    for (const auto& mask : burndot::pixel_icon_masks(PixelIcon::Refresh)) {
+        const int n = mask.size - 1;
+        bool mirrored = true;
+        for (int y = 0; y <= n; ++y)
+            for (int x = 0; x <= n; ++x) mirrored = mirrored && mask.on(x, y) == mask.on(n - x, y);
+        CHECK(!mirrored);
+    }
+}
+
+TEST(pixel_icon_fit_stays_near_the_font_glyph) {
+    using burndot::PixelIcon;
+    // The card's icon font is 13 DIP; the pixel style's cell is 1 DIP rounded to whole pixels.
+    const struct {
+        double scale;
+        int cell;
+        int size;
+        int px;
+    } cases[] = {{1.0, 1, 13, 13}, {1.25, 1, 13, 13}, {1.5, 2, 11, 22}, {1.75, 2, 11, 22},
+                 {2.0, 2, 13, 26}, {2.5, 3, 11, 33},  {3.0, 3, 13, 39}};
+    for (const auto icon : {PixelIcon::Refresh, PixelIcon::Settings, PixelIcon::Close, PixelIcon::Warning}) {
+        for (const auto& c : cases) {
+            const auto fit = burndot::fit_pixel_icon(icon, c.cell, 13 * c.scale);
+            CHECK(fit.mask != nullptr);
+            if (!fit.mask) continue;
+            CHECK(fit.mask->icon == icon);
+            CHECK_EQ(fit.mask->size, c.size);
+            CHECK_EQ(fit.cell, c.cell);
+            CHECK_EQ(fit.px, c.px);
+        }
+        // A cell below 1 pixel is drawn at 1.
+        CHECK_EQ(burndot::fit_pixel_icon(icon, 0, 13).cell, 1);
+    }
 }

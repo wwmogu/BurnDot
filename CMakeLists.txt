@@ -113,6 +113,7 @@ set(CORE_SOURCES
   src/refresh_state.cpp
   src/ball_state.cpp
   src/pixel_font.cpp
+  src/pixel_icons.cpp
   src/pixel_shapes.cpp
   src/scan_plan.cpp
   src/i18n.cpp

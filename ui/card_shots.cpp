@@ -18,10 +18,10 @@
 // (the longest labels and notices, DeepSeek expanded and the inactive sources listed) and compact (a
 // short screen: the rows scroll). cost-mode and inactive-open draw the keyboard focus ring on the
 // control they show, and row-expanded the chart's tip for the day under the mouse. periods-today-week,
-// periods-week-month, periods-month-more, rows-hover-focus, inactive-hover-focus and compact-hover-focus
-// each show a hover ring next to a focus ring on a neighbouring control. Ball-only scenes, which have no card
-// picture: tokens (the tokens face), long-cost, huge-cost (too long for the pixel style's glyphs), attention,
-// refreshing, pace-above, pace-near and pace-below (today
+// periods-week-month, periods-month-more, rows-hover-focus, inactive-hover-focus, compact-hover-focus and
+// header-hover-focus each show a hover ring next to a focus ring on a neighbouring control. Ball-only
+// scenes, which have no card picture: tokens (the tokens face), long-cost, huge-cost (too long for the
+// pixel style's glyphs), attention, refreshing, pace-above, pace-near and pace-below (today
 // against the usual pace on the cost face; pace-above-tokens and so on on the tokens face), docked-left,
 // docked-right, docked-top,
 // docked-right-failed, docked-right-loading and docked-right-empty. A docked ball is parked half outside that screen
@@ -318,6 +318,7 @@ std::vector<Scene> scenes() {
     pair_scene("periods-today-week", many, Hit::RangeToday, Hit::RangeWeek);
     pair_scene("periods-week-month", many, Hit::RangeMonth, Hit::RangeWeek);
     pair_scene("periods-month-more", more, Hit::RangeMore, Hit::RangeMonth);
+    pair_scene("header-hover-focus", many, Hit::Refresh, Hit::Settings);
     Scene rows_open = many;
     rows_open.expanded = 0;
     pair_scene("rows-hover-focus", rows_open, Hit::RowBase, static_cast<Hit>(static_cast<int>(Hit::RowBase) + 1));
@@ -409,11 +410,11 @@ std::vector<burndot::DayPoint> recent_days(bool usage) {
 
 // The scenes whose cards other skins also draw at 150% and in Chinese: the cost face with every source,
 // an open row with the chart's tip, notices and the no-price chip, the longest labels, the focus ring on
-// the cost mode, the inactive list open, the More period with its hover and focus rings, and scrolling
-// rows with their scroll bar.
+// the cost mode, the inactive list open, the More period with its hover and focus rings, scrolling rows
+// with their scroll bar, and the header's icon buttons with their hover and focus rings.
 bool review_scene(std::string_view name) {
     for (const char* review : {"many-rows", "row-expanded", "unpriced", "long", "cost-mode", "inactive-open",
-                               "periods-month-more", "compact-hover-focus"})
+                               "periods-month-more", "compact-hover-focus", "header-hover-focus"})
         if (name == review) return true;
     return false;
 }
@@ -422,8 +423,8 @@ bool review_scene(std::string_view name) {
 // drawing snaps to device pixels at fractional and high scales. Every scene is drawn in English; `zh` adds
 // the card in Chinese. Balls: the cost face, the tokens face, a scan, a failed scan, a tucked ball and the
 // attention ring. Cards: rows, chips, the chart, notices and an open row (unpriced), the chart's day tip
-// (row-expanded), hover and focus rings on rows (rows-hover-focus) and scrolling rows with their scroll bar
-// (compact-hover-focus).
+// (row-expanded), hover and focus rings on rows (rows-hover-focus), scrolling rows with their scroll bar
+// (compact-hover-focus) and hover and focus rings around the header's icon buttons (header-hover-focus).
 struct ExtraScaleScene {
     const char* name;
     bool card;
@@ -444,6 +445,7 @@ constexpr ExtraScaleScene kExtraScaleScenes[] = {
     {"row-expanded",        true,  false, false},
     {"rows-hover-focus",    true,  false, false},
     {"compact-hover-focus", true,  false, true},
+    {"header-hover-focus",  true,  false, false},
 };
 // clang-format on
 constexpr UINT kBaseDpis[] = {96u, 144u};          // 100% and 150%
