@@ -44,6 +44,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -402,6 +403,17 @@ std::vector<burndot::DayPoint> recent_days(bool usage) {
     return days;
 }
 
+// The scenes whose cards other skins also draw at 150% and in Chinese: the cost face with every source,
+// an open row with the chart's tip, notices and the no-price chip, the longest labels, the focus ring on
+// the cost mode, the inactive list open, the More period with its hover and focus rings, and scrolling
+// rows with their scroll bar.
+bool review_scene(std::string_view name) {
+    for (const char* review : {"many-rows", "row-expanded", "unpriced", "long", "cost-mode", "inactive-open",
+                               "periods-month-more", "compact-hover-focus"})
+        if (name == review) return true;
+    return false;
+}
+
 // Matches prepare_card in app_card.cpp.
 burndot::PanelLayout card_layout(const burndot::PanelModel& model, const Scene& scene) {
     return burndot::layout_panel(model, scene.expanded, scene.avail_dip, scene.inactive_open);
@@ -476,16 +488,19 @@ int wmain(int argc, wchar_t** argv) {
             CoUninitialize();
             return 1;
         }
-        // BITE is drawn in both languages and both scales. Other skins are drawn in English only, to keep the
-        // run short, with the skin id in the file name: many-rows-en-100-pixel-dark-card.png. Their cards are
-        // drawn at 100% only and their balls at 100% and 150%: many-rows-en-150-pixel-dark-ball.png.
+        // BITE is drawn in both languages and both scales. Other skins are drawn with the skin id in the file
+        // name (many-rows-en-100-pixel-dark-card.png) and, to keep the run short: in English, every card at 100%
+        // and every ball at 100% and 150%; the review scenes' cards (kReviewScenes) also at 150%; and in
+        // Chinese, only the review scenes' cards, at 100% and 150%, without balls.
         struct Pass {
             burndot::SkinChoice skin;
             const char* language;
+            bool review_only;  // Only the review scenes' cards.
         };
         static_assert(burndot::kBuiltinSkins.size() == 2, "add a pass for each built-in skin");
-        for (const Pass& pass : {Pass{burndot::SkinChoice::Bite, "en"}, Pass{burndot::SkinChoice::Bite, "zh"},
-                                 Pass{burndot::SkinChoice::Pixel, "en"}}) {
+        for (const Pass& pass :
+             {Pass{burndot::SkinChoice::Bite, "en", false}, Pass{burndot::SkinChoice::Bite, "zh", false},
+              Pass{burndot::SkinChoice::Pixel, "en", false}, Pass{burndot::SkinChoice::Pixel, "zh", true}}) {
             const auto skin = pass.skin;
             const char* language = pass.language;
             const bool bite = skin == burndot::SkinChoice::Bite;
@@ -493,6 +508,8 @@ int wmain(int argc, wchar_t** argv) {
             const std::string skin_part = bite ? "" : std::string("-") + burndot::skin_id(skin);
             auto fonts = ui::create_text_formats(renderer.dwrite.p, ui::theme::family(std::string(language) == "zh"));
             for (const auto& scene : scenes()) {
+                const bool review = review_scene(scene.name);
+                if (pass.review_only && (!review || scene.ball_only)) continue;
                 burndot::Settings settings;
                 settings.language = language;
                 settings.cost_mode = scene.cost_mode;
@@ -509,9 +526,10 @@ int wmain(int argc, wchar_t** argv) {
                 const std::wstring caption = ui::widen(ui::ui_string(language, model.ball_caption_key));
                 const std::wstring age = L"12" + ui::widen(ui::ui_string(language, "secondsAgo"));
                 for (const UINT dpi : {96u, 144u}) {
-                    // Other skins' cards are drawn at 100% only; their balls also at 150%, where the pixel
-                    // style's cells are two device pixels.
-                    const bool card = !scene.ball_only && (bite || dpi == 96u);
+                    // Other skins' cards are drawn at 150% for the review scenes only, where the pixel style's
+                    // cells are two device pixels.
+                    const bool card = !scene.ball_only && (bite || dpi == 96u || review);
+                    const bool ball = !pass.review_only;
                     for (const bool light : {false, true}) {
                         ui::theme::use_light(light);
                         const std::string stem = std::string(scene.name) + "-" + language + "-" +
@@ -532,13 +550,14 @@ int wmain(int argc, wchar_t** argv) {
                                                     fonts.strong,
                                                     fonts.icon});
                                 });
-                        const bool ball_ok = renderer.shoot(
-                            out_dir / (stem + "-ball.png"), ui::theme::ball_dip, ui::theme::ball_dip, dpi,
-                            [&](ID2D1RenderTarget& target) {
-                                ui::BallWindow::paint(target, model, fonts.ball, fonts.ball_caption, value, caption);
-                            });
+                        const bool ball_ok =
+                            !ball || renderer.shoot(out_dir / (stem + "-ball.png"), ui::theme::ball_dip,
+                                                    ui::theme::ball_dip, dpi, [&](ID2D1RenderTarget& target) {
+                                                        ui::BallWindow::paint(target, model, fonts.ball,
+                                                                              fonts.ball_caption, value, caption);
+                                                    });
                         if (card) card_ok ? ++written : ++failures;
-                        ball_ok ? ++written : ++failures;
+                        if (ball) ball_ok ? ++written : ++failures;
                         if (!card_ok || !ball_ok) std::fprintf(stderr, "failed: %s\n", stem.c_str());
                     }
                 }

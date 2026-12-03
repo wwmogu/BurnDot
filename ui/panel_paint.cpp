@@ -1,5 +1,6 @@
 #include "panel_paint.hpp"
 #include "bite_mark.hpp"
+#include "pixel_paint.hpp"
 #include "utf.hpp"
 #include "view_text.hpp"
 #include "burndot/i18n.hpp"
@@ -58,8 +59,54 @@ std::wstring notice_text(const burndot::PanelNotice& n, std::string_view lang) {
     if (i != std::wstring::npos) text.replace(i, 3, std::to_wstring(n.count));
     return text;
 }
-// A one-DIP hairline along the top edge of `y` (in card DIPs) across the content width.
-void hairline(Canvas& c, float left, float right, float y) { c.fill({left, y, right, y + 1}, Role::Border); }
+// A one-DIP hairline along the top edge of `y` (in card DIPs) across the content width. The pixel style
+// draws it whole device pixels thick.
+void hairline(Canvas& c, float left, float right, float y) {
+    if (pixel::active())
+        pixel::hairline(*c.target(), c.brush(Role::Border), left, right, y);
+    else
+        c.fill({left, y, right, y + 1}, Role::Border);
+}
+
+// A filled rectangle with corners of `radius` DIPs; the pixel style fills it square on whole device pixels.
+void plate(Canvas& c, D2D1_RECT_F r, float radius, Role color) {
+    if (pixel::active())
+        pixel::fill_rect(*c.target(), c.brush(color), r);
+    else
+        c.round(r, radius, color);
+}
+
+// A 1 DIP outline (2 in high contrast) just inside `r` with corners of `radius` DIPs; the pixel style
+// draws it square on whole device pixels.
+void outline(Canvas& c, D2D1_RECT_F r, float radius, Role color) {
+    if (pixel::active())
+        pixel::frame(*c.target(), c.brush(color), r, pixel::line_width());
+    else
+        c.round({r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f}, radius, color, true);
+}
+
+// The pixel style's card body: its shadow, surface and border as rectangles whose corners are cut by
+// a staircase of card_radius cells (one cell is 1 DIP in whole device pixels), with nothing outside the
+// staircase, so the layered window's alpha follows the notched outline.
+void pixel_frame(ID2D1RenderTarget& rt, BrushCache& colors, D2D1_RECT_F body, D2D1_RECT_F shadow) {
+    const pixel::Aliased aliased(rt);
+    const float scale = pixel::scale_of(rt);
+    const int cell = pixel::whole_px(1, scale);
+    const int steps = static_cast<int>(std::lround(theme::skin.metrics.card_radius));
+    ID2D1SolidColorBrush* shade = nullptr;
+    if (!theme::high_contrast() && SUCCEEDED(rt.CreateSolidColorBrush(D2D1::ColorF(0, 0, 0, 0.28f), &shade))) {
+        const auto p = pixel::snap(shadow, scale);
+        pixel::fill_runs(rt, shade, burndot::notched_rect(p.x1 - p.x0, p.y1 - p.y0, steps, cell), p.x0, p.y0, 1, scale);
+        shade->Release();
+    }
+    const auto p = pixel::snap(body, scale);
+    const int w = p.x1 - p.x0, h = p.y1 - p.y0;
+    if (auto* brush = colors.get(&rt, Role::Surface))
+        pixel::fill_runs(rt, brush, burndot::notched_rect(w, h, steps, cell), p.x0, p.y0, 1, scale);
+    if (auto* brush = colors.get(&rt, Role::Border))
+        pixel::fill_runs(rt, brush, burndot::notched_frame(w, h, steps, cell, theme::high_contrast() ? 2 : 1), p.x0,
+                         p.y0, 1, scale);
+}
 
 void chart(Canvas& c, IDWriteTextFormat* font, const CardScene& scene, int hover) {
     const auto r = box(scene.layout.chart);
@@ -77,12 +124,24 @@ void chart(Canvas& c, IDWriteTextFormat* font, const CardScene& scene, int hover
             const Role color = static_cast<int>(i) == hover ? Role::Ink
                                : i + 1 == count             ? Role::Accent
                                                             : Role::ChartBar;
-            if (h > 0) c.fill({slot.left + 3, slot.bottom - h, slot.right - 3, slot.bottom}, color);
+            if (h <= 0) continue;
+            if (pixel::active()) {
+                // Square-ended columns on whole device pixels: each edge rounded to a pixel, at least 1 pixel tall.
+                auto& rt = *c.target();
+                const pixel::Aliased aliased(rt);
+                const float scale = pixel::scale_of(rt);
+                const int x0 = burndot::snap_px(slot.left + 3, scale), x1 = burndot::snap_px(slot.right - 3, scale);
+                const int bottom = burndot::snap_px(slot.bottom, scale);
+                const int height = std::max(1, static_cast<int>(std::lround(h * scale)));
+                pixel::fill_px(rt, c.brush(color), x0, bottom - height, x1 - x0, height, scale);
+            } else {
+                c.fill({slot.left + 3, slot.bottom - h, slot.right - 3, slot.bottom}, color);
+            }
         }
         if (hover >= 0 && hover < static_cast<int>(count)) {
             const auto& day = scene.days[first_day + static_cast<std::size_t>(hover)];
             title = widen(day.date + "  " + grouped(day.tokens) + "  " + money_full(day.cost));
-            c.round({r.left, r.top, r.left + 260, r.top + 16}, theme::skin.metrics.control_radius, Role::Border);
+            plate(c, {r.left, r.top, r.left + 260, r.top + 16}, theme::skin.metrics.control_radius, Role::Border);
         }
     }
     c.text(title, font, {r.left + 2, r.top, r.right, r.top + 16}, Role::InkMuted);
@@ -103,25 +162,36 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
     const float control_radius = theme::skin.metrics.control_radius;
     const float left = margin + 16, right = margin + static_cast<float>(l.width) - 16;
     const auto size = rt.GetSize();
-    ID2D1SolidColorBrush* shade = nullptr;
-    if (!theme::high_contrast() && SUCCEEDED(rt.CreateSolidColorBrush(D2D1::ColorF(0, 0, 0, 0.28f), &shade))) {
-        rt.FillRoundedRectangle(
-            D2D1::RoundedRect({margin + 2, margin + 5, size.width - margin + 2, size.height - margin + 4}, card_radius,
-                              card_radius),
-            shade);
-        shade->Release();
+    const bool pixel_style = pixel::active();
+    if (pixel_style) {
+        pixel_frame(rt, colors, {margin, margin, size.width - margin, size.height - margin},
+                    {margin + 2, margin + 5, size.width - margin + 2, size.height - margin + 4});
+    } else {
+        ID2D1SolidColorBrush* shade = nullptr;
+        if (!theme::high_contrast() && SUCCEEDED(rt.CreateSolidColorBrush(D2D1::ColorF(0, 0, 0, 0.28f), &shade))) {
+            rt.FillRoundedRectangle(
+                D2D1::RoundedRect({margin + 2, margin + 5, size.width - margin + 2, size.height - margin + 4},
+                                  card_radius, card_radius),
+                shade);
+            shade->Release();
+        }
+        const auto body =
+            D2D1::RoundedRect({margin, margin, size.width - margin, size.height - margin}, card_radius, card_radius);
+        if (auto* brush = colors.get(&rt, Role::Surface)) rt.FillRoundedRectangle(body, brush);
+        if (auto* brush = colors.get(&rt, Role::Border))
+            rt.DrawRoundedRectangle(body, brush, theme::high_contrast() ? 2.f : 1.f);
     }
-    const auto body =
-        D2D1::RoundedRect({margin, margin, size.width - margin, size.height - margin}, card_radius, card_radius);
-    if (auto* brush = colors.get(&rt, Role::Surface)) rt.FillRoundedRectangle(body, brush);
-    if (auto* brush = colors.get(&rt, Role::Border))
-        rt.DrawRoundedRectangle(body, brush, theme::high_contrast() ? 2.f : 1.f);
     Canvas c(&rt);
 
     // Header: the mark, the name, and when the numbers were read. The scan state is said in words
     // after the time (reading, failed), not by colour alone.
     const auto head = box(l.header);
-    draw_bite_mark(rt, c.brush(Role::Accent), {head.left + 7, head.top + 11}, 14);
+    if (pixel_style && !theme::skin.mark.empty()) {
+        const pixel::Aliased aliased(rt);
+        pixel::draw_mark(rt, c.brush(Role::Accent), theme::skin.mark, {head.left + 7, head.top + 11}, 14);
+    } else {
+        draw_bite_mark(rt, c.brush(Role::Accent), {head.left + 7, head.top + 11}, 14);
+    }
     c.aligned(tr("title"), font.title, {head.left + 22, head.top, head.right - 100, head.top + 22}, Role::Ink,
               DWRITE_TEXT_ALIGNMENT_LEADING);
     const auto updated = tr("updated") + L" " + s.age;
@@ -185,7 +255,16 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
         }
         c.aligned(label, face, {x, slot.top, slot.right, slot.bottom}, on ? Role::Ink : Role::InkMuted,
                   DWRITE_TEXT_ALIGNMENT_LEADING);
-        if (on) c.fill({x, band.bottom - 2, x + w, band.bottom}, Role::Ink);
+        if (on && pixel_style) {
+            // 2 DIPs of whole device pixels whose bottom row is the hairline's bottom row, as in the smooth style.
+            const float scale = pixel::scale_of(rt);
+            const auto hair = pixel::hairline(rt, nullptr, x, x + w, band.bottom - 1);
+            const int thick = pixel::whole_px(2, scale);
+            const pixel::Aliased aliased(rt);
+            pixel::fill_px(rt, c.brush(Role::Ink), hair.x0, hair.y1 - thick, hair.x1 - hair.x0, thick, scale);
+        } else if (on) {
+            c.fill({x, band.bottom - 2, x + w, band.bottom}, Role::Ink);
+        }
     }
 
     // The total, its estimate chip, and the cost-mode menu button at the right end of the line.
@@ -218,8 +297,20 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
         for (const auto& row : m.rows) tokens.push_back(row.tokens);
         const auto widths = burndot::token_share_widths(tokens, l.share.w);
         const auto bar = box(l.share);
+        if (pixel_style) {
+            // Square-ended segments on whole device pixels with equal gaps (burndot::snap_bar_segments).
+            const pixel::Aliased aliased(rt);
+            const float scale = pixel::scale_of(rt);
+            const auto spans = burndot::snap_bar_segments(widths, bar.left, 2, scale);
+            const int top = burndot::snap_px(bar.top, scale), bottom = burndot::snap_px(bar.bottom, scale);
+            for (std::size_t i = 0; i < spans.size(); ++i) {
+                if (spans[i].x1 <= spans[i].x0) continue;
+                pixel::fill_px(rt, c.brush(burndot::source_role(m.rows[i].source)), spans[i].x0, top,
+                               spans[i].x1 - spans[i].x0, bottom - top, scale);
+            }
+        }
         float x = bar.left;
-        for (std::size_t i = 0; i < widths.size(); ++i) {
+        for (std::size_t i = 0; i < widths.size() && !pixel_style; ++i) {
             if (widths[i] <= 0) continue;
             const float w = static_cast<float>(widths[i]);
             c.fill({x, bar.top, x + w, bar.bottom}, burndot::source_role(m.rows[i].source));
@@ -229,14 +320,16 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
 
     if (m.no_logs_anywhere) {
         auto b = rect(PanelHit::ShowFolders);
-        c.round({b.left + 0.5f, b.top + 0.5f, b.right - 0.5f, b.bottom - 0.5f}, control_radius, Role::Border, true);
+        outline(c, b, control_radius, Role::Border);
         c.centered(tr("showFolders"), font.row.detail, b, Role::Ink);
         c.aligned(tr("noAgentLogs"), font.row.detail, {b.right + 8, b.top, right, b.bottom}, Role::InkMuted,
                   DWRITE_TEXT_ALIGNMENT_LEADING);
     } else {
         const auto view = box(l.row_viewport);
         const int shift = l.scroll_rows ? l.row_viewport.y - s.row_scroll : 0;
-        if (l.scroll_rows) rt.PushAxisAlignedClip(view, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        // The pixel style clips on whole pixels, so no row line is half covered at the viewport's edges.
+        if (l.scroll_rows)
+            rt.PushAxisAlignedClip(view, pixel_style ? D2D1_ANTIALIAS_MODE_ALIASED : D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         float end = view.top;
         for (const int id : l.row_order) {
             const bool toggle = id == static_cast<int>(PanelHit::Inactive);
@@ -271,8 +364,8 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
     for (std::size_t i = 0; i < std::min<std::size_t>(2, m.notices.size()); ++i) {
         const auto b = rect(static_cast<PanelHit>(static_cast<int>(PanelHit::NoticeBase) + static_cast<int>(i)));
         if (b.bottom <= b.top) continue;
-        c.round(b, control_radius, Role::SurfaceRaised);
-        c.round({b.left + 0.5f, b.top + 0.5f, b.right - 0.5f, b.bottom - 0.5f}, control_radius, Role::Border, true);
+        plate(c, b, control_radius, Role::SurfaceRaised);
+        outline(c, b, control_radius, Role::Border);
         c.centered(L"", font.icon, {b.left + 6, b.top, b.left + 26, b.bottom}, Role::Warning);
         c.aligned(notice_text(m.notices[i], s.settings.language), font.row.body,
                   {b.left + 30, b.top, b.right - 8, b.bottom}, Role::Warning, DWRITE_TEXT_ALIGNMENT_LEADING);
@@ -283,8 +376,7 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
     const auto foot = box(l.footer);
     c.aligned(tr("footer"), font.row.detail, {foot.left, foot.top, details.left - 8, foot.bottom}, Role::InkMuted,
               DWRITE_TEXT_ALIGNMENT_LEADING);
-    c.round({details.left + 0.5f, details.top + 0.5f, details.right - 0.5f, details.bottom - 0.5f}, control_radius,
-            Role::Border, true);
+    outline(c, details, control_radius, Role::Border);
     c.centered(tr("details"), font.row.body, details, Role::Ink);
     panel.controls(&rt);
     panel.overlay(&rt);

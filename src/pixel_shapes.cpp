@@ -1,5 +1,6 @@
 #include "burndot/pixel_shapes.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace burndot {
@@ -70,6 +71,93 @@ double cell_turn(int diameter, int x, int y) {
     if (turn < 0) turn += 1;
     if (turn >= 1) turn -= 1;
     return turn;
+}
+
+int snap_px(double dips, double scale) { return static_cast<int>(std::lround(dips * scale)); }
+
+std::vector<PixelRun> notched_rect(int width, int height, int steps, int step) {
+    std::vector<PixelRun> out;
+    if (width < 1 || height < 1) return out;
+    steps = std::max(0, steps);
+    step = std::max(1, step);
+    for (int y = 0; y < height; ++y) {
+        const int level = std::min(y, height - 1 - y) / step;
+        const int cut = std::max(0, steps - level) * step;
+        if (2 * cut >= width) continue;
+        out.push_back({y, cut, width - cut});
+    }
+    return out;
+}
+
+std::vector<PixelRun> notched_frame(int width, int height, int steps, int step, int border) {
+    const auto outer = notched_rect(width, height, steps, step);
+    step = std::max(1, step);
+    const int b = std::max(0, border) * step;
+    if (b == 0) return {};
+    const auto inner = notched_rect(width - 2 * b, height - 2 * b, std::max(0, steps - border), step);
+    std::vector<PixelRun> out;
+    std::size_t i = 0;
+    for (const auto& run : outer) {
+        while (i < inner.size() && inner[i].y + b < run.y) ++i;
+        if (i == inner.size() || inner[i].y + b != run.y) {
+            out.push_back(run);
+            continue;
+        }
+        const int i0 = inner[i].x0 + b, i1 = inner[i].x1 + b;
+        if (i0 > run.x0) out.push_back({run.y, run.x0, i0});
+        if (run.x1 > i1) out.push_back({run.y, i1, run.x1});
+    }
+    return out;
+}
+
+std::vector<PixelSpan> snap_bar_segments(const std::vector<int>& widths, double left, int gap, double scale) {
+    std::vector<PixelSpan> out(widths.size());
+    const int gap_px = gap > 0 ? std::max(1, snap_px(gap, scale)) : 0;
+    double x = left;
+    bool first = true;
+    int previous = 0;
+    for (std::size_t i = 0; i < widths.size(); ++i) {
+        if (widths[i] <= 0) continue;
+        const int x0 = first ? snap_px(x, scale) : previous + gap_px;
+        const int x1 = std::max(x0 + 1, snap_px(x + widths[i], scale));
+        out[i] = {x0, x1};
+        previous = x1;
+        first = false;
+        x += widths[i] + gap;
+    }
+    return out;
+}
+
+PixelMask pixel_chevron(PixelChevron direction, int arm, int run) {
+    PixelMask mask;
+    if (arm < 1 || run < 1) return mask;
+    const int span = 2 * arm + 1;
+    // Along the long axis, position i of the span; across it, the stroke starts at offset(i).
+    const auto offset = [&](int i) { return std::min(i, span - 1 - i); };
+    if (direction == PixelChevron::Right) {
+        mask.width = arm + run;
+        mask.height = span;
+        for (int y = 0; y < span; ++y) mask.runs.push_back({y, offset(y), offset(y) + run});
+        return mask;
+    }
+    mask.width = span;
+    mask.height = arm + run;
+    for (int y = 0; y < mask.height; ++y) {
+        // Down: column x is on where offset(x) <= row < offset(x) + run. Up: the rows counted from the bottom.
+        const int row = direction == PixelChevron::Down ? y : mask.height - 1 - y;
+        for (int x = 0; x < span;) {
+            const auto on = [&](int c) { return offset(c) <= row && row < offset(c) + run; };
+            if (!on(x)) {
+                ++x;
+                continue;
+            }
+            int end = x;
+            while (end < span && on(end)) ++end;
+            mask.runs.push_back({y, x, end});
+            x = end;
+        }
+    }
+    return mask;
 }
 
 }  // namespace burndot

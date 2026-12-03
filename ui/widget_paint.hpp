@@ -1,5 +1,6 @@
 #pragma once
 #include "draw.hpp"
+#include "pixel_paint.hpp"
 #include "theme.hpp"
 #include "widgets.hpp"
 #include <array>
@@ -23,12 +24,14 @@ public:
         if (!caption.empty()) face(canvas, r, font, caption, selected, theme::skin.metrics.control_radius);
     }
     void overlay(Canvas& canvas, D2D1_RECT_F r, const Interaction& state) const {
-        if (id == state.focus || id == state.press || id == state.hover)
-            canvas.round(r, 5,
-                         id == state.press   ? Role::Accent
-                         : id == state.focus ? Role::Focus
-                                             : Role::InkMuted,
-                         true);
+        if (id == state.focus || id == state.press || id == state.hover) {
+            const Role color = id == state.press ? Role::Accent : id == state.focus ? Role::Focus : Role::InkMuted;
+            // The pixel style draws the ring square, on whole device pixels.
+            if (pixel::active())
+                pixel::frame(*canvas.target(), canvas.brush(color), r, pixel::line_width());
+            else
+                canvas.round(r, 5, color, true);
+        }
     }
 
 protected:
@@ -75,7 +78,10 @@ public:
 
 private:
     static void badge(Canvas& c, D2D1_RECT_F r, IDWriteTextFormat* font, std::wstring_view text, Role color) {
-        c.round(r, 5, Role::Border);
+        if (pixel::active())
+            pixel::fill_rect(*c.target(), c.brush(Role::Border), r);
+        else
+            c.round(r, 5, Role::Border);
         r.left += 5;
         c.text(text, font, r, color);
     }
@@ -129,10 +135,18 @@ public:
         const float travel = height - thumb;
         r.left += 3;
         r.right -= 3;
-        c.round(r, 2, Role::Border);
+        // The pixel style draws the track and the thumb square, on whole device pixels.
+        const bool square = pixel::active();
+        if (square)
+            pixel::fill_rect(*c.target(), c.brush(Role::Border), r);
+        else
+            c.round(r, 2, Role::Border);
         r.top += travel * static_cast<float>(offset_) / static_cast<float>(std::max(1, content_ - rect.h));
         r.bottom = r.top + thumb;
-        c.round(r, 2, Role::InkMuted);
+        if (square)
+            pixel::fill_rect(*c.target(), c.brush(Role::InkMuted), r);
+        else
+            c.round(r, 2, Role::InkMuted);
     }
 
 private:
