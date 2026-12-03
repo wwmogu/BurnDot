@@ -59,6 +59,11 @@ std::wstring notice_text(const burndot::PanelNotice& n, std::string_view lang) {
     if (i != std::wstring::npos) text.replace(i, 3, std::to_wstring(n.count));
     return text;
 }
+// The size of the icon font (ui::create_text_formats): its glyphs are about this many DIPs across, and
+// the pixel style draws its icons near that size.
+constexpr float icon_glyph_dips = 13;
+D2D1_POINT_2F center(D2D1_RECT_F r) { return {(r.left + r.right) / 2, (r.top + r.bottom) / 2}; }
+
 // A one-DIP hairline along the top edge of `y` (in card DIPs) across the content width. The pixel style
 // draws it whole device pixels thick.
 void hairline(Canvas& c, float left, float right, float y) {
@@ -233,11 +238,21 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
         c.aligned(L" · " + state, font.row.detail, {x, sub_line.top, sub_line.right, sub_line.bottom}, state_color,
                   DWRITE_TEXT_ALIGNMENT_LEADING);
     }
+    // The pixel style draws the icons from cells (burndot/pixel_icons.hpp) where the font centres its glyphs.
     const struct {
         PanelHit id;
         const wchar_t* glyph;  // Segoe MDL2 Assets
-    } icons[] = {{PanelHit::Refresh, L""}, {PanelHit::Settings, L""}, {PanelHit::Close, L""}};
-    for (const auto& icon : icons) c.centered(icon.glyph, font.icon, rect(icon.id), Role::InkMuted);
+        burndot::PixelIcon pixel;
+    } icons[] = {{PanelHit::Refresh, L"", burndot::PixelIcon::Refresh},
+                 {PanelHit::Settings, L"", burndot::PixelIcon::Settings},
+                 {PanelHit::Close, L"", burndot::PixelIcon::Close}};
+    for (const auto& icon : icons) {
+        const auto r = rect(icon.id);
+        if (pixel_style)
+            pixel::draw_icon(rt, c.brush(Role::InkMuted), icon.pixel, center(r), icon_glyph_dips);
+        else
+            c.centered(icon.glyph, font.icon, r, Role::InkMuted);
+    }
     hairline(c, left, right, head.bottom + 4);
 
     // Period row: quiet text segments, the selected one in ink with a 2 DIP underline.
@@ -386,7 +401,11 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
         if (b.bottom <= b.top) continue;
         plate(c, b, control_radius, Role::SurfaceRaised);
         outline(c, b, control_radius, Role::Border);
-        c.centered(L"", font.icon, {b.left + 6, b.top, b.left + 26, b.bottom}, Role::Warning);
+        const D2D1_RECT_F sign{b.left + 6, b.top, b.left + 26, b.bottom};
+        if (pixel_style)
+            pixel::draw_icon(rt, c.brush(Role::Warning), burndot::PixelIcon::Warning, center(sign), icon_glyph_dips);
+        else
+            c.centered(L"", font.icon, sign, Role::Warning);
         c.aligned(notice_text(m.notices[i], s.settings.language), font.row.body,
                   {b.left + 30, b.top, b.right - 8, b.bottom}, Role::Warning, DWRITE_TEXT_ALIGNMENT_LEADING);
     }

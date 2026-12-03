@@ -1,10 +1,11 @@
 #pragma once
 // Drawing helpers for the pixel style (SkinStyle::Pixel): square cells on whole device pixels, with
-// anti-aliasing off. The shapes come from the pure core (burndot/pixel_shapes.hpp, pixel_font.hpp and
-// the skin's mark); these functions only place them on device pixels. Shared by the ball, the card and
-// the widgets they draw.
+// anti-aliasing off. The shapes come from the pure core (burndot/pixel_shapes.hpp, pixel_font.hpp,
+// pixel_icons.hpp and the skin's mark); these functions only place them on device pixels. Shared by the
+// ball, the card and the widgets they draw.
 
 #include "burndot/pixel_font.hpp"
+#include "burndot/pixel_icons.hpp"
 #include "burndot/pixel_shapes.hpp"
 #include "burndot/skin.hpp"
 #include "theme.hpp"
@@ -180,6 +181,33 @@ inline void draw_chevron(ID2D1RenderTarget& rt, ID2D1Brush* brush, burndot::Pixe
     const int left = static_cast<int>(std::lround(center.x * scale - static_cast<float>(mask.width) / 2));
     const int top = static_cast<int>(std::lround(center.y * scale - static_cast<float>(mask.height) / 2));
     fill_runs(rt, brush, mask.runs, left, top, 1, scale);
+}
+
+// An icon (burndot/pixel_icons.hpp) where the smooth style centres a font glyph about `glyph_dips` DIPs
+// across on `center` (DIPs): the drawing and cell from burndot::fit_pixel_icon at the style's cell of
+// 1 DIP in whole pixels, its box centred on `center` rounded to whole device pixels.
+inline void draw_icon(ID2D1RenderTarget& rt, ID2D1Brush* brush, burndot::PixelIcon icon, D2D1_POINT_2F center,
+                      float glyph_dips) {
+    if (!brush) return;
+    const Aliased aliased(rt);
+    const float scale = scale_of(rt);
+    const auto fit = burndot::fit_pixel_icon(icon, whole_px(1, scale), glyph_dips * scale);
+    if (!fit.mask) return;
+    const auto& mask = *fit.mask;
+    const int left = static_cast<int>(std::lround(center.x * scale - static_cast<float>(fit.px) / 2));
+    const int top = static_cast<int>(std::lround(center.y * scale - static_cast<float>(fit.px) / 2));
+    for (int y = 0; y < mask.size; ++y) {
+        for (int x = 0; x < mask.size;) {
+            if (!mask.on(x, y)) {
+                ++x;
+                continue;
+            }
+            int end = x;
+            while (end < mask.size && mask.on(end, y)) ++end;
+            fill_px(rt, brush, left + x * fit.cell, top + y * fit.cell, (end - x) * fit.cell, fit.cell, scale);
+            x = end;
+        }
+    }
 }
 
 }  // namespace ui::pixel
