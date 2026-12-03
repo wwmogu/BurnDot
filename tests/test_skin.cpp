@@ -33,6 +33,7 @@ TEST(builtin_skin_is_the_bite_palette_with_the_current_sizes) {
     CHECK_EQ(d[SkinRole::SourceGrok], 0xA49CDDu);
     CHECK_EQ(d[SkinRole::SourcePi], 0x75B9D9u);
     CHECK_EQ(d[SkinRole::SourceDsh], 0xD397B5u);
+    CHECK_EQ(d[SkinRole::BallRim], 0x42464Au);
     const auto& l = skin.light;
     CHECK_EQ(l[SkinRole::Surface], 0xF8F8F7u);
     CHECK_EQ(l[SkinRole::SurfaceRaised], 0xFFFFFFu);
@@ -50,6 +51,7 @@ TEST(builtin_skin_is_the_bite_palette_with_the_current_sizes) {
     CHECK_EQ(l[SkinRole::SourceGrok], 0x6858A3u);
     CHECK_EQ(l[SkinRole::SourcePi], 0x35718Cu);
     CHECK_EQ(l[SkinRole::SourceDsh], 0x965476u);
+    CHECK_EQ(l[SkinRole::BallRim], 0x8A8D90u);
     CHECK(skin.style == burndot::SkinStyle::Smooth);
     CHECK_EQ(skin.metrics.card_radius, 8.f);
     CHECK_EQ(skin.metrics.control_radius, 4.f);
@@ -79,6 +81,16 @@ TEST(builtin_text_meets_wcag_aa_in_both_themes) {
     }
 }
 
+TEST(light_ball_rim_stands_out_from_the_face_and_a_white_desktop) {
+    constexpr auto skin = burndot::builtin_skin();
+    // WCAG 2 asks 3:1 for the edge of a user interface component. The ball sits on the desktop, so its
+    // rim must stand out from both its own face and a white wallpaper or window behind it.
+    CHECK(burndot::contrast_ratio(skin.light[SkinRole::BallRim], skin.light[SkinRole::Surface]) >= 3.0);
+    CHECK(burndot::contrast_ratio(skin.light[SkinRole::BallRim], 0xFFFFFF) >= 3.0);
+    // The dark ball keeps the hairline it had, in the border colour.
+    CHECK_EQ(skin.dark[SkinRole::BallRim], skin.dark[SkinRole::Border]);
+}
+
 TEST(skin_colours_are_opaque_rgb) {
     constexpr auto skin = burndot::builtin_skin();
     for (std::size_t i = 0; i < burndot::kSkinRoleCount; ++i) {
@@ -97,11 +109,12 @@ TEST(source_roles_follow_source_order) {
 
 TEST(high_contrast_gives_every_role_a_system_colour) {
     using H = HighContrastColor;
-    // In role order: surfaces, text and lines, highlighted marks, the error colour, then the five sources.
+    // In role order: surfaces, text and lines, highlighted marks, the error colour, then the five sources,
+    // then the ball's rim, an outline like Border.
     constexpr H expected[burndot::kSkinRoleCount] = {
         H::Window,     H::Window,    H::WindowText, H::WindowText, H::WindowText, H::Highlight,
         H::WindowText, H::Highlight, H::Highlight,  H::Highlight,  H::HotLight,   H::Highlight,
-        H::Highlight,  H::Highlight, H::Highlight,  H::Highlight,
+        H::Highlight,  H::Highlight, H::Highlight,  H::Highlight,  H::WindowText,
     };
     for (std::size_t i = 0; i < burndot::kSkinRoleCount; ++i) {
         CHECK(burndot::high_contrast_color(role_at(i)) == expected[i]);
