@@ -60,15 +60,8 @@ bool theme_wanted_light() {
                                    ui::theme::system_prefers_light());
 }
 
-}  // namespace
-
-// The Theme setting changed, or Windows announced a change of the light or dark app mode. Colours are
-// read per paint, so switching the palette, dropping cached brushes and repainting every window is enough.
-void apply_theme() {
-    const bool light = theme_wanted_light();
-    if (light == ui::theme::light()) return;
-    ui::theme::use_light(light);
-    theme_menus();
+// Colours are read per paint, so dropping cached brushes and repainting every window shows new colours.
+void repaint_colors() {
     theme_ball_tip();
     g.panel_colors.clear();
     for (HWND window : {g.detail, g.choice_ui.hwnd, g.report.hwnd, g.settings_ui.hwnd}) {
@@ -78,6 +71,17 @@ void apply_theme() {
     }
     paint_ball();
     if (g.panel_open) paint_panel();
+}
+
+}  // namespace
+
+// The Theme setting changed, or Windows announced a change of the light or dark app mode.
+void apply_theme() {
+    const bool light = theme_wanted_light();
+    if (light == ui::theme::light()) return;
+    ui::theme::use_light(light);
+    theme_menus();
+    repaint_colors();
 }
 
 namespace {
@@ -103,11 +107,20 @@ LRESULT CALLBACK ball_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
         case WM_RBUTTONUP:
             show_menu(hwnd, false);
             return 0;
+        case WM_SYSCOLORCHANGE:
+            // The system colours changed, for example another high contrast theme was chosen.
+            repaint_colors();
+            return 0;
         case WM_DISPLAYCHANGE:
         case WM_SETTINGCHANGE:
             if (message == WM_SETTINGCHANGE && lparam &&
                 std::wcscmp(reinterpret_cast<const wchar_t*>(lparam), L"ImmersiveColorSet") == 0) {
                 apply_theme();
+                return 0;
+            }
+            // High contrast was switched on or off: it replaces the palette with system colours.
+            if (message == WM_SETTINGCHANGE && wparam == SPI_SETHIGHCONTRAST) {
+                repaint_colors();
                 return 0;
             }
             if (message == WM_SETTINGCHANGE && wparam != SPI_SETWORKAREA) break;
