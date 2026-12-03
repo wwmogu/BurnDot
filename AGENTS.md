@@ -34,7 +34,7 @@ them local. For a bug report, share counts and error text only.
 | --- | --- |
 | `include/burndot/burndot.hpp` | Umbrella header for the public API of the core and platform libraries. Start here to read the API; code in this repository includes the module headers it uses instead. |
 | `include/burndot/<module>.hpp` | One header per module (`source`, `record`, `parse`, `report`, `scan`, `paths`, ...). Each compiles on its own; the build checks this. |
-| `include/burndot/{geometry,panel_layout,panel_model,refresh_state,skin,zones}.hpp` | Pure layout, view-model, refresh-state, and skin (colour roles and metrics) logic shared by the UI and the tests. No Win32 types. |
+| `include/burndot/{geometry,panel_layout,panel_model,refresh_state,skin,zones,control_kit}.hpp` | Pure layout, view-model, refresh-state, skin (colour roles and metrics) and Settings control-kit (keys, slider steps, scrolling) logic shared by the UI and the tests. No Win32 types. |
 | `src/names.cpp` | Source registry (`kSources`), cost-mode and speed-tier names. |
 | `src/files.cpp` | Log discovery (one discover function per source), the credential-name block list, file reading, zstd. Static library `burndot_platform`. |
 | `src/{claude,codex,grok,pi,dsh,antigravity}.cpp` | One parser and one dedup function per source. |
