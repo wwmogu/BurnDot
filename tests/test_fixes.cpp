@@ -203,6 +203,19 @@ TEST(the_window_executable_does_not_run_commands) {
     CHECK(hint.size() >= 2 && hint[hint.size() - 2] == '\r');
 }
 
+TEST(one_instance_per_program_folder) {
+    const std::string name = burndot::single_instance_name("C:\\Tools\\BurnDot");
+    CHECK_EQ(name.rfind("Local\\BurnDot-", 0), 0u);
+    CHECK_EQ(name.size(), std::string("Local\\BurnDot-").size() + 16);
+    CHECK_EQ(name.find('\\', 6), std::string::npos);
+    // The same folder, written another way, shares the name.
+    CHECK_EQ(burndot::single_instance_name("c:/tools/burndot/"), name);
+    CHECK_EQ(burndot::single_instance_name("C:\\TOOLS\\BurnDot\\"), name);
+    // Another folder (a second copy, a worktree build) gets its own name.
+    CHECK(burndot::single_instance_name("C:\\Tools\\BurnDot2") != name);
+    CHECK(burndot::single_instance_name("D:\\Tools\\BurnDot") != name);
+}
+
 TEST(diagnose_reports_rows_tokens_and_the_latest_timestamp) {
     auto root = scratch("diagnose");
     const char* line =

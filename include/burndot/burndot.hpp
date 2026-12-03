@@ -766,6 +766,10 @@ bool write_file_atomic(const std::filesystem::path& file, std::string_view data,
 
 std::filesystem::path executable_path();
 std::filesystem::path portable_data_dir();
+// Name of the per-session mutex that keeps one burndot.exe running per program folder. Copies in
+// different folders have their own burndot-home.txt and data folder, so they may run side by side.
+// The folder is compared without regard to ASCII case, slash direction or a trailing slash.
+std::string single_instance_name(const std::filesystem::path& program_dir);
 // Reads the pointer file beside the executable. Missing file yields empty. Never creates it.
 std::filesystem::path read_saved_data_dir();
 // Writes the pointer file beside the executable. This is an explicit user choice.

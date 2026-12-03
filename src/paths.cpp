@@ -2,6 +2,7 @@
 
 #include "json_util.hpp"
 
+#include <cstdint>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
@@ -84,6 +85,25 @@ std::filesystem::path portable_data_dir() {
     const auto exe = executable_path();
     if (exe.empty()) return {};
     return exe.parent_path() / "burndot-data";
+}
+
+std::string single_instance_name(const std::filesystem::path& program_dir) {
+    std::string text = path_to_utf8(program_dir);
+    for (char& c : text) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        if (c == '/') c = '\\';
+    }
+    while (text.size() > 1 && text.back() == '\\') text.pop_back();
+    // FNV-1a: kernel object names allow no backslash after the namespace, so the path is hashed.
+    std::uint64_t hash = 14695981039346656037ULL;
+    for (const unsigned char c : text) {
+        hash ^= c;
+        hash *= 1099511628211ULL;
+    }
+    static constexpr char kHex[] = "0123456789abcdef";
+    std::string name = "Local\\BurnDot-";
+    for (int shift = 60; shift >= 0; shift -= 4) name += kHex[(hash >> shift) & 0xF];
+    return name;
 }
 
 std::filesystem::path read_saved_data_dir() {
