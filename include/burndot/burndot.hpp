@@ -188,29 +188,28 @@ private:
 
 struct DiscoverOptions {
     std::filesystem::path home;
-    std::string claude_config_dir_env;
-    std::string codex_home_env;
-    std::string grok_home_env;
-    // Pi: session dir wins, then the agent dir plus "/sessions", then PI_AGENT_DIR the same way.
-    std::string pi_session_dir_env;
-    std::string pi_agent_dir_env;
-    std::string pi_agent_alias_env;
-    // Comma-separated. Empty or whitespace means unset.
-    std::string dsh_home_env;
+    // Values of each source's environment variables, indexed by source and then by the row's
+    // env0, env1, env2 (see SourceSpec). Empty means unset. read_source_env fills them.
+    // Pi: the session dir (env0) wins, then the agent dir (env1) plus "/sessions", then env2 the same way.
+    // DeepSeek Harness: comma-separated; empty or whitespace means unset.
+    std::string env[kSourceCount][3];
     // When non-empty, these replace environment and home discovery for that source.
-    std::vector<std::filesystem::path> claude_roots;
-    std::vector<std::filesystem::path> codex_roots;
-    std::vector<std::filesystem::path> grok_roots;
-    std::vector<std::filesystem::path> pi_roots;
-    std::vector<std::filesystem::path> dsh_roots;
-    bool load_claude = true;
-    bool load_codex = true;
-    bool load_grok = true;
-    bool load_pi = true;
-    bool load_dsh = true;
+    std::vector<std::filesystem::path> roots[kSourceCount];
+    // Sources to leave out.
+    bool skip[kSourceCount] = {};
     // Called on the discover thread. The view is valid only for that call.
     std::function<void(std::string_view)> on_status;
+
+    std::vector<std::filesystem::path>& roots_of(Source source) { return roots[static_cast<int>(source)]; }
+    const std::vector<std::filesystem::path>& roots_of(Source source) const { return roots[static_cast<int>(source)]; }
+    std::string& env_of(Source source, int slot) { return env[static_cast<int>(source)][slot]; }
+    const std::string& env_of(Source source, int slot) const { return env[static_cast<int>(source)][slot]; }
+    bool loads(Source source) const { return !skip[static_cast<int>(source)]; }
+    void set_loaded(Source source, bool on) { skip[static_cast<int>(source)] = !on; }
 };
+
+// Fills options.env from each registry row's variable names; get reads one variable (empty if unset).
+void read_source_env(DiscoverOptions& options, const std::function<std::string(const char*)>& get);
 
 struct LogFile {
     std::filesystem::path path;

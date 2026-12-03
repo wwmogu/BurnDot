@@ -45,6 +45,24 @@ burndot::PriceTable prices() {
 
 }  // namespace
 
+TEST(source_env_is_read_by_the_registry_names) {
+    burndot::DiscoverOptions options;
+    burndot::read_source_env(options, [](const char* name) { return std::string("value of ") + name; });
+    CHECK_EQ(options.env_of(burndot::Source::Claude, 0), "value of CLAUDE_CONFIG_DIR");
+    CHECK_EQ(options.env_of(burndot::Source::Codex, 0), "value of CODEX_HOME");
+    CHECK_EQ(options.env_of(burndot::Source::Grok, 0), "value of GROK_HOME");
+    CHECK_EQ(options.env_of(burndot::Source::Pi, 0), "value of PI_CODING_AGENT_SESSION_DIR");
+    CHECK_EQ(options.env_of(burndot::Source::Pi, 1), "value of PI_CODING_AGENT_DIR");
+    CHECK_EQ(options.env_of(burndot::Source::Pi, 2), "value of PI_AGENT_DIR");
+    CHECK_EQ(options.env_of(burndot::Source::Dsh, 0), "value of DSH_HOME");
+    // A row with no second variable leaves that slot unset.
+    CHECK(options.env_of(burndot::Source::Claude, 1).empty());
+    // Every source is loaded unless a caller turns it off.
+    for (const auto& spec : burndot::source_registry()) CHECK(options.loads(spec.id));
+    options.set_loaded(burndot::Source::Grok, false);
+    CHECK(!options.loads(burndot::Source::Grok));
+}
+
 TEST(source_registry_keeps_the_022_mask_bits) {
     const auto registry = burndot::source_registry();
     CHECK_EQ(registry.size(), 5u);
@@ -185,11 +203,11 @@ TEST(dsh_keeps_the_newest_generation_and_an_opaque_folder_name) {
     write_file(root / "sessions" / "session-empty" / "state.sqlite", "not a log");
     burndot::DiscoverOptions options;
     options.home = root;
-    options.dsh_roots = {root};
-    options.load_claude = false;
-    options.load_codex = false;
-    options.load_grok = false;
-    options.load_pi = false;
+    options.roots_of(burndot::Source::Dsh) = {root};
+    options.set_loaded(burndot::Source::Claude, false);
+    options.set_loaded(burndot::Source::Codex, false);
+    options.set_loaded(burndot::Source::Grok, false);
+    options.set_loaded(burndot::Source::Pi, false);
     auto found = burndot::discover_logs(options);
     CHECK_EQ(found.files.size(), 1u);
     CHECK_EQ(found.files[0].path.filename().string(), "session.v4.jsonl");
@@ -413,11 +431,11 @@ TEST(pi_and_dsh_discovery_follow_env_and_skip_an_empty_home) {
                "\"usage\":{\"input\":6,\"output\":1},\"cost\":{\"total\":0.1}}\n");
     burndot::DiscoverOptions pi;
     pi.home = "/tmp/burndot-missing-home-not-created";
-    pi.pi_agent_alias_env = root.string();
-    pi.load_claude = false;
-    pi.load_codex = false;
-    pi.load_grok = false;
-    pi.load_dsh = false;
+    pi.env_of(burndot::Source::Pi, 2) = root.string();
+    pi.set_loaded(burndot::Source::Claude, false);
+    pi.set_loaded(burndot::Source::Codex, false);
+    pi.set_loaded(burndot::Source::Grok, false);
+    pi.set_loaded(burndot::Source::Dsh, false);
     auto found = burndot::discover_logs(pi);
     CHECK_EQ(found.files.size(), 1u);
     auto parsed = burndot::parse_log_file(found.files[0], 0);
@@ -489,11 +507,11 @@ TEST(each_warning_gets_its_kind_where_it_is_made) {
     write_file(base / ".claude" / "projects" / "p" / "s.jsonl", "not json\n" + claude);
     write_file(root / "not-a-folder", "x");
     burndot::LoadOptions options;
-    options.discover.claude_roots = {base / ".claude"};
-    options.discover.load_codex = false;
-    options.discover.load_grok = false;
-    options.discover.load_pi = false;
-    options.discover.load_dsh = false;
+    options.discover.roots_of(burndot::Source::Claude) = {base / ".claude"};
+    options.discover.set_loaded(burndot::Source::Codex, false);
+    options.discover.set_loaded(burndot::Source::Grok, false);
+    options.discover.set_loaded(burndot::Source::Pi, false);
+    options.discover.set_loaded(burndot::Source::Dsh, false);
     options.data_dir = root / "not-a-folder" / "data";
     options.use_cache = true;
     options.write_cache = true;

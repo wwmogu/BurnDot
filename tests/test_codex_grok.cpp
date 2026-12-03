@@ -176,9 +176,9 @@ TEST(codex_prefers_plain_jsonl_over_zst_and_sessions_over_archive) {
     write_file(root / "config.toml", "model_provider = \"secret\"\n");
 
     burndot::DiscoverOptions options;
-    options.codex_roots = {root};
-    options.load_claude = false;
-    options.load_grok = false;
+    options.roots_of(burndot::Source::Codex) = {root};
+    options.set_loaded(burndot::Source::Claude, false);
+    options.set_loaded(burndot::Source::Grok, false);
     auto found = burndot::discover_logs(options);
     CHECK_EQ(found.files.size(), 2u);
     int live_tokens = 0;
@@ -273,9 +273,9 @@ TEST(grok_resume_copy_collapses_and_discovery_reads_updates_only) {
     write_file(root / "logs" / "unified.jsonl", line);
     write_file(root / "sessions" / "abc" / "auth.json", "{\"token\":\"no\"}\n");
     burndot::DiscoverOptions options;
-    options.grok_roots = {root};
-    options.load_claude = false;
-    options.load_codex = false;
+    options.roots_of(burndot::Source::Grok) = {root};
+    options.set_loaded(burndot::Source::Claude, false);
+    options.set_loaded(burndot::Source::Codex, false);
     auto found = burndot::discover_logs(options);
     CHECK_EQ(found.files.size(), 1u);
     CHECK_EQ(found.files[0].session_id, "abc");

@@ -702,6 +702,15 @@ ZstdResult decompress_zstd(std::string_view compressed) {
     return decoded;
 }
 
+void read_source_env(DiscoverOptions& options, const std::function<std::string(const char*)>& get) {
+    for (const auto& spec : source_registry()) {
+        const char* names[3] = {spec.env0, spec.env1, spec.env2};
+        for (int slot = 0; slot < 3; ++slot) {
+            options.env[source_index(spec.id)][slot] = names[slot] && *names[slot] ? get(names[slot]) : std::string();
+        }
+    }
+}
+
 DiscoverResult discover_logs(const DiscoverOptions& options) {
     DiscoverResult result;
     result.home = path_to_utf8(options.home);
@@ -734,14 +743,14 @@ DiscoverResult discover_logs(const DiscoverOptions& options) {
              std::to_string(static_cast<int>(result.files.size()) - files_before) + " not_opened " +
              std::to_string(result.not_opened[slot]));
     };
-    if (options.load_claude) {
+    if (options.loads(Source::Claude)) {
         note("discover claude");
         WalkTick tick = make_tick("discover claude");
         const auto start = std::chrono::steady_clock::now();
         const int files_before = static_cast<int>(result.files.size());
-        std::vector<std::filesystem::path> roots = options.claude_roots;
-        if (roots.empty() && !options.claude_config_dir_env.empty()) {
-            for (const auto& part : split_list(options.claude_config_dir_env)) {
+        std::vector<std::filesystem::path> roots = options.roots_of(Source::Claude);
+        if (roots.empty() && !options.env_of(Source::Claude, 0).empty()) {
+            for (const auto& part : split_list(options.env_of(Source::Claude, 0))) {
                 roots.push_back(expand_user(part, options.home));
             }
         }
@@ -765,14 +774,14 @@ DiscoverResult discover_logs(const DiscoverOptions& options) {
         }
         finish(Source::Claude, files_before, start);
     }
-    if (options.load_codex) {
+    if (options.loads(Source::Codex)) {
         note("discover codex");
         WalkTick tick = make_tick("discover codex");
         const auto start = std::chrono::steady_clock::now();
         const int files_before = static_cast<int>(result.files.size());
-        std::vector<std::filesystem::path> roots = options.codex_roots;
-        if (roots.empty() && !options.codex_home_env.empty()) {
-            for (const auto& part : split_list(options.codex_home_env)) {
+        std::vector<std::filesystem::path> roots = options.roots_of(Source::Codex);
+        if (roots.empty() && !options.env_of(Source::Codex, 0).empty()) {
+            for (const auto& part : split_list(options.env_of(Source::Codex, 0))) {
                 roots.push_back(expand_user(part, options.home));
             }
         }
@@ -788,14 +797,14 @@ DiscoverResult discover_logs(const DiscoverOptions& options) {
         }
         finish(Source::Codex, files_before, start);
     }
-    if (options.load_grok) {
+    if (options.loads(Source::Grok)) {
         note("discover grok");
         WalkTick tick = make_tick("discover grok");
         const auto start = std::chrono::steady_clock::now();
         const int files_before = static_cast<int>(result.files.size());
-        std::vector<std::filesystem::path> roots = options.grok_roots;
-        if (roots.empty() && !options.grok_home_env.empty()) {
-            roots.push_back(expand_user(options.grok_home_env, options.home));
+        std::vector<std::filesystem::path> roots = options.roots_of(Source::Grok);
+        if (roots.empty() && !options.env_of(Source::Grok, 0).empty()) {
+            roots.push_back(expand_user(options.env_of(Source::Grok, 0), options.home));
         }
         if (roots.empty() && !options.home.empty()) roots.push_back(options.home / ".grok");
         for (const auto& root : roots) {
@@ -813,18 +822,18 @@ DiscoverResult discover_logs(const DiscoverOptions& options) {
         }
         finish(Source::Grok, files_before, start);
     }
-    if (options.load_pi) {
+    if (options.loads(Source::Pi)) {
         note("discover pi");
         WalkTick tick = make_tick("discover pi");
         const auto start = std::chrono::steady_clock::now();
         const int files_before = static_cast<int>(result.files.size());
-        std::vector<std::filesystem::path> roots = options.pi_roots;
-        if (roots.empty() && !blank_text(options.pi_session_dir_env)) {
-            roots.push_back(expand_user(trim_copy(options.pi_session_dir_env), options.home));
-        } else if (roots.empty() && !blank_text(options.pi_agent_dir_env)) {
-            roots.push_back(expand_user(trim_copy(options.pi_agent_dir_env), options.home) / "sessions");
-        } else if (roots.empty() && !blank_text(options.pi_agent_alias_env)) {
-            roots.push_back(expand_user(trim_copy(options.pi_agent_alias_env), options.home) / "sessions");
+        std::vector<std::filesystem::path> roots = options.roots_of(Source::Pi);
+        if (roots.empty() && !blank_text(options.env_of(Source::Pi, 0))) {
+            roots.push_back(expand_user(trim_copy(options.env_of(Source::Pi, 0)), options.home));
+        } else if (roots.empty() && !blank_text(options.env_of(Source::Pi, 1))) {
+            roots.push_back(expand_user(trim_copy(options.env_of(Source::Pi, 1)), options.home) / "sessions");
+        } else if (roots.empty() && !blank_text(options.env_of(Source::Pi, 2))) {
+            roots.push_back(expand_user(trim_copy(options.env_of(Source::Pi, 2)), options.home) / "sessions");
         } else if (roots.empty() && !options.home.empty()) {
             roots.push_back(options.home / ".pi" / "agent" / "sessions");
         }
@@ -835,19 +844,19 @@ DiscoverResult discover_logs(const DiscoverOptions& options) {
         }
         finish(Source::Pi, files_before, start);
     }
-    if (options.load_dsh) {
+    if (options.loads(Source::Dsh)) {
         note("discover dsh");
         WalkTick tick = make_tick("discover dsh");
         const auto start = std::chrono::steady_clock::now();
         const int files_before = static_cast<int>(result.files.size());
-        std::vector<std::filesystem::path> roots = options.dsh_roots;
-        if (roots.empty() && !blank_text(options.dsh_home_env)) {
-            for (const auto& part : split_list(options.dsh_home_env)) {
+        std::vector<std::filesystem::path> roots = options.roots_of(Source::Dsh);
+        if (roots.empty() && !blank_text(options.env_of(Source::Dsh, 0))) {
+            for (const auto& part : split_list(options.env_of(Source::Dsh, 0))) {
                 const std::string trimmed = trim_copy(part);
                 if (!blank_text(trimmed)) roots.push_back(expand_user(trimmed, options.home));
             }
         }
-        if (roots.empty() && !options.home.empty() && blank_text(options.dsh_home_env)) {
+        if (roots.empty() && !options.home.empty() && blank_text(options.env_of(Source::Dsh, 0))) {
             roots.push_back(options.home / ".dsh");
         }
         for (const auto& root : roots) {
