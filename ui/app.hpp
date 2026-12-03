@@ -275,7 +275,7 @@ void copy_wide(HWND owner, const std::wstring& text);
 void open_report();
 void relabel_documents();
 LRESULT CALLBACK choice_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam);
-void report_action(HWND hwnd, HWND edit, int id);
+void report_action(HWND hwnd, const std::wstring& text, int id);
 bool ask_custom_dates(int& from, int& until);
 
 // app_setup.cpp

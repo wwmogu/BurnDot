@@ -230,6 +230,8 @@ void SettingsWindow::handle(const kit::Event& event) {
                 update_prices();
             } else if (event.id == kRescan) {
                 host.rescan();
+            } else if (event.id == kReport) {
+                host.report();
             }
             return;
     }

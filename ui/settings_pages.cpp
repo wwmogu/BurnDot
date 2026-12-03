@@ -250,7 +250,7 @@ void SettingsWindow::build_sources(int& y) {
                                      : burndot::source_health(*scan, {}, spec.id);
         std::wstring state = label(burndot::source_health_key(health));
         if (health == burndot::SourceHealth::Ok || health == burndot::SourceHealth::Partial)
-            state += L" \u00b7 " + fill(label("filesCount"), L"{n}", std::to_wstring(row.files));
+            state += L" \u00b7 " + widen(burndot::tr_count(settings->language, "filesCount", row.files));
         kit::Caption word{{kLeft + 184, y, kRight - 72 - kLeft - 184, kRow}, state};
         word.role = health == burndot::SourceHealth::Ok        ? Role::Success
                     : health == burndot::SourceHealth::Failed  ? Role::Error
@@ -278,8 +278,9 @@ void SettingsWindow::build_sources(int& y) {
             for (const auto& dir : scan->searched) {
                 if (dir.source != spec.id) continue;
                 std::wstring where = shorten_path(widen(home_relative(dir.path, scan->home)));
-                where += L" \u00b7 " + (dir.exists ? fill(label("filesCount"), L"{n}", std::to_wstring(dir.files))
-                                             : label("healthFolderMissing"));
+                where +=
+                    L" \u00b7 " + (dir.exists ? widen(burndot::tr_count(settings->language, "filesCount", dir.files))
+                                              : label("healthFolderMissing"));
                 page.captions.push_back({{inner, y, width, 20}, where, true});
                 y += 22;
             }
@@ -344,6 +345,16 @@ void SettingsWindow::build_about(int& y) {
     y += kStep;
     page.captions.push_back(
         {{kLeft, y, kRight - kLeft, kRow}, active_dir.empty() ? label("notSaving") : shorten_path(active_dir), true});
+    y += kStep;
+    // Shows the scrubbed problem report to copy or save; nothing is sent.
+    page.captions.push_back({{kLeft, y, kFieldX - kLeft - 12, kRow}, label("reportProblem")});
+    kit::Control report;
+    report.kind = KitKind::Button;
+    report.id = kReport;
+    report.rect = {kFieldX, y, kFieldW, kRow};
+    report.text = label("reportOpen");
+    report.name = label("reportProblem");
+    page.controls.push_back(report);
     y += kStep;
 }
 

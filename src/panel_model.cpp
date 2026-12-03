@@ -175,10 +175,7 @@ std::string notice_text(const PanelNotice& notice, std::string_view language) {
         case NoticeKind::NotSaving:
             break;
     }
-    std::string text = tr(language, id);
-    const auto at = text.find("{n}");
-    if (at != std::string::npos) text.replace(at, 3, std::to_string(notice.count));
-    return text;
+    return tr_count(language, id, notice.count);
 }
 
 std::string token_share_text(std::int64_t part, std::int64_t total) {

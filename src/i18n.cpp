@@ -154,11 +154,12 @@ const Line kLines[] = {
     {"copy", "Copy", "复制"},
     {"copied", "Copied.", "已复制。"},
     {"reportProblem", "Report a problem", "报告问题"},
-    {"reportHint", "Review this report. Nothing is sent until you open the browser.",
-     "请先检查这份报告。只有当你打开浏览器时才会离开本机。"},
-    {"openIssue", "Open GitHub issue", "打开 GitHub 议题"},
-    {"reportTooLong", "The report is too long for a pre-filled link. It was copied, and a blank issue page will open.",
-     "报告太长，无法放进链接。已复制正文，将打开空白议题页。"},
+    {"reportHint", "Paths and names are removed. Nothing is sent; you copy it yourself.",
+     "路径和名字已去掉。不会发送任何内容，由你自己复制。"},
+    {"reportOpen", "Show report...", "查看报告…"},
+    {"saveReport", "Save as file...", "另存为文件…"},
+    {"openGitHub", "Open GitHub", "打开 GitHub"},
+    {"reportNotSaved", "The report could not be saved there.", "无法把报告保存到那里。"},
     {"scanStillRunning", "A scan is still running. Counts below may be incomplete.",
      "扫描仍在进行。下面的计数可能不完整。"},
     {"details", "Sources", "来源"},  // the card's footer button; opens Settings > Sources
@@ -228,11 +229,14 @@ const Line kLines[] = {
     {"segAuto", "Auto", "自动"},
     {"segTable", "Price table", "按价格表"},
     {"segLogged", "Logged only", "仅日志"},
+    {"partialLogsOne", "1 log was only partly read", "1 个日志只读取了一部分"},
     {"partialLogs", "{n} logs were only partly read", "{n} 个日志只读取了一部分"},
     {"attnUnpricedOne", "Estimate incomplete: 1 model has no price", "估算不完整：1 个模型没有价格"},
     {"attnUnpriced", "Estimate incomplete: {n} models have no price", "估算不完整：{n} 个模型没有价格"},
     {"attnPartial", "Some logs were only partly read", "部分日志只读取了一部分"},
+    {"skippedCountOne", "1 log was skipped", "1 个日志被跳过"},
     {"skippedCount", "{n} logs were skipped", "{n} 个日志被跳过"},
+    {"unpricedCountOne", "1 model has no price. Its cost shows as $0.", "1 个模型没有价格，费用显示为 $0。"},
     {"unpricedCount", "{n} models have no price. Their cost shows as $0.", "{n} 个模型没有价格，费用显示为 $0。"},
     {"scanFailedKeep", "Scan failed. Showing earlier numbers.", "扫描失败，显示的是之前的数据。"},
     {"priceBuiltin", "Prices: built-in snapshot", "价格表：内置"},
@@ -243,6 +247,7 @@ const Line kLines[] = {
     {"unknownZone", "Unknown timezone", "未知时区"},
     {"updating", "Updating…", "正在更新…"},
     {"onBall", "On ball", "显示在球上"},
+    {"filesCountOne", "1 file", "1 个文件"},
     {"filesCount", "{n} files", "{n} 个文件"},
     {"groupGeneral", "General", "常规"},
     {"groupCost", "Cost", "费用"},
@@ -281,6 +286,18 @@ const char* tr(std::string_view language, std::string_view id) {
     return id.data();
 }
 
+std::string tr_count(std::string_view language, std::string_view id, long long count) {
+    std::string text;
+    if (count == 1) {
+        const std::string one = std::string(id) + "One";
+        if (i18n_localized(one)) text = tr(language, one);
+    }
+    if (text.empty()) text = tr(language, id);
+    const auto at = text.find("{n}");
+    if (at != std::string::npos) text.replace(at, 3, std::to_string(count));
+    return text;
+}
+
 bool i18n_localized(std::string_view id) {
     for (const auto& line : kLines) {
         if (id == line.id) return line.en[0] != '\0' && line.zh[0] != '\0';
@@ -290,16 +307,16 @@ bool i18n_localized(std::string_view id) {
 
 std::span<const char* const> panel_string_ids() {
     static const char* ids[] = {
-        "capToday",     "capWeek",         "capTokens",      "capFailed",       "noLogs",       "folderMissing",
-        "noLogsYet",    "noAgentLogs",     "showFolders",    "noPrice",         "partialTag",   "est",
-        "moreModels",   "dshEstimateLine", "segAuto",        "segTable",        "segLogged",    "partialLogs",
-        "skippedCount", "unpricedCount",   "scanFailedKeep", "noUsage",         "notSaving",    "statusLabel",
-        "statusOk",     "statusNoHome",    "statusMissing",  "statusNoLogs",    "today",        "week",
-        "month",        "moreRanges",      "details",        "refresh",         "settings",     "close",
-        "chart",        "input",           "output",         "cacheRead",       "cacheWrite",   "footer",
-        "unpriced",     "tokenShare",      "inactiveCount",  "costMode",        "refreshing",   "updated",
-        "paceAbove",    "paceNear",        "paceBelow",      "attnUnpricedOne", "attnUnpriced", "attnPartial",
-        "dragHandle"};
+        "capToday",     "capWeek",         "capTokens",       "capFailed",       "noLogs",       "folderMissing",
+        "noLogsYet",    "noAgentLogs",     "showFolders",     "noPrice",         "partialTag",   "est",
+        "moreModels",   "dshEstimateLine", "segAuto",         "segTable",        "segLogged",    "partialLogs",
+        "skippedCount", "unpricedCount",   "scanFailedKeep",  "noUsage",         "notSaving",    "statusLabel",
+        "statusOk",     "statusNoHome",    "statusMissing",   "statusNoLogs",    "today",        "week",
+        "month",        "moreRanges",      "details",         "refresh",         "settings",     "close",
+        "chart",        "input",           "output",          "cacheRead",       "cacheWrite",   "footer",
+        "unpriced",     "tokenShare",      "inactiveCount",   "costMode",        "refreshing",   "updated",
+        "paceAbove",    "paceNear",        "paceBelow",       "attnUnpricedOne", "attnUnpriced", "attnPartial",
+        "dragHandle",   "partialLogsOne",  "skippedCountOne", "unpricedCountOne"};
     return ids;
 }
 
@@ -376,6 +393,8 @@ std::span<const char* const> settings_string_ids() {
                                 "dataFolder",
                                 "notSaving",
                                 "browse",
+                                "reportProblem",
+                                "reportOpen",
                                 "updatePrices",
                                 "updateConfirm",
                                 "updating",
@@ -387,6 +406,7 @@ std::span<const char* const> settings_string_ids() {
                                 "holidayEnded",
                                 "onBall",
                                 "filesCount",
+                                "filesCountOne",
                                 "groupGeneral",
                                 "groupCost",
                                 "groupBall",

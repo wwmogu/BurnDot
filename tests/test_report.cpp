@@ -522,6 +522,39 @@ TEST(source_status_and_diagnose_name_unpriced_models) {
     std::filesystem::remove_all(missing);
 }
 
+TEST(counted_strings_use_the_singular_for_one) {
+    CHECK_EQ(burndot::tr_count("en", "unpricedCount", 1), std::string("1 model has no price. Its cost shows as $0."));
+    CHECK_EQ(burndot::tr_count("en", "unpricedCount", 2),
+             std::string("2 models have no price. Their cost shows as $0."));
+    CHECK_EQ(burndot::tr_count("en", "unpricedCount", 0),
+             std::string("0 models have no price. Their cost shows as $0."));
+    CHECK_EQ(burndot::tr_count("en", "skippedCount", 1), std::string("1 log was skipped"));
+    CHECK_EQ(burndot::tr_count("en", "skippedCount", 4), std::string("4 logs were skipped"));
+    CHECK_EQ(burndot::tr_count("en", "partialLogs", 1), std::string("1 log was only partly read"));
+    CHECK_EQ(burndot::tr_count("en", "partialLogs", 3), std::string("3 logs were only partly read"));
+    CHECK_EQ(burndot::tr_count("en", "filesCount", 1), std::string("1 file"));
+    CHECK_EQ(burndot::tr_count("en", "filesCount", 12), std::string("12 files"));
+    // Chinese has one form; the singular entries repeat it.
+    CHECK_EQ(burndot::tr_count("zh", "skippedCount", 1), std::string("1 个日志被跳过"));
+    CHECK_EQ(burndot::tr_count("zh", "skippedCount", 5), std::string("5 个日志被跳过"));
+    CHECK_EQ(burndot::tr_count("zh", "unpricedCount", 1), std::string("1 个模型没有价格，费用显示为 $0。"));
+    // A string without a singular entry, or without {n}, is used as it is.
+    CHECK_EQ(burndot::tr_count("en", "inactiveCount", 1), std::string("Inactive (1)"));
+    CHECK_EQ(burndot::tr_count("en", "scanFailedKeep", 1), std::string("Scan failed. Showing earlier numbers."));
+    // Every singular entry sits in the same list as its plural, so the localization checks cover both.
+    const auto listed = [](std::span<const char* const> ids, std::string_view id) {
+        for (const char* listed_id : ids)
+            if (id == listed_id) return true;
+        return false;
+    };
+    for (const char* plural : {"partialLogs", "skippedCount", "unpricedCount", "attnUnpriced"}) {
+        CHECK(listed(burndot::panel_string_ids(), plural));
+        CHECK(listed(burndot::panel_string_ids(), std::string(plural) + "One"));
+    }
+    CHECK(listed(burndot::settings_string_ids(), "filesCount"));
+    CHECK(listed(burndot::settings_string_ids(), "filesCountOne"));
+}
+
 TEST(panel_strings_exist_in_english_and_chinese) {
     const auto ids = burndot::panel_string_ids();
     CHECK(ids.size() >= 20);
@@ -625,4 +658,35 @@ TEST(problem_report_scrubs_a_posix_home_in_other_case) {
     const std::string report = burndot::scrub_problem_report("cache /HOME/Alice/data and /home/alice\n", "/home/alice");
     CHECK(report.find("lice") == std::string::npos);
     CHECK_EQ(report, "cache <home><path> and <home>\n");
+}
+
+TEST(problem_report_never_holds_the_home_user_or_project_names_in_any_language) {
+    // What Report a problem shows, copies and saves: no home folder, user name or project folder name.
+    for (const std::string& home : {std::string("C:\\Users\\alice"), std::string("/home/alice")}) {
+        const char sep = home[0] == '/' ? '/' : '\\';
+        const std::string projects = home + sep + ".claude" + sep + "projects";
+        burndot::ScanStats scan;
+        scan.home = home;
+        scan.sources[0].source = burndot::Source::Claude;
+        scan.sources[0].files = 2;
+        scan.sources[0].status = burndot::SourceStatus::Ok;
+        scan.searched.push_back({burndot::Source::Claude, projects, true, 2});
+        scan.searched.push_back({burndot::Source::Codex, home + sep + "acme-launch" + sep + "sessions", false, 0});
+        burndot::Warning partial{projects + sep + "acme-launch" + sep + "chat.jsonl", "line 3 is cut short",
+                                 burndot::WarningKind::Partial};
+        partial.source_set = true;
+        burndot::Warning failed{home + sep + "acme-launch" + sep + "notes.txt",
+                                "cannot open " + home + sep + "acme-launch", burndot::WarningKind::Failed};
+        for (const char* language : {"en", "zh"}) {
+            const std::string report = burndot::build_problem_report(scan, {partial, failed}, language, "Windows");
+            std::string lower = report;
+            for (char& c : lower) c = (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+            CHECK(!report.empty());
+            CHECK(lower.find("alice") == std::string::npos);
+            CHECK(lower.find("users") == std::string::npos);
+            CHECK(lower.find("/home") == std::string::npos);
+            CHECK(lower.find("acme") == std::string::npos);
+            CHECK(lower.find("launch") == std::string::npos);
+        }
+    }
 }

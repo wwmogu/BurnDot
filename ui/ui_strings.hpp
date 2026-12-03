@@ -8,7 +8,6 @@ inline const char* ui_string(std::string_view language, std::string_view key) {
         const char* zh;
     };
     static constexpr Entry entries[] = {{"graphicsUnavailable", "Direct2D is not available.", "Direct2D 不可用。"},
-                                        {"issueTitle", "BurnDot problem report", "BurnDot 问题报告"},
                                         {"claudeFull", "Claude Code", "Claude Code"},
                                         {"grokFull", "Grok Build", "Grok Build"},
                                         {"dshFull", "DeepSeek Harness", "DeepSeek Harness"}};
