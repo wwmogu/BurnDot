@@ -522,6 +522,39 @@ TEST(source_status_and_diagnose_name_unpriced_models) {
     std::filesystem::remove_all(missing);
 }
 
+TEST(counted_strings_use_the_singular_for_one) {
+    CHECK_EQ(burndot::tr_count("en", "unpricedCount", 1), std::string("1 model has no price. Its cost shows as $0."));
+    CHECK_EQ(burndot::tr_count("en", "unpricedCount", 2),
+             std::string("2 models have no price. Their cost shows as $0."));
+    CHECK_EQ(burndot::tr_count("en", "unpricedCount", 0),
+             std::string("0 models have no price. Their cost shows as $0."));
+    CHECK_EQ(burndot::tr_count("en", "skippedCount", 1), std::string("1 log was skipped"));
+    CHECK_EQ(burndot::tr_count("en", "skippedCount", 4), std::string("4 logs were skipped"));
+    CHECK_EQ(burndot::tr_count("en", "partialLogs", 1), std::string("1 log was only partly read"));
+    CHECK_EQ(burndot::tr_count("en", "partialLogs", 3), std::string("3 logs were only partly read"));
+    CHECK_EQ(burndot::tr_count("en", "filesCount", 1), std::string("1 file"));
+    CHECK_EQ(burndot::tr_count("en", "filesCount", 12), std::string("12 files"));
+    // Chinese has one form; the singular entries repeat it.
+    CHECK_EQ(burndot::tr_count("zh", "skippedCount", 1), std::string("1 个日志被跳过"));
+    CHECK_EQ(burndot::tr_count("zh", "skippedCount", 5), std::string("5 个日志被跳过"));
+    CHECK_EQ(burndot::tr_count("zh", "unpricedCount", 1), std::string("1 个模型没有价格，费用显示为 $0。"));
+    // A string without a singular entry, or without {n}, is used as it is.
+    CHECK_EQ(burndot::tr_count("en", "inactiveCount", 1), std::string("Inactive (1)"));
+    CHECK_EQ(burndot::tr_count("en", "scanFailedKeep", 1), std::string("Scan failed. Showing earlier numbers."));
+    // Every singular entry sits in the same list as its plural, so the localization checks cover both.
+    const auto listed = [](std::span<const char* const> ids, std::string_view id) {
+        for (const char* listed_id : ids)
+            if (id == listed_id) return true;
+        return false;
+    };
+    for (const char* plural : {"partialLogs", "skippedCount", "unpricedCount", "attnUnpriced"}) {
+        CHECK(listed(burndot::panel_string_ids(), plural));
+        CHECK(listed(burndot::panel_string_ids(), std::string(plural) + "One"));
+    }
+    CHECK(listed(burndot::settings_string_ids(), "filesCount"));
+    CHECK(listed(burndot::settings_string_ids(), "filesCountOne"));
+}
+
 TEST(panel_strings_exist_in_english_and_chinese) {
     const auto ids = burndot::panel_string_ids();
     CHECK(ids.size() >= 20);
