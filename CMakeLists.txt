@@ -95,6 +95,7 @@ set(CORE_SOURCES
   src/report.cpp
   src/panel_model.cpp
   src/refresh_state.cpp
+  src/ball_state.cpp
   src/load.cpp
   src/i18n.cpp
   src/paths.cpp
@@ -223,6 +224,7 @@ set(TEST_SOURCES
   tests/test_fixes.cpp
   tests/test_panel_model.cpp
   tests/test_refresh_state.cpp
+  tests/test_ball_state.cpp
 )
 if(NOT WIN32)
   list(APPEND TEST_SOURCES tests/test_privacy.cpp)

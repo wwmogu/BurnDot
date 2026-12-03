@@ -16,6 +16,7 @@
 #include "burndot/burndot.hpp"
 #include "burndot/panel_layout.hpp"
 #include "burndot/refresh_state.hpp"
+#include "burndot/ball_state.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -53,7 +54,6 @@ constexpr UINT_PTR kProgressTimer = 3;
 constexpr UINT_PTR kClockTimer = 4;
 constexpr UINT_PTR kRefreshTimer = 5;
 constexpr UINT_PTR kDwellTimer = 6;
-constexpr int kAnimMs = 180;
 
 struct Snapshot {
     int generation = 0;
@@ -93,7 +93,6 @@ struct App {
     HWND detail = nullptr;
     UINT dpi = 96;
     ui::BallWindow ball_ui;
-    bool hidden = false;
     bool panel_open = false;
     bool menu_open = false;
     burndot::RefreshState refresh;
@@ -115,14 +114,7 @@ struct App {
     burndot::Summary summary;
     burndot::ScanStats stats;
     std::vector<burndot::Warning> warnings;
-    burndot::BallSpot spot{};
-    bool animating = false;
-    bool anim_hide = false;
-    int anim_elapsed = 0;
-    int anim_x0 = 0;
-    int anim_y0 = 0;
-    int anim_x1 = 0;
-    int anim_y1 = 0;
+    burndot::BallState ball_state;
     ID2D1Factory* d2d = nullptr;
     IDWriteFactory* dwrite = nullptr;
     ui::Surface ball_surface, panel_surface;
@@ -242,90 +234,71 @@ void start_refresh();
 void remember_position();
 void fill_detail();
 
-void animate_to(int x, int y, bool hiding) {
-    if (!ui::theme::client_animation()) {
-        g.animating = false;
-        g.hidden = hiding;
-        move_ball(x, y, true);
-        if (!hiding) remember_position();
-        return;
+burndot::BallInput ball_input() {
+    burndot::BallInput input;
+    input.hovering = g.ball_ui.hovering;
+    input.dragging = g.ball_ui.dragging;
+    input.panel_open = g.panel_open;
+    input.dialog_open = g.settings_ui.hwnd || g.choice_ui.hwnd;
+    input.animate = ui::theme::client_animation();
+    if (g.ball) {
+        RECT window{};
+        GetWindowRect(g.ball, &window);
+        input.window_x = window.left;
+        input.window_y = window.top;
     }
-    RECT window{};
-    GetWindowRect(g.ball, &window);
-    g.animating = true;
-    g.anim_hide = hiding;
-    g.anim_elapsed = 0;
-    g.anim_x0 = window.left;
-    g.anim_y0 = window.top;
-    g.anim_x1 = x;
-    g.anim_y1 = y;
-    SetTimer(g.ball, kAnimTimer, 16, nullptr);
+    return input;
 }
 
-void arm_hide_timer() {
+void set_timer(UINT_PTR id, burndot::TimerOp op, UINT period_ms) {
+    if (op == burndot::TimerOp::Start)
+        SetTimer(g.ball, id, period_ms, nullptr);
+    else if (op == burndot::TimerOp::Stop)
+        KillTimer(g.ball, id);
+}
+
+// Take the new ball state, then perform its effects.
+void apply_ball(const burndot::BallStep& step) {
+    g.ball_state = step.state;
     if (!g.ball) return;
-    if (!burndot::auto_hide_allowed(g.spot.docked, g.ball_ui.hovering, g.ball_ui.dragging, g.panel_open) ||
-        g.settings_ui.hwnd || g.choice_ui.hwnd || g.animating) {
-        KillTimer(g.ball, kHideTimer);
-        return;
-    }
-    SetTimer(g.ball, kHideTimer, 2000, nullptr);
-}
-
-void show_ball_fully() {
-    KillTimer(g.ball, kHideTimer);
-    if (!g.hidden && !g.anim_hide) {
+    const auto& e = step.effects;
+    set_timer(kHideTimer, e.hide_timer, burndot::kBallHideDelayMs);
+    set_timer(kDwellTimer, e.dwell_timer, burndot::kSnapDwellMs);
+    set_timer(kAnimTimer, e.anim_timer, burndot::kBallAnimStepMs);
+    if (e.move)
+        move_ball(e.x, e.y, e.repaint);
+    else if (e.repaint)
         paint_ball();
-        return;
-    }
-    g.hidden = false;
-    paint_ball();
-    animate_to(g.spot.x, g.spot.y, false);
+    if (e.remember_position) remember_position();
 }
 
-void step_animation() {
-    g.anim_elapsed += 16;
-    const int x = burndot::ease_position(g.anim_x0, g.anim_x1, g.anim_elapsed, kAnimMs);
-    const int y = burndot::ease_position(g.anim_y0, g.anim_y1, g.anim_elapsed, kAnimMs);
-    move_ball(x, y, true);
-    if (g.anim_elapsed >= kAnimMs) {
-        KillTimer(g.ball, kAnimTimer);
-        g.animating = false;
-        g.hidden = g.anim_hide;
-        move_ball(g.anim_x1, g.anim_y1, true);
-        if (!g.hidden) {
-            remember_position();
-            arm_hide_timer();
-        }
-    }
-}
+void show_ball_fully() { apply_ball(burndot::show_requested(g.ball_state, ball_input())); }
 
 void release_ball() {
     if (!g.ball) return;
-    KillTimer(g.ball, kDwellTimer);
-    KillTimer(g.ball, kHideTimer);
     POINT cursor{};
     GetCursorPos(&cursor);
     const auto work = work_of(MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST));
     RECT window{};
     GetWindowRect(g.ball, &window);
     const auto plan = burndot::plan_rest(work, window.left, window.top, ball_size_px(), 0);
-    g.hidden = false;
-    g.spot = plan.spot;
-    move_ball(plan.spot.x, plan.spot.y, true);
-    if (plan.action == burndot::RestAction::Wait)
-        SetTimer(g.ball, kDwellTimer, burndot::kSnapDwellMs, nullptr);
-    else
-        remember_position();
+    apply_ball(burndot::drag_ended(g.ball_state, plan));
 }
 
 void begin_half_hide() {
-    if (!g.ball || g.hidden ||
-        !burndot::auto_hide_allowed(g.spot.docked, g.ball_ui.hovering, g.ball_ui.dragging, g.panel_open))
-        return;
+    if (!g.ball) return;
     const auto work = work_of(MonitorFromWindow(g.ball, MONITOR_DEFAULTTONEAREST));
-    const auto hidden = burndot::half_hide_ball(work, g.spot, ball_size_px());
-    animate_to(hidden.x, hidden.y, true);
+    const auto hidden = burndot::half_hide_ball(work, g.ball_state.spot, ball_size_px());
+    apply_ball(burndot::hide_elapsed(g.ball_state, ball_input(), hidden));
+}
+
+void end_dwell() {
+    if (!g.ball) return;
+    RECT window{};
+    GetWindowRect(g.ball, &window);
+    const auto work = work_of(MonitorFromWindow(g.ball, MONITOR_DEFAULTTONEAREST));
+    const auto plan = burndot::plan_rest(work, window.left, window.top, ball_size_px(), burndot::kSnapDwellMs);
+    apply_ball(burndot::dwell_elapsed(g.ball_state, ball_input(), plan));
 }
 
 void move_ball(int x, int y, bool paint_after) {
@@ -337,8 +310,8 @@ void move_ball(int x, int y, bool paint_after) {
 }
 
 void remember_position() {
-    g.settings_data.ball_x = g.spot.x;
-    g.settings_data.ball_y = g.spot.y;
+    g.settings_data.ball_x = g.ball_state.spot.x;
+    g.settings_data.ball_y = g.ball_state.spot.y;
     if (g.data_dir.empty()) return;
     std::string error;
     burndot::save_settings(g.data_dir, g.settings_data, error);
@@ -346,11 +319,7 @@ void remember_position() {
 
 void reset_position() {
     const auto work = work_of(monitor_for_ball());
-    g.spot = burndot::default_ball(work, ball_size_px());
-    g.hidden = false;
-    KillTimer(g.ball, kHideTimer);
-    KillTimer(g.ball, kDwellTimer);
-    animate_to(g.spot.x, g.spot.y, false);
+    apply_ball(burndot::position_reset(g.ball_state, ball_input(), burndot::default_ball(work, ball_size_px())));
 }
 
 struct MonitorPick {
@@ -374,25 +343,22 @@ HMONITOR monitor_for_saved_point() {
     }
     return MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
 }
-void place_ball_from_settings() {
+burndot::BallSpot place_ball_from_settings() {
     const HMONITOR monitor = monitor_for_saved_point();
     g.dpi = dpi_for_monitor(monitor);
     const auto work = work_of(monitor);
     const int size = ball_size_px();
-    if (g.settings_data.ball_x && g.settings_data.ball_y) {
-        g.spot = burndot::restore_ball(work, *g.settings_data.ball_x, *g.settings_data.ball_y, size);
-    } else {
-        g.spot = burndot::default_ball(work, size);
-    }
+    if (g.settings_data.ball_x && g.settings_data.ball_y)
+        return burndot::restore_ball(work, *g.settings_data.ball_x, *g.settings_data.ball_y, size);
+    return burndot::default_ball(work, size);
 }
 void follow_monitors() {
     if (!g.ball) return;
-    place_ball_from_settings();
-    burndot::BallSpot placed = g.spot;
-    if (g.hidden && g.spot.docked)
-        placed = burndot::half_hide_ball(work_of(monitor_for_ball()), g.spot, ball_size_px());
+    const auto spot = place_ball_from_settings();
+    const auto hidden = burndot::half_hide_ball(work_of(monitor_for_ball()), spot, ball_size_px());
+    const auto step = burndot::layout_changed(g.ball_state, spot, hidden);
     rebuild_fonts();
-    move_ball(placed.x, placed.y, true);
+    apply_ball(step);
 }
 
 int progress_done() {
@@ -542,7 +508,8 @@ void paint_ball() {
         g.ball_surface.reset();
         return;
     }
-    const bool interactive = g.ball_ui.hovering || g.ball_ui.dragging || g.panel_open || g.ball_ui.down || !g.hidden;
+    const bool interactive =
+        g.ball_ui.hovering || g.ball_ui.dragging || g.panel_open || g.ball_ui.down || !g.ball_state.hidden;
     const int alpha = burndot::opacity_for_state(g.settings_data.opacity_percent, interactive);
     ui::BallWindow::present(g.ball, g.screen, g.ball_surface.dc, size, alpha);
 }
@@ -713,7 +680,7 @@ void show_panel(bool open) {
     g.panel_open = open;
     if (!g.panel) return;
     if (open) {
-        show_ball_fully();
+        apply_ball(burndot::panel_opened(g.ball_state, ball_input()));
         place_panel_window();
         ShowWindow(g.panel, SW_SHOW);
         SetForegroundWindow(g.panel);
@@ -724,8 +691,7 @@ void show_panel(bool open) {
     } else {
         ShowWindow(g.panel, SW_HIDE);
         KillTimer(g.ball, kClockTimer);
-        paint_ball();
-        arm_hide_timer();
+        apply_ball(burndot::panel_closed(g.ball_state, ball_input()));
     }
 }
 
@@ -1332,11 +1298,8 @@ void choose_data_dir() {
 void edit_settings() {
     g.settings_ui.show(g.ball, g.panel, monitor_for_ball(), dialog_style(), g.settings_data, g.data_dir, g.stats,
                        {persist_settings, pick_folder, prices_changed});
-    paint_ball();
-    if (g.panel_open)
-        paint_panel();
-    else
-        arm_hide_timer();
+    apply_ball(burndot::dialog_closed(g.ball_state, ball_input()));
+    if (g.panel_open) paint_panel();
 }
 
 void show_menu(HWND hwnd, bool tray) {
@@ -1457,35 +1420,20 @@ LRESULT CALLBACK ball_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
             g.dpi = HIWORD(wparam);
             rebuild_fonts();
             const auto work = work_of(monitor_for_ball());
-            g.spot = burndot::restore_ball(work, g.spot.x, g.spot.y, ball_size_px());
-            burndot::BallSpot placed = g.spot;
-            if (g.hidden && g.spot.docked) placed = burndot::half_hide_ball(work, g.spot, ball_size_px());
-            move_ball(placed.x, placed.y, true);
+            const auto& now = g.ball_state.spot;
+            const auto spot = burndot::restore_ball(work, now.x, now.y, ball_size_px());
+            apply_ball(
+                burndot::layout_changed(g.ball_state, spot, burndot::half_hide_ball(work, spot, ball_size_px())));
             return 0;
         }
         case WM_TIMER:
             if (wparam == kAnimTimer)
-                step_animation();
-            else if (wparam == kHideTimer) {
-                KillTimer(hwnd, kHideTimer);
+                apply_ball(burndot::animation_tick(g.ball_state, ball_input(), burndot::kBallAnimStepMs));
+            else if (wparam == kHideTimer)
                 begin_half_hide();
-            } else if (wparam == kDwellTimer) {
-                KillTimer(hwnd, kDwellTimer);
-                if (!g.ball_ui.dragging && g.ball) {
-                    RECT window{};
-                    GetWindowRect(g.ball, &window);
-                    const auto work = work_of(MonitorFromWindow(g.ball, MONITOR_DEFAULTTONEAREST));
-                    const auto plan =
-                        burndot::plan_rest(work, window.left, window.top, ball_size_px(), burndot::kSnapDwellMs);
-                    g.spot = plan.spot;
-                    if (plan.action == burndot::RestAction::Snap)
-                        animate_to(plan.spot.x, plan.spot.y, false);
-                    else {
-                        move_ball(plan.spot.x, plan.spot.y, true);
-                        remember_position();
-                    }
-                }
-            } else if (wparam == kProgressTimer) {
+            else if (wparam == kDwellTimer)
+                end_dwell();
+            else if (wparam == kProgressTimer) {
                 if (g.refresh.loading) {
                     paint_ball();
                     if (g.panel_open) paint_panel();
@@ -1749,29 +1697,19 @@ int run_ui(HINSTANCE instance) {
     rebuild_fonts();
     g.icon = make_icon();
     g.screen = GetDC(nullptr);
-    place_ball_from_settings();
+    g.ball_state.spot = place_ball_from_settings();
     const int size = ball_size_px();
-    g.ball_ui.begin_drag = [](HWND hwnd) {
-        KillTimer(hwnd, kHideTimer);
-        KillTimer(hwnd, kDwellTimer);
-        KillTimer(hwnd, kAnimTimer);
-        g.animating = g.anim_hide = false;
-        if (g.hidden) {
-            g.hidden = false;
-            move_ball(g.spot.x, g.spot.y, false);
-        }
-    };
-    g.ball_ui.enter = [] {
-        if (g.hidden) show_ball_fully();
-    };
-    g.ball_ui.leave = arm_hide_timer;
+    g.ball_ui.begin_drag = [](HWND) { apply_ball(burndot::drag_started(g.ball_state, ball_input())); };
+    g.ball_ui.enter = [] { apply_ball(burndot::pointer_entered(g.ball_state, ball_input())); };
+    g.ball_ui.leave = [] { apply_ball(burndot::pointer_left(g.ball_state, ball_input())); };
     g.ball_ui.click = [] { show_panel(!g.panel_open); };
     g.ball_ui.move = [](int x, int y) { move_ball(x, y, true); };
     g.ball_ui.drop = release_ball;
     g.ball_ui.repaint = paint_ball;
     g.ball_ui.app_proc = ball_proc;
     g.ball = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW, L"BurnDotBall", trw("title").c_str(),
-                             WS_POPUP, g.spot.x, g.spot.y, size, size, nullptr, nullptr, instance, &g.ball_ui);
+                             WS_POPUP, g.ball_state.spot.x, g.ball_state.spot.y, size, size, nullptr, nullptr, instance,
+                             &g.ball_ui);
     ui::accessible_property(g.ball, nullptr, ROLE_SYSTEM_PUSHBUTTON);
     g.card.activate = activate_panel;
     g.card.repaint = paint_panel;
@@ -1833,7 +1771,7 @@ int run_ui(HINSTANCE instance) {
     }
     paint_ball();
     ShowWindow(g.ball, SW_SHOW);
-    arm_hide_timer();
+    apply_ball(burndot::ball_started(g.ball_state, ball_input()));
     SetTimer(g.ball, kProgressTimer, 150, nullptr);
     SetTimer(g.ball, kRefreshTimer, 60000, nullptr);
     start_refresh();
