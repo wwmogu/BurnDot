@@ -216,9 +216,7 @@ struct Cache {
         const std::string name = path_to_utf8(log.path.filename());
         const bool compressed = name.size() >= 4 && (name.compare(name.size() - 4, 4, ".zst") == 0 ||
                                                      name.compare(name.size() - 4, 4, ".ZST") == 0);
-        // Only Claude and Grok rows are self-contained. Pi and DeepSeek Harness carry session state on earlier lines.
-        const bool tail_source = log.source == Source::Claude || log.source == Source::Grok;
-        if (tail_source && !compressed && log.size > it->second.size && it->second.size > 0) {
+        if (source_spec(log.source).tail_reads && !compressed && log.size > it->second.size && it->second.size > 0) {
             prepared.kind = Prepared::Kind::Tail;
             prepared.offset = it->second.size;
             prepared.records = it->second.records;
@@ -522,15 +520,11 @@ LoadOutput load_usage(const LoadOptions& options) {
         auto publish = [&](bool recent_done, bool done) {
             if (!options.on_snapshot) return;
             std::vector<Warning> ignored;
-            std::vector<UsageRecord> view = dedup_claude(raw[0]);
-            auto codex = dedup_codex(raw[1], ignored);
-            auto grok = dedup_grok(raw[2]);
-            auto pi = dedup_pi(raw[static_cast<int>(Source::Pi)]);
-            auto dsh = dedup_dsh(raw[static_cast<int>(Source::Dsh)]);
-            view.insert(view.end(), std::make_move_iterator(codex.begin()), std::make_move_iterator(codex.end()));
-            view.insert(view.end(), std::make_move_iterator(grok.begin()), std::make_move_iterator(grok.end()));
-            view.insert(view.end(), std::make_move_iterator(pi.begin()), std::make_move_iterator(pi.end()));
-            view.insert(view.end(), std::make_move_iterator(dsh.begin()), std::make_move_iterator(dsh.end()));
+            std::vector<UsageRecord> view;
+            for (const auto& spec : source_registry()) {
+                auto rows = spec.dedup(raw[source_index(spec.id)], ignored);
+                view.insert(view.end(), std::make_move_iterator(rows.begin()), std::make_move_iterator(rows.end()));
+            }
             ScanUpdate update;
             update.recent_complete = recent_done;
             update.done = done;
@@ -565,19 +559,11 @@ LoadOutput load_usage(const LoadOptions& options) {
             }
         }
 
-        output.records = dedup_claude(std::move(raw[0]));
-        auto codex = dedup_codex(std::move(raw[1]), output.warnings);
-        auto grok = dedup_grok(std::move(raw[2]));
-        auto pi = dedup_pi(std::move(raw[static_cast<int>(Source::Pi)]));
-        auto dsh = dedup_dsh(std::move(raw[static_cast<int>(Source::Dsh)]));
-        output.records.insert(output.records.end(), std::make_move_iterator(codex.begin()),
-                              std::make_move_iterator(codex.end()));
-        output.records.insert(output.records.end(), std::make_move_iterator(grok.begin()),
-                              std::make_move_iterator(grok.end()));
-        output.records.insert(output.records.end(), std::make_move_iterator(pi.begin()),
-                              std::make_move_iterator(pi.end()));
-        output.records.insert(output.records.end(), std::make_move_iterator(dsh.begin()),
-                              std::make_move_iterator(dsh.end()));
+        for (const auto& spec : source_registry()) {
+            auto rows = spec.dedup(std::move(raw[source_index(spec.id)]), output.warnings);
+            output.records.insert(output.records.end(), std::make_move_iterator(rows.begin()),
+                                  std::make_move_iterator(rows.end()));
+        }
         output.scan.unpriced_models = collect_unpriced_models(output.records, output.prices);
         for (const auto& record : output.records) {
             auto& scan = output.scan.sources[static_cast<int>(record.source)];
