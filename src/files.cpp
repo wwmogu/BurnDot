@@ -369,12 +369,12 @@ int collect_codex_home(const std::filesystem::path& home, std::vector<LogFile>& 
     return skipped;
 }
 
-std::string read_file_bytes(const std::filesystem::path& path, std::uintmax_t offset, bool& rejected_tail,
-                            std::string& error) {
-    rejected_tail = false;
+// Opens a regular log file read-only (no symlinks, no reparse points, no credential-like names) and
+// returns it with its length. Returns nullptr and sets error otherwise.
+FILE* open_log(const std::filesystem::path& path, std::int64_t& length, std::string& error) {
     if (blocked_path(path)) {
         error = "Refusing to read a credential-like path";
-        return {};
+        return nullptr;
     }
 #if defined(_WIN32)
     const std::wstring api_path = win_api_path(path);
@@ -382,7 +382,7 @@ std::string read_file_bytes(const std::filesystem::path& path, std::uintmax_t of
     if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY) ||
         (attributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
         error = "Refusing to read a non-regular file or a symlink";
-        return {};
+        return nullptr;
     }
     // _wfopen_s denies write sharing, which fails on a log that an agent still holds open for appending.
     FILE* file = _wfsopen(api_path.c_str(), L"rb", _SH_DENYNO);
@@ -390,34 +390,43 @@ std::string read_file_bytes(const std::filesystem::path& path, std::uintmax_t of
     struct stat info;
     if (lstat(path.c_str(), &info) != 0 || S_ISLNK(info.st_mode) || !S_ISREG(info.st_mode)) {
         error = "Refusing to read a non-regular file or a symlink";
-        return {};
+        return nullptr;
     }
     FILE* file = std::fopen(path.c_str(), "rb");
 #endif
     if (!file) {
         error = "Could not open file";
-        return {};
+        return nullptr;
     }
 #if defined(_WIN32)
     if (_fseeki64(file, 0, SEEK_END) != 0) {
         std::fclose(file);
         error = "Could not read file";
-        return {};
+        return nullptr;
     }
-    const auto length = _ftelli64(file);
+    length = _ftelli64(file);
 #else
     if (fseeko(file, 0, SEEK_END) != 0) {
         std::fclose(file);
         error = "Could not read file";
-        return {};
+        return nullptr;
     }
-    const auto length = ftello(file);
+    length = ftello(file);
 #endif
     if (length < 0) {
         std::fclose(file);
         error = "Could not read file";
-        return {};
+        return nullptr;
     }
+    return file;
+}
+
+std::string read_file_bytes(const std::filesystem::path& path, std::uintmax_t offset, bool& rejected_tail,
+                            std::string& error) {
+    rejected_tail = false;
+    std::int64_t length = 0;
+    FILE* file = open_log(path, length, error);
+    if (!file) return {};
     if (offset > static_cast<std::uintmax_t>(length)) {
         std::fclose(file);
         rejected_tail = true;
@@ -944,11 +953,209 @@ DiscoverResult discover_logs(const DiscoverOptions& options) {
     return result;
 }
 
+namespace {
+
+// A line longer than this is skipped. It bounds the memory a streamed log can take.
+constexpr std::size_t kMaxLineBytes = 64ull * 1024ull * 1024ull;
+constexpr std::size_t kReadChunk = 1024ull * 1024ull;
+
+// Cuts a byte stream into lines the way for_each_line cuts a string: a leading UTF-8 BOM is dropped,
+// a trailing '\r' is removed, empty lines are not passed on but still counted, and an unterminated
+// last line is passed on by finish().
+template <typename Fn>
+class LineSplitter {
+public:
+    explicit LineSplitter(Fn fn) : fn_(std::move(fn)) {}
+
+    void push(const char* data, std::size_t size) {
+        std::size_t index = 0;
+        while (index < size) {
+            const void* found = std::memchr(data + index, '\n', size - index);
+            const std::size_t end = found ? static_cast<std::size_t>(static_cast<const char*>(found) - data) : size;
+            if (!skipping_) {
+                pending_.append(data + index, end - index);
+                if (pending_.size() > kMaxLineBytes) {
+                    too_long.push_back(line_);
+                    pending_.clear();
+                    pending_.shrink_to_fit();
+                    skipping_ = true;
+                }
+            }
+            if (!found) break;
+            if (!skipping_) emit();
+            skipping_ = false;
+            pending_.clear();
+            ++line_;
+            index = end + 1;
+        }
+    }
+
+    void finish() {
+        if (!skipping_ && !pending_.empty()) emit();
+        pending_.clear();
+    }
+
+    std::vector<int> too_long;
+
+private:
+    void emit() {
+        std::string_view row = pending_;
+        if (line_ == 1 && row.size() >= 3 && static_cast<unsigned char>(row[0]) == 0xEF &&
+            static_cast<unsigned char>(row[1]) == 0xBB && static_cast<unsigned char>(row[2]) == 0xBF) {
+            row.remove_prefix(3);
+        }
+        if (!row.empty() && row.back() == '\r') row.remove_suffix(1);
+        if (!row.empty()) fn_(line_, row);
+    }
+
+    Fn fn_;
+    std::string pending_;
+    bool skipping_ = false;
+    int line_ = 1;
+};
+
+// Reads a Codex log (plain or zstd) as a stream, so neither the file nor its decompressed text is ever
+// held whole: Codex rollouts can be several hundred megabytes. Memory is bounded by the longest line.
+ParseResult stream_codex_file(const LogFile& file, const std::string& shown, bool compressed) {
+    ParseResult result;
+    std::string error;
+    std::int64_t length = 0;
+    FILE* handle = open_log(file.path, length, error);
+    if (!handle) {
+        result.unread = true;
+        result.warnings.push_back({shown, error, WarningKind::Skipped});
+        return result;
+    }
+#if defined(_WIN32)
+    const int rewound = _fseeki64(handle, 0, SEEK_SET);
+#else
+    const int rewound = fseeko(handle, 0, SEEK_SET);
+#endif
+    if (rewound != 0) {
+        std::fclose(handle);
+        result.unread = true;
+        result.warnings.push_back({shown, "Could not read file", WarningKind::Skipped});
+        return result;
+    }
+    CodexParser parser(shown, file.mtime_unix_ms);
+    auto feed = [&parser](int line_no, std::string_view line) { parser.line(line_no, line); };
+    LineSplitter<decltype(feed)> lines(feed);
+    std::vector<char> chunk(kReadChunk);
+    bool read_failed = false;
+    std::uint64_t produced = 0;
+    std::string zstd_error;
+    std::uint64_t dropped = 0;
+
+    if (!compressed) {
+        while (true) {
+            const std::size_t n = std::fread(chunk.data(), 1, chunk.size(), handle);
+            if (n > 0) {
+                lines.push(chunk.data(), n);
+                produced += n;
+            }
+            if (n < chunk.size()) {
+                read_failed = std::ferror(handle) != 0;
+                break;
+            }
+        }
+    } else {
+        ZSTD_DCtx* context = ZSTD_createDCtx();
+        if (!context) {
+            std::fclose(handle);
+            result.unread = true;
+            result.warnings.push_back(
+                {shown, "Could not decompress zstd log: could not create a zstd decoder", WarningKind::Skipped});
+            return result;
+        }
+        std::vector<char> out(ZSTD_DStreamOutSize());
+        std::uint64_t consumed = 0;       // compressed bytes handed to the decoder so far
+        std::uint64_t last_complete = 0;  // compressed offset just after the last complete frame
+        std::size_t last_result = 0;
+        bool failed = false;
+        while (!failed) {
+            const std::size_t n = std::fread(chunk.data(), 1, chunk.size(), handle);
+            if (n == 0) {
+                read_failed = std::ferror(handle) != 0;
+                break;
+            }
+            ZSTD_inBuffer input{chunk.data(), n, 0};
+            // A full output buffer can leave decoded bytes inside the decoder, so call again until it
+            // returns less than a full buffer, even after the input is used up.
+            bool output_full = false;
+            while (input.pos < input.size || output_full) {
+                ZSTD_outBuffer output{out.data(), out.size(), 0};
+                const std::size_t before = input.pos;
+                last_result = ZSTD_decompressStream(context, &output, &input);
+                if (ZSTD_isError(last_result)) {
+                    zstd_error = ZSTD_getErrorName(last_result);
+                    const std::uint64_t at = last_complete > 0 ? last_complete : consumed + before;
+                    dropped = static_cast<std::uint64_t>(length) - at;
+                    if (dropped == 0) dropped = static_cast<std::uint64_t>(length) - (consumed + input.pos);
+                    failed = true;
+                    break;
+                }
+                if (output.pos > 0) {
+                    lines.push(out.data(), output.pos);
+                    produced += output.pos;
+                }
+                output_full = output.pos == output.size;
+                if (last_result == 0) last_complete = consumed + input.pos;
+            }
+            consumed += n;
+        }
+        // Every byte was read but the last frame did not end.
+        if (!failed && !read_failed && last_result != 0) {
+            zstd_error = "truncated zstd frame";
+            dropped = static_cast<std::uint64_t>(length) - last_complete;
+            if (dropped == 0) dropped = static_cast<std::uint64_t>(length);
+        }
+        ZSTD_freeDCtx(context);
+    }
+    std::fclose(handle);
+
+    if (read_failed && produced == 0) {
+        result.unread = true;
+        result.warnings.push_back({shown, "Could not read file", WarningKind::Skipped});
+        return result;
+    }
+    if (!zstd_error.empty() && produced == 0) {
+        result.unread = true;
+        result.warnings.push_back({shown, "Could not decompress zstd log: " + zstd_error, WarningKind::Skipped});
+        return result;
+    }
+    lines.finish();
+    if (read_failed) result.warnings.push_back({shown, "Could not read the end of the file", WarningKind::Partial});
+    if (!zstd_error.empty()) {
+        result.warnings.push_back({shown,
+                                   "zstd frame ended early; dropped " + std::to_string(dropped) + " compressed bytes",
+                                   WarningKind::Partial});
+    }
+    for (const int line : lines.too_long) {
+        result.warnings.push_back(
+            {shown, "Line " + std::to_string(line) + ": longer than 64MB, skipped", WarningKind::Skipped});
+    }
+    ParseResult parsed = parser.finish();
+    parsed.warnings.insert(parsed.warnings.begin(), result.warnings.begin(), result.warnings.end());
+    return parsed;
+}
+
+}  // namespace
+
 ParseResult parse_log_file(const LogFile& file, std::uintmax_t offset) {
     ParseResult result;
     const std::string shown = path_to_utf8(file.path);
     const auto name = lower_copy(path_to_utf8(file.path.filename()));
     const bool compressed = ends_with(name, ".jsonl.zst") || ends_with(name, ".jsonl.zstd");
+    if (file.source == Source::Codex && offset == 0) {
+        ParseResult streamed = stream_codex_file(file, shown, compressed);
+        for (auto& warning : streamed.warnings) {
+            if (!warning.source_set) {
+                warning.source = file.source;
+                warning.source_set = true;
+            }
+        }
+        return streamed;
+    }
     if (offset > 0 && compressed) {
         result.rejected_tail = true;
         result.warnings.push_back({shown, "Tail is not on a line boundary", WarningKind::Info});

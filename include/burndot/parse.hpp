@@ -6,6 +6,7 @@
 #include "burndot/record.hpp"
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -14,6 +15,22 @@ namespace burndot {
 
 ParseResult parse_claude_jsonl(std::string_view text, std::string project, std::string path, std::int64_t fallback_ms);
 ParseResult parse_codex_jsonl(std::string_view text, std::string path, std::int64_t fallback_ms);
+// The Codex parser fed one line at a time, so a log can be read as a stream without holding the whole
+// file in memory. parse_codex_jsonl is this parser fed from a string.
+class CodexParser {
+public:
+    CodexParser(std::string path, std::int64_t fallback_ms);
+    ~CodexParser();
+    CodexParser(const CodexParser&) = delete;
+    CodexParser& operator=(const CodexParser&) = delete;
+    // line_no counts from 1, as for_each_line numbers lines; line has no line break.
+    void line(int line_no, std::string_view line);
+    ParseResult finish();
+
+private:
+    struct State;
+    std::unique_ptr<State> state_;
+};
 ParseResult parse_grok_jsonl(std::string_view text, std::string session_id, std::string path, std::int64_t fallback_ms);
 ParseResult parse_pi_jsonl(std::string_view text, std::string project, std::string path, std::int64_t fallback_ms);
 ParseResult parse_dsh_jsonl(std::string_view text, std::string project, std::string session_id, std::string path,
