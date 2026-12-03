@@ -4,6 +4,7 @@
 // the window layer translates and draws.
 
 #include "burndot/ball_readout.hpp"
+#include "burndot/geometry.hpp"
 #include "burndot/record.hpp"
 #include "burndot/report.hpp"
 #include "burndot/scan.hpp"
@@ -61,6 +62,10 @@ struct PanelModel {
     bool show_caption = true;
     int progress_done = 0;
     int progress_total = 0;
+    // Set by the window layer, not by build_panel_model: the ball is parked (or sliding to park) half
+    // outside `ball_tucked_edge`, so it shows only its mark or state sign, in the half that stays visible.
+    bool ball_tucked = false;
+    ScreenEdge ball_tucked_edge = ScreenEdge::Right;
     double hero_cost = 0;
     std::int64_t hero_tokens = 0;
     bool hero_estimated = false;

@@ -8,6 +8,11 @@
 // Each scene is drawn in English and Chinese at 100% and 150% scale, in the dark and the light
 // palette whatever the Windows app mode is, as <scene>-<language>-<percent>-<dark|light>-card.png and
 // <scene>-<language>-<percent>-<dark|light>-ball.png.
+// Card and ball scenes: many-rows (the cost face), no-usage, empty (no logs), loading (first scan) and
+// failed. Ball-only scenes, which have no card picture: tokens (the tokens face), long-cost, attention,
+// refreshing, and docked-left, docked-right, docked-top, docked-right-failed, docked-right-loading and
+// docked-right-empty. A docked ball is parked half outside that screen edge; its picture is the whole
+// 64 DIP window, of which only the half away from the edge is on screen.
 // Windows high contrast mode changes the colours, exactly as it does in the app.
 
 #include "ball_window.hpp"
@@ -29,6 +34,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <windows.h>
@@ -56,7 +62,10 @@ struct Scene {
     burndot::PanelModelInput input;
     bool loading = false;
     bool failed = false;
-    bool chart = false;  // The 14-day chart has bars only where the scene has usage.
+    bool chart = false;      // The 14-day chart has bars only where the scene has usage.
+    bool ball_only = false;  // Draw only the ball.
+    bool tucked = false;     // The ball is half hidden at `edge`.
+    burndot::ScreenEdge edge = burndot::ScreenEdge::Right;
 };
 
 burndot::AgentUsage agent(burndot::Source source, std::vector<std::pair<const char*, std::int64_t>> models,
@@ -148,6 +157,49 @@ std::vector<Scene> scenes() {
     failed.failed = true;
     failed.chart = true;
     out.push_back(failed);
+
+    Scene tokens{"tokens", many.input};
+    tokens.input.face = burndot::BallFace::TodayTokens;
+    tokens.ball_only = true;
+    out.push_back(tokens);
+
+    // A long value is drawn smaller rather than cut.
+    Scene long_cost{"long-cost", many.input};
+    long_cost.input.today = bucket({agent(Source::Claude, {{"claude-sonnet-4-5", 908'000'000}}, 1.1)});
+    long_cost.ball_only = true;
+    out.push_back(long_cost);
+
+    // A model with no price used today.
+    Scene attention{"attention", many.input};
+    auto unpriced = agent(Source::Codex, {{"example-new-model", 400'000}}, 0);
+    unpriced.model_breakdowns[0].missing_pricing = true;
+    attention.input.today = bucket({agent(Source::Claude, {{"claude-sonnet-4-5", 2'600'000}}, 1.1), unpriced});
+    attention.ball_only = true;
+    out.push_back(attention);
+
+    // A scan after the first one keeps the numbers and shows its progress.
+    Scene refreshing{"refreshing", many.input};
+    refreshing.input.loading = true;
+    refreshing.input.progress_done = 48;
+    refreshing.input.progress_total = 120;
+    refreshing.ball_only = true;
+    out.push_back(refreshing);
+
+    for (const auto& [name, edge] :
+         {std::pair{"docked-left", burndot::ScreenEdge::Left}, std::pair{"docked-right", burndot::ScreenEdge::Right},
+          std::pair{"docked-top", burndot::ScreenEdge::Top}}) {
+        Scene docked{name, many.input};
+        docked.ball_only = docked.tucked = true;
+        docked.edge = edge;
+        out.push_back(docked);
+    }
+    for (const auto& [name, input] :
+         {std::pair{"docked-right-failed", failed.input}, std::pair{"docked-right-loading", loading.input},
+          std::pair{"docked-right-empty", empty.input}}) {
+        Scene docked{name, input};
+        docked.ball_only = docked.tucked = true;
+        out.push_back(docked);
+    }
     return out;
 }
 
@@ -253,6 +305,8 @@ int wmain(int argc, wchar_t** argv) {
             for (const auto& scene : scenes()) {
                 const auto days = recent_days(scene.chart);
                 auto model = burndot::build_panel_model(scene.input);
+                model.ball_tucked = scene.tucked;
+                model.ball_tucked_edge = scene.edge;
                 const auto layout = card_layout(model);
                 ui::PanelWindow panel;
                 panel.layout(layout);
@@ -265,21 +319,24 @@ int wmain(int argc, wchar_t** argv) {
                         const std::string stem = std::string(scene.name) + "-" + language + "-" +
                                                  std::to_string(dpi * 100 / 96) + (light ? "-light" : "-dark");
                         ui::BrushCache colors;
-                        const bool card_ok = renderer.shoot(
-                            out_dir / (stem + "-card.png"), layout.width + 2 * ui::theme::shadow,
-                            layout.height + 2 * ui::theme::shadow, dpi, [&](ID2D1RenderTarget& target) {
-                                ui::CardScene card{
-                                    model, layout, days,          settings,    burndot::PanelPeriod::ThisWeek,
-                                    age,   0,      scene.loading, scene.failed};
-                                ui::paint_card(target, renderer.dwrite.p, panel, colors, card,
-                                               {{fonts.body, fonts.detail, fonts.tag}, fonts.title, fonts.hero});
-                            });
+                        bool card_ok = true;
+                        if (!scene.ball_only)
+                            card_ok = renderer.shoot(
+                                out_dir / (stem + "-card.png"), layout.width + 2 * ui::theme::shadow,
+                                layout.height + 2 * ui::theme::shadow, dpi, [&](ID2D1RenderTarget& target) {
+                                    ui::CardScene card{
+                                        model, layout, days,          settings,    burndot::PanelPeriod::ThisWeek,
+                                        age,   0,      scene.loading, scene.failed};
+                                    ui::paint_card(target, renderer.dwrite.p, panel, colors, card,
+                                                   {{fonts.body, fonts.detail, fonts.tag}, fonts.title, fonts.hero});
+                                });
                         const bool ball_ok = renderer.shoot(
                             out_dir / (stem + "-ball.png"), ui::theme::ball_dip, ui::theme::ball_dip, dpi,
                             [&](ID2D1RenderTarget& target) {
                                 ui::BallWindow::paint(target, model, fonts.ball, fonts.ball_caption, value, caption);
                             });
-                        for (const bool ok : {card_ok, ball_ok}) ok ? ++written : ++failures;
+                        if (!scene.ball_only) card_ok ? ++written : ++failures;
+                        ball_ok ? ++written : ++failures;
                         if (!card_ok || !ball_ok) std::fprintf(stderr, "failed: %s\n", stem.c_str());
                     }
                 }

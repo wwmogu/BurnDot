@@ -1,4 +1,5 @@
 #include "ball_window.hpp"
+#include "bite_mark.hpp"
 #include "theme.hpp"
 #include "utf.hpp"
 #include "view_text.hpp"
@@ -9,6 +10,27 @@
 
 namespace ui {
 namespace {
+// The ball's layout, in DIPs inside its 64 DIP window.
+constexpr D2D1_POINT_2F kCenter{32, 32};
+constexpr float kFaceRadius = 30;
+constexpr D2D1_POINT_2F kMarkCenter{32, 12};
+constexpr float kMarkDiameter = 9;
+constexpr D2D1_POINT_2F kValueCenter{32, 31};
+constexpr D2D1_POINT_2F kLoneValueCenter{32, 34};  // the scan percent, which has no caption
+constexpr D2D1_POINT_2F kCaptionCenter{32, 46};
+constexpr float kValueWidth = 46;    // the face is at least 54 DIP wide from y 22 to 40
+constexpr float kCaptionWidth = 40;  // and at least 46 DIP wide from y 40 to 51
+constexpr float kValueMinSize = 9;
+constexpr float kCaptionMinSize = 7;
+constexpr float kArcRadius = 28;  // just inside the rim
+constexpr float kArcWidth = 2;
+// Half hidden, the sign sits this far from the screen edge, in the middle of the visible half.
+constexpr float kTuckedInset = 14;
+constexpr float kTuckedWidth = 24;
+constexpr float kTuckedMarkDiameter = 11;  // alone on the face, the mark can be a little larger
+// Cap height of Segoe UI as a share of the font size (1434 / 2048 units). Microsoft YaHei UI is close.
+constexpr float kCapHeight = 0.7f;
+
 void progress_arc(ID2D1RenderTarget& rt, ID2D1Brush* brush, float radius, float degrees) {
     if (degrees <= 0.5f) return;
     ID2D1Factory* factory = nullptr;
@@ -21,15 +43,80 @@ void progress_arc(ID2D1RenderTarget& rt, ID2D1Brush* brush, float radius, float 
     if (SUCCEEDED(path->Open(&sink))) {
         const float sweep = std::min(degrees, 359.0f);
         const float angle = -1.5707963f + sweep * 3.14159265f / 180.0f;
-        sink->BeginFigure({32, 32 - radius}, D2D1_FIGURE_BEGIN_HOLLOW);
-        sink->AddArc(D2D1::ArcSegment({32 + radius * std::cos(angle), 32 + radius * std::sin(angle)}, {radius, radius},
-                                      0, D2D1_SWEEP_DIRECTION_CLOCKWISE,
+        sink->BeginFigure({kCenter.x, kCenter.y - radius}, D2D1_FIGURE_BEGIN_HOLLOW);
+        sink->AddArc(D2D1::ArcSegment({kCenter.x + radius * std::cos(angle), kCenter.y + radius * std::sin(angle)},
+                                      {radius, radius}, 0, D2D1_SWEEP_DIRECTION_CLOCKWISE,
                                       sweep > 180 ? D2D1_ARC_SIZE_LARGE : D2D1_ARC_SIZE_SMALL));
         sink->EndFigure(D2D1_FIGURE_END_OPEN);
-        if (SUCCEEDED(sink->Close())) rt.DrawGeometry(path, brush, 2.5f);
+        if (SUCCEEDED(sink->Close())) rt.DrawGeometry(path, brush, kArcWidth);
         sink->Release();
     }
     path->Release();
+}
+
+IDWriteFactory* text_factory() {
+    static IDWriteFactory* const factory = [] {
+        IDWriteFactory* created = nullptr;
+        DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
+                            reinterpret_cast<IUnknown**>(&created));
+        return created;
+    }();
+    return factory;
+}
+
+// One line of text with its cap height centred on `center`. Text wider than `max_width` is drawn
+// smaller, down to `min_size`, and only then clipped. The baseline sits on a whole device pixel.
+void fitted_text(ID2D1RenderTarget& rt, ID2D1Brush* brush, IDWriteTextFormat* font, std::wstring_view text,
+                 D2D1_POINT_2F center, float max_width, float min_size) {
+    IDWriteFactory* factory = text_factory();
+    if (!factory || !font || text.empty()) return;
+    constexpr float box = 400;  // the format centres the line in the box
+    const auto length = static_cast<UINT32>(text.size());
+    IDWriteTextLayout* layout = nullptr;
+    if (FAILED(factory->CreateTextLayout(text.data(), length, font, box, box, &layout))) return;
+    float size = font->GetFontSize();
+    DWRITE_TEXT_METRICS metrics{};
+    layout->GetMetrics(&metrics);
+    if (metrics.width > max_width && size > min_size) {
+        size = std::max(min_size, size * max_width / metrics.width);
+        layout->SetFontSize(size, {0, length});
+        layout->GetMetrics(&metrics);
+    }
+    DWRITE_LINE_METRICS line{};
+    UINT32 lines = 0;
+    layout->GetLineMetrics(&line, 1, &lines);
+    float dpi_x = 96, dpi_y = 96;
+    rt.GetDpi(&dpi_x, &dpi_y);
+    const float pixel = 96.f / dpi_y;
+    const float baseline = std::round((center.y + kCapHeight * size / 2) / pixel) * pixel;
+    const D2D1_POINT_2F origin{center.x - box / 2, baseline - metrics.top - line.baseline};
+    rt.PushAxisAlignedClip(
+        {center.x - max_width / 2, center.y - 2 * size, center.x + max_width / 2, center.y + 2 * size},
+        D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    rt.DrawTextLayout(origin, layout, brush);
+    rt.PopAxisAlignedClip();
+    layout->Release();
+}
+
+// The face while the ball is parked half outside a screen edge: no text that the edge would cut,
+// only one sign in the middle of the visible half, upright at every edge. A failed scan, no logs
+// and a first scan keep their sign; everything else shows the mark.
+void paint_tucked(ID2D1RenderTarget& rt, ID2D1SolidColorBrush* brush, const burndot::PanelModel& model,
+                  IDWriteTextFormat* font, std::wstring_view value) {
+    using burndot::BallVisual;
+    using burndot::ScreenEdge;
+    const float near_edge = kCenter.x - kFaceRadius + kTuckedInset;
+    const float far_edge = kCenter.x + kFaceRadius - kTuckedInset;
+    const D2D1_POINT_2F spot = model.ball_tucked_edge == ScreenEdge::Right  ? D2D1_POINT_2F{near_edge, kCenter.y}
+                               : model.ball_tucked_edge == ScreenEdge::Left ? D2D1_POINT_2F{far_edge, kCenter.y}
+                                                                            : D2D1_POINT_2F{kCenter.x, far_edge};
+    if (model.ball == BallVisual::Failed || model.ball == BallVisual::NoLogs || model.ball == BallVisual::Scanning) {
+        brush->SetColor(D2D1::ColorF(theme::color(model.ball == BallVisual::Failed ? Role::Error : Role::Ink)));
+        fitted_text(rt, brush, font, value, spot, kTuckedWidth, kValueMinSize);
+        return;
+    }
+    brush->SetColor(D2D1::ColorF(theme::color(Role::Accent)));
+    draw_bite_mark(rt, brush, spot, kTuckedMarkDiameter);
 }
 }  // namespace
 
@@ -110,39 +197,46 @@ bool BallWindow::contains(int x, int y, int extent) {
 
 std::wstring ball_value_text(const burndot::PanelModel& model) {
     if (model.ball == burndot::BallVisual::Failed) return L"!";
-    if (model.ball == burndot::BallVisual::NoLogs) return L"—";
+    if (model.ball == burndot::BallVisual::NoLogs) return L"\u2013";  // en dash
     if (model.ball == burndot::BallVisual::Scanning) {
-        if (model.progress_total <= 0) return L"…";
+        if (model.progress_total <= 0) return L"\u2026";
         return std::to_wstring(model.progress_done * 100 / std::max(model.progress_total, 1)) + L"%";
     }
     if (model.ball_show_tokens) return widen(burndot::compact_count(model.ball_tokens));
-    std::string money = money_short(model.ball_cost);
-    if (model.ball_approximate) money.insert(money.begin(), '~');
-    return widen(money);
+    // Every cost is an estimate, so the cost face always says "about".
+    return L"\u2248" + widen(money_short(model.ball_cost));
 }
 
 void BallWindow::paint(ID2D1RenderTarget& rt, const burndot::PanelModel& model, IDWriteTextFormat* font,
                        IDWriteTextFormat* caption_font, std::wstring_view value, std::wstring_view caption) {
     using burndot::BallVisual;
-    const bool scanning = model.ball == BallVisual::Scanning || model.ball == BallVisual::Refreshing;
-    const auto ring = model.ball == BallVisual::Failed               ? Role::Error
-                      : scanning || model.ball == BallVisual::NoLogs ? Role::Border
-                                                                     : Role::Success;
     ID2D1SolidColorBrush* brush = nullptr;
-    if (FAILED(rt.CreateSolidColorBrush(D2D1::ColorF(theme::color(Role::SurfaceRaised)), &brush))) return;
-    const D2D1_ELLIPSE face{{32, 32}, 30, 30};
+    if (FAILED(rt.CreateSolidColorBrush(D2D1::ColorF(theme::color(Role::Surface)), &brush))) return;
+    // The face and its hairline. The state is told by the signs and words on the face, not by colour.
+    const D2D1_ELLIPSE face{kCenter, kFaceRadius, kFaceRadius};
     rt.FillEllipse(face, brush);
-    brush->SetColor(D2D1::ColorF(theme::color(ring)));
+    brush->SetColor(D2D1::ColorF(theme::color(Role::Border)));
     rt.DrawEllipse(face, brush, theme::high_contrast() ? 2.f : theme::skin.metrics.ball_rim_width);
+    if (model.ball_tucked) {
+        paint_tucked(rt, brush, model, font, value);
+        brush->Release();
+        return;
+    }
     brush->SetColor(D2D1::ColorF(theme::color(Role::Accent)));
+    draw_bite_mark(rt, brush, kMarkCenter, kMarkDiameter);
+    const bool scanning = model.ball == BallVisual::Scanning || model.ball == BallVisual::Refreshing;
     if (scanning && model.progress_total > 0)
-        progress_arc(rt, brush, 30,
+        progress_arc(rt, brush, kArcRadius,
                      359.f * static_cast<float>(model.progress_done) / static_cast<float>(model.progress_total));
     if (model.ball == BallVisual::Attention) rt.FillEllipse({{53.21f, 10.79f}, 4, 4}, brush);
+    brush->SetColor(D2D1::ColorF(theme::color(model.ball == BallVisual::Failed ? Role::Error : Role::Ink)));
+    fitted_text(rt, brush, font, value, model.show_caption ? kValueCenter : kLoneValueCenter, kValueWidth,
+                kValueMinSize);
+    if (model.show_caption) {
+        brush->SetColor(D2D1::ColorF(theme::color(Role::InkMuted)));
+        fitted_text(rt, brush, caption_font, caption, kCaptionCenter, kCaptionWidth, kCaptionMinSize);
+    }
     brush->Release();
-    Canvas canvas(&rt);
-    canvas.text(value, font, {4, model.show_caption ? 16.f : 4.f, 60, model.show_caption ? 40.f : 60.f}, Role::Ink);
-    if (model.show_caption) canvas.text(caption, caption_font, {6, 36, 58, 52}, Role::InkMuted);
 }
 
 void BallWindow::present(HWND hwnd, HDC screen, HDC surface, int extent, int opacity_percent) {

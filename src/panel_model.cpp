@@ -116,7 +116,7 @@ PanelModel build_panel_model(const PanelModelInput& input) {
 
     if (input.scan_failed || !input.error_text.empty()) {
         model.ball = BallVisual::Failed;
-        model.show_caption = false;
+        model.ball_caption_key = "capFailed";
     } else if (input.loading && !input.have_update) {
         model.ball = BallVisual::Scanning;
         model.show_caption = false;
