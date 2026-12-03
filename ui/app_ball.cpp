@@ -8,7 +8,7 @@ namespace app {
 burndot::BallInput ball_input() {
     burndot::BallInput input;
     input.hovering = g.ball_ui.hovering;
-    input.dragging = g.ball_ui.dragging;
+    input.dragging = g.ball_ui.dragging || g.pair_dragging;
     input.panel_open = g.panel_open;
     input.dialog_open = g.settings_ui.hwnd || g.choice_ui.hwnd;
     input.menu_open = g.menu_open;
@@ -68,11 +68,89 @@ burndot::MonitorRects other_monitors(HMONITOR current) {
     return others.rects;
 }
 
+namespace {
+bool dragging_now() { return g.ball_ui.dragging || g.pair_dragging; }
+
+void capture_card_offset() {
+    if (!g.panel_open || !g.panel || !g.ball) return;
+    RECT ball{}, card{};
+    GetWindowRect(g.ball, &ball);
+    GetWindowRect(g.panel, &card);
+    g.card_offset = {card.left - ball.left, card.top - ball.top};
+}
+}  // namespace
+
+void press_ball() {
+    apply_ball(burndot::drag_started(g.ball_state, ball_input()));
+    capture_card_offset();
+}
+
+void begin_pair_drag() {
+    if (!g.ball) return;
+    g.pair_dragging = true;
+    apply_ball(burndot::drag_started(g.ball_state, ball_input()));
+    RECT ball{};
+    GetWindowRect(g.ball, &ball);
+    g.pair_ball_origin = {ball.left, ball.top};
+    g.pair_last = {0, 0};
+    capture_card_offset();
+}
+
+void move_pair(int dx, int dy) {
+    if (!g.pair_dragging) return;
+    g.pair_last = {dx, dy};
+    move_ball(g.pair_ball_origin.x + dx, g.pair_ball_origin.y + dy, true);
+}
+
+void end_pair_drag() {
+    if (!g.pair_dragging) return;
+    release_ball();
+}
+
+void card_dpi_changed() {
+    if (dragging_now())
+        capture_card_offset();
+    else if (g.panel_open)
+        place_panel_window();
+}
+
+void ball_dpi_changed(UINT dpi) {
+    g.dpi = dpi;
+    rebuild_fonts();
+    if (dragging_now()) {
+        // Keep the grabbed point under the pointer: resize around it, then measure the rest of the drag
+        // from here. The ball is placed for good on drop.
+        POINT cursor{};
+        GetCursorPos(&cursor);
+        RECT window{};
+        GetWindowRect(g.ball, &window);
+        const int old_size = std::max<int>(window.right - window.left, 1);
+        const int size = ball_size_px();
+        const int x = cursor.x - MulDiv(cursor.x - window.left, size, old_size);
+        const int y = cursor.y - MulDiv(cursor.y - window.top, size, old_size);
+        SetWindowPos(g.ball, nullptr, x, y, size, size, SWP_NOACTIVATE | SWP_NOZORDER);
+        if (g.ball_ui.dragging) g.ball_ui.rebase_drag(g.ball);
+        if (g.pair_dragging) g.pair_ball_origin = {x - g.pair_last.x, y - g.pair_last.y};
+        capture_card_offset();
+        paint_ball();
+        return;
+    }
+    const HMONITOR monitor = monitor_for_ball();
+    const auto work = work_of(monitor);
+    const auto& now = g.ball_state.spot;
+    const auto spot = burndot::restore_ball(work, other_monitors(monitor), now.x, now.y, ball_size_px());
+    apply_ball(burndot::layout_changed(g.ball_state, spot, burndot::half_hide_ball(work, spot, ball_size_px())));
+}
+
 void release_ball() {
     if (!g.ball) return;
+    // A drag from the card rests the ball on the monitor under the ball, not under the pointer.
+    const bool from_card = g.pair_dragging;
+    g.pair_dragging = false;
     POINT cursor{};
     GetCursorPos(&cursor);
-    const HMONITOR monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
+    const HMONITOR monitor = from_card ? MonitorFromWindow(g.ball, MONITOR_DEFAULTTONEAREST)
+                                       : MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
     const auto work = work_of(monitor);
     RECT window{};
     GetWindowRect(g.ball, &window);
@@ -103,7 +181,13 @@ void move_ball(int x, int y, bool paint_after) {
     const int size = ball_size_px();
     SetWindowPos(g.ball, z_order(), x, y, size, size, SWP_NOACTIVATE);
     if (paint_after) paint_ball();
-    if (g.panel_open) place_panel_window();
+    if (!g.panel_open) return;
+    // During a drag the card keeps its side and offset; on drop it is placed again.
+    if (dragging_now())
+        SetWindowPos(g.panel, nullptr, x + g.card_offset.x, y + g.card_offset.y, 0, 0,
+                     SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER);
+    else
+        place_panel_window();
 }
 
 void remember_position() {

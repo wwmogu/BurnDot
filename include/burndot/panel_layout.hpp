@@ -17,6 +17,7 @@ enum class PanelHit : int {
     Refresh = 2,
     Settings = 3,
     Close = 4,
+    Header = 5,  // the empty part of the header; dragging it moves the ball and the card (not a focus box)
     RangeToday = 10,
     RangeWeek = 11,
     RangeMonth = 12,

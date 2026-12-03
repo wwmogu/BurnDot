@@ -66,6 +66,7 @@ const Line kLines[] = {
     {"applyFolderFirst", "Apply the new data folder first. Prices are saved in the folder BurnDot is using.",
      "请先应用新的数据文件夹。价格会保存到 BurnDot 正在使用的文件夹。"},
     {"close", "Close", "关闭"},
+    {"dragHandle", "Card header: drag to move the ball and the card", "卡片标题栏：拖动可同时移动小球和卡片"},
     {"weekStarts", "Week starts", "一周开始于"},
     {"monday", "Monday", "周一"},
     {"sunday", "Sunday", "周日"},
@@ -282,7 +283,7 @@ std::span<const char* const> panel_string_ids() {
         "month",        "moreRanges",      "details",        "refresh",      "settings",   "close",
         "chart",        "input",           "output",         "cacheRead",    "cacheWrite", "footer",
         "unpriced",     "tokenShare",      "inactiveCount",  "costMode",     "refreshing", "updated",
-        "paceAbove",    "paceNear",        "paceBelow"};
+        "paceAbove",    "paceNear",        "paceBelow",      "dragHandle"};
     return ids;
 }
 

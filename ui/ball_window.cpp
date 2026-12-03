@@ -414,7 +414,7 @@ LRESULT CALLBACK BallWindow::proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 POINT now{};
                 GetCursorPos(&now);
                 const int dx = now.x - self->pointer_origin.x, dy = now.y - self->pointer_origin.y;
-                if (!self->dragging && burndot::pointer_is_drag(dx, dy, 4)) self->dragging = true;
+                if (!self->dragging && past_drag_threshold(hwnd, dx, dy)) self->dragging = true;
                 if (self->dragging) self->move(self->window_origin.x + dx, self->window_origin.y + dy);
             }
             return 0;
@@ -449,6 +449,13 @@ LRESULT CALLBACK BallWindow::proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         default:
             return self->app_proc(hwnd, msg, wp, lp);
     }
+}
+
+void BallWindow::rebase_drag(HWND hwnd) {
+    GetCursorPos(&pointer_origin);
+    RECT window{};
+    GetWindowRect(hwnd, &window);
+    window_origin = {window.left, window.top};
 }
 
 bool BallWindow::contains(int x, int y, int extent) {

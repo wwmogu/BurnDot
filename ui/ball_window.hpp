@@ -19,6 +19,9 @@ public:
     static void paint(ID2D1RenderTarget&, const burndot::PanelModel&, IDWriteTextFormat* value_font,
                       IDWriteTextFormat* caption_font, std::wstring_view value, std::wstring_view caption);
     static void present(HWND, HDC screen, HDC surface, int extent, int opacity_percent);
+    // During a drag, measure further moves from where the pointer and the window are now (after the
+    // window was resized for a new DPI), so the grabbed point stays under the pointer.
+    void rebase_drag(HWND);
 
 private:
     POINT pointer_origin{}, window_origin{};

@@ -146,17 +146,9 @@ LRESULT CALLBACK ball_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
             if (ui::access_wm_getobject(hwnd, wparam, lparam, result)) return result;
             break;
         }
-        case WM_DPICHANGED: {
-            g.dpi = HIWORD(wparam);
-            rebuild_fonts();
-            const HMONITOR monitor = monitor_for_ball();
-            const auto work = work_of(monitor);
-            const auto& now = g.ball_state.spot;
-            const auto spot = burndot::restore_ball(work, other_monitors(monitor), now.x, now.y, ball_size_px());
-            apply_ball(
-                burndot::layout_changed(g.ball_state, spot, burndot::half_hide_ball(work, spot, ball_size_px())));
+        case WM_DPICHANGED:
+            ball_dpi_changed(HIWORD(wparam));
             return 0;
-        }
         case WM_TIMER:
             if (wparam == kAnimTimer)
                 apply_ball(burndot::animation_tick(g.ball_state, ball_input(), burndot::kBallAnimStepMs));
@@ -344,7 +336,7 @@ int run_ui(HINSTANCE instance) {
     g.screen = GetDC(nullptr);
     g.ball_state.spot = place_ball_from_settings();
     const int size = ball_size_px();
-    g.ball_ui.begin_drag = [](HWND) { apply_ball(burndot::drag_started(g.ball_state, ball_input())); };
+    g.ball_ui.begin_drag = [](HWND) { press_ball(); };
     g.ball_ui.enter = [] { apply_ball(burndot::pointer_entered(g.ball_state, ball_input())); };
     g.ball_ui.leave = [] { apply_ball(burndot::pointer_left(g.ball_state, ball_input())); };
     g.ball_ui.click = [] { show_panel(!g.panel_open); };
@@ -357,6 +349,10 @@ int run_ui(HINSTANCE instance) {
                              &g.ball_ui);
     ui::accessible_property(g.ball, nullptr, ROLE_SYSTEM_PUSHBUTTON);
     g.card.activate = activate_panel;
+    g.card.drag_begin = begin_pair_drag;
+    g.card.drag_move = move_pair;
+    g.card.drag_end = end_pair_drag;
+    g.card.dpi_changed = card_dpi_changed;
     g.card.repaint = paint_panel;
     g.card.copy_text = [] {
         prepare_card();
