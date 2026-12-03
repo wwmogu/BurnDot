@@ -705,6 +705,8 @@ TEST(the_builtin_price_date_and_model_vendors) {
     CHECK_EQ(burndot::model_vendor("example-model"), std::string_view());
     CHECK_EQ(burndot::model_vendor("llama-4"), std::string_view());
     CHECK(burndot::cn_holiday_first_year() <= burndot::cn_holiday_last_year());
+}
+
 TEST(problem_report_drops_folder_names_that_are_not_plain_ascii_words) {
     // Paths whose folder names start with a non-ASCII letter or punctuation, or hold spaces (#201).
     struct Case {
