@@ -21,6 +21,7 @@ Added:
 
 Fixed:
 
+- Windows: screen readers named every notice on the card "{n} logs were only partly read", with the number left out, whatever the notice said. Each notice is now named with the text the card shows for it, count filled in, in the UI language.
 - Windows: the card's notices and the Settings source list now use the singular for a count of one: "1 model has no price. Its cost shows as $0.", "1 log was skipped", "1 log was only partly read" and "1 file" instead of "1 models have no price", "1 logs ..." and "1 files".
 - The problem report kept the folder names under a Windows home folder, such as a project folder in a log path (`<home>\.claude\projects\<project>\...`). The rest of such a path is now removed like any other full path.
 - Windows: for a `skin.json` that starts with a byte order mark, the Settings line for a JSON syntax error, extra text, a comment or a bad number gave a byte position 3 too small. Positions now count from the start of the file, as `docs/skins.md` says.
