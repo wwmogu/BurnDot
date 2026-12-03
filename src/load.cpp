@@ -163,31 +163,6 @@ struct Cache {
         }
     }
 
-    void take(const LogFile& log, std::vector<UsageRecord>& into, std::vector<Warning>& warnings) {
-        const std::string key = path_to_utf8(log.path);
-        if (enabled) {
-            if (auto it = files.find(key);
-                it != files.end() && it->second.size == log.size && it->second.mtime_ns == log.mtime_ns) {
-                for (const auto& warning : it->second.warnings) warnings.push_back(warning);
-                into.insert(into.end(), it->second.records.begin(), it->second.records.end());
-                return;
-            }
-        }
-        ParseResult parsed = parse_log_file(log);
-        warnings.insert(warnings.end(), parsed.warnings.begin(), parsed.warnings.end());
-        if (enabled) {
-            CachedFile cached;
-            cached.size = log.size;
-            cached.mtime_ns = log.mtime_ns;
-            cached.records = parsed.records;
-            cached.warnings = parsed.warnings;
-            files[key] = cached;
-            dirty = true;
-        }
-        into.insert(into.end(), std::make_move_iterator(parsed.records.begin()),
-                    std::make_move_iterator(parsed.records.end()));
-    }
-
     void retain(const std::vector<LogFile>& logs) {
         if (!enabled || !write) return;
         std::unordered_map<std::string, CachedFile> next;
