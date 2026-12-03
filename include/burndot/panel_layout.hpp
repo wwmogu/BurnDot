@@ -58,6 +58,8 @@ struct PanelLayout {
     DipRect row_viewport;
     int row_content_height = 0;
     DipRect chart;
+    // The "no usage in this period" line under the totals; empty unless the model shows it.
+    DipRect no_usage;
     bool show_chart = true;
     int row_height = 44;
     int row_extra = 64;
@@ -98,6 +100,10 @@ inline PanelLayout layout_panel(const PanelModel& model, int expanded_row, int a
         push(static_cast<int>(PanelHit::ModeLogged), left + (seg_w + 4) * 2, y, inner_w - (seg_w + 4) * 2, 26);
         y += 26 + 10;
         y += 56;
+        if (model.show_no_usage) {
+            layout.no_usage = DipRect{left, y - 2, inner_w, 16};
+            y += 18;
+        }
         y += 8;
         const int rows_top = y;
         int content = 0;

@@ -270,6 +270,24 @@ TEST(the_panel_layout_fits_and_does_not_overlap) {
     }
 }
 
+TEST(the_no_usage_line_has_its_own_space_above_the_rows) {
+    burndot::PanelModel model;
+    for (int i = 0; i < burndot::kSourceCount; ++i) {
+        burndot::PanelModelRow row;
+        row.source = static_cast<burndot::Source>(i);
+        row.status = burndot::SourceStatus::Ok;
+        model.rows.push_back(row);
+    }
+    const auto plain = burndot::layout_panel(model, -1, 900);
+    CHECK_EQ(plain.no_usage.h, 0);
+    model.show_no_usage = true;
+    const auto quiet = burndot::layout_panel(model, -1, 900);
+    CHECK(quiet.no_usage.h > 0);
+    CHECK(quiet.no_usage.inside(quiet.width, quiet.height));
+    CHECK(quiet.no_usage.bottom() + 8 <= quiet.rows[0].y);
+    CHECK_EQ(quiet.rows[0].y - plain.rows[0].y, quiet.height - plain.height);
+}
+
 TEST(pick_monitor_uses_the_saved_point_and_filter_zones_prefers_prefixes) {
     const std::vector<burndot::WorkArea> areas{{0, 0, 1920, 1080}, {1920, 0, 3440, 1440}};
     CHECK_EQ(burndot::pick_monitor(2000, 40, areas), 1);
