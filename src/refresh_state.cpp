@@ -26,7 +26,6 @@ RefreshStep snapshot_arrived(const RefreshState& state, const SnapshotArrival& a
     RefreshState& next = step.state;
     next.scan_failed = arrival.scan_failed;
     next.failed = arrival.scan_failed || arrival.summary_error || shown_error;
-    next.partial = arrival.recent && !arrival.done;
     if (arrival.done) {
         next.loading = false;
         if (!arrival.scan_failed && !arrival.summary_error) {

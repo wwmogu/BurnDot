@@ -58,7 +58,6 @@ constexpr UINT_PTR kDwellTimer = 6;
 struct Snapshot {
     int generation = 0;
     bool done = false;
-    bool recent = false;
     bool failed = false;
     burndot::Summary summary;
     burndot::ScanStats stats;
@@ -701,7 +700,6 @@ void apply_snapshot() {
     burndot::SnapshotArrival arrival;
     arrival.generation = snapshot->generation;
     arrival.done = snapshot->done;
-    arrival.recent = snapshot->recent;
     arrival.scan_failed = snapshot->stats.failed;
     arrival.summary_error = !snapshot->summary.error.empty();
     arrival.shown_summary_error = !g.summary.error.empty();
@@ -815,7 +813,6 @@ void start_refresh() {
             auto* snapshot = new Snapshot;
             snapshot->generation = generation;
             snapshot->done = true;
-            snapshot->recent = true;
             snapshot->stats = loaded.scan;
             snapshot->warnings = loaded.warnings;
             snapshot->summary = burndot::summarize_current(loaded.records, loaded.prices, report, now);
