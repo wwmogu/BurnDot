@@ -130,7 +130,8 @@ std::wstring detail_text() {
         text += burndot::tr(g.settings_data.language, "scanStillRunning");
         text += "\r\n\r\n";
     }
-    text += burndot::format_diagnose(g.stats, g.warnings, g.settings_data.language);
+    // Scrubbed like a problem report: this text is shown and copied, and a copy is often pasted in public.
+    text += burndot::format_diagnose_scrubbed(g.stats, g.warnings, g.settings_data.language);
     if (text.empty()) {
         text = std::string(burndot::tr(g.settings_data.language, "scanStillRunning")) + "\r\n";
     }

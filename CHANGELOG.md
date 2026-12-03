@@ -10,6 +10,7 @@ Added:
 
 Fixed:
 
+- Windows: the Details window showed, and its **Copy** button copied, the diagnostics with the home folder, log folders and warning paths in full, so pasting it into a public issue leaked the Windows user name. It now shows and copies the same scrubbed text as **Report a problem** (`<home>`, `<path>`, `<user>`).
 - Codex: a rollout log larger than 512 MB (plain, or a `.jsonl.zst` that decompresses past 512 MB) was skipped, so its usage was not counted, and forks of it could not strip the copied parent history and counted it twice. Codex logs are now read as a stream, a chunk at a time, so they are counted at any size with memory bounded by the longest line; a line longer than 64 MB is skipped with a warning.
 - Antigravity: Claude models that Antigravity names with a thinking level (for example `claude-opus-5-5-medium`) had no price and counted as $0. They are now priced as the base model, like Gemini models already were.
 - Windows: the card's "No usage in this period." line no longer sits squeezed against the first source row; the card makes room for it.

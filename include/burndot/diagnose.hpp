@@ -20,6 +20,9 @@ struct IssueLink {
 std::string format_diagnose(const ScanStats& scan, const std::vector<Warning>& warnings, std::string_view language);
 // Replaces the home directory, other absolute paths, the home's last segment, and transcript-like lines.
 std::string scrub_problem_report(std::string_view text, std::string_view home);
+// The diagnose text with the same scrubbing as a problem report. The GUI shows and copies only this.
+std::string format_diagnose_scrubbed(const ScanStats& scan, const std::vector<Warning>& warnings,
+                                     std::string_view language);
 std::string build_problem_report(const ScanStats& scan, const std::vector<Warning>& warnings, std::string_view language,
                                  std::string_view os_name);
 // If the pre-filled URL would be longer than limit, url is the blank issue page and prefilled is false.
