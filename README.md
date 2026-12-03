@@ -161,6 +161,7 @@ The unit tests use synthetic logs only. On Windows run them with `ctest --test-d
 - Codex `config.toml` is never read, so a service tier set only there is treated as standard unless the log records it.
 - Pi's `cacheWrite1h` is not priced separately.
 - Large Codex logs: a `.jsonl.zst` file that decompresses to more than 512 MB is skipped with a warning, so its usage is not counted. This is a known issue.
+- Windows: BurnDot loads DLLs only from System32, so a DLL planted next to the program is never loaded. A third-party input method that runs inside BurnDot (for example Sogou, QQ, WeChat or Baidu input) may then miss its own helper DLLs, and typing into the Settings window may not work with it. Microsoft Pinyin was checked and works. This is a known issue; please report it if it affects you.
 
 ## Contributing, security, license
 
