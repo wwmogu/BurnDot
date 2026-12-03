@@ -212,11 +212,14 @@ Rules:
 
 ## Common tasks
 
-**Add a log source.** Add the enum value and registry row (`Source`, `kSourceCount`, `kSources` in
-`src/names.cpp`), a parser and dedup function in a new `src/<name>.cpp`, discovery in
-`discover_logs` (`src/files.cpp`), the dispatch in `parse_log_file`, the dedup call in
-`src/load.cpp`, a label in `src/i18n.cpp`, synthetic tests, and a row in the README source tables.
-`settings.json` stores a bit mask per source, so existing bit positions must not move.
+**Add a log source.** Add the enum value (`Source`, `kSourceCount`) and one registry row in
+`kSources` (`src/names.cpp`): its key, label, mask bit, cost rule, environment variables, and its
+parse, dedup and discover functions. Write the parser and dedup in a new `src/<name>.cpp` and the
+discover function next to the others in `src/files.cpp`, which holds the folder-walking helpers, and
+declare all three in `include/burndot/burndot.hpp`. Then add a label in `src/i18n.cpp`, synthetic
+tests, a CLI path flag if wanted, and a row in the README source tables. `parse_log_file`,
+`discover_logs` and `load_usage` loop over the registry and need no change. `settings.json` stores a
+bit mask per source, so existing bit positions must not move.
 
 **Add a setting.** Add the field to `Settings`, read and write it in `src/paths.cpp`, add the control
 in `ui/settings_window.cpp`, and add its strings as described above.
