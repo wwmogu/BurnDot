@@ -155,6 +155,29 @@ PanelModel build_panel_model(const PanelModelInput& input) {
     return model;
 }
 
+std::string notice_text(const PanelNotice& notice, std::string_view language) {
+    const char* id = "notSaving";
+    switch (notice.kind) {
+        case NoticeKind::PartialLogs:
+            id = "partialLogs";
+            break;
+        case NoticeKind::SkippedLogs:
+            id = "skippedCount";
+            break;
+        case NoticeKind::UnpricedModels:
+            id = "unpricedCount";
+            break;
+        case NoticeKind::ScanFailed:
+            id = "scanFailedKeep";
+            break;
+        case NoticeKind::BadSetting:
+            return notice.detail;
+        case NoticeKind::NotSaving:
+            break;
+    }
+    return tr_count(language, id, notice.count);
+}
+
 std::string token_share_text(std::int64_t part, std::int64_t total) {
     if (part <= 0 || total <= 0) return "0%";
     // long double keeps the ratio exact enough for counts far beyond any real total.

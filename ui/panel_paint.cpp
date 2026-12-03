@@ -33,29 +33,6 @@ const char* extra_label(burndot::PanelPeriod p) {
             return "moreRanges";
     }
 }
-std::wstring notice_text(const burndot::PanelNotice& n, std::string_view lang) {
-    using K = burndot::NoticeKind;
-    const char* id = "notSaving";
-    switch (n.kind) {
-        case K::PartialLogs:
-            id = "partialLogs";
-            break;
-        case K::SkippedLogs:
-            id = "skippedCount";
-            break;
-        case K::UnpricedModels:
-            id = "unpricedCount";
-            break;
-        case K::ScanFailed:
-            id = "scanFailedKeep";
-            break;
-        case K::BadSetting:
-            return widen(n.detail);
-        case K::NotSaving:
-            break;
-    }
-    return widen(burndot::tr_count(lang, id, n.count));
-}
 // The size of the icon font (ui::create_text_formats): its glyphs are about this many DIPs across, and
 // the pixel style draws its icons near that size.
 constexpr float icon_glyph_dips = 13;
@@ -429,7 +406,7 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
             pixel::draw_icon(rt, c.brush(Role::Warning), burndot::PixelIcon::Warning, center(sign), icon_glyph_dips);
         else
             c.centered(L"", font.icon, sign, Role::Warning);
-        c.aligned(notice_text(m.notices[i], s.settings.language), font.row.body,
+        c.aligned(widen(burndot::notice_text(m.notices[i], s.settings.language)), font.row.body,
                   {b.left + 30, b.top, b.right - 8, b.bottom}, Role::Warning, DWRITE_TEXT_ALIGNMENT_LEADING);
     }
 
