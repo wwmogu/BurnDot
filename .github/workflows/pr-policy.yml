@@ -27,9 +27,11 @@ jobs:
         run: |
           # Closing keywords GitHub understands, followed by #N or this repository's issue URL.
           # GitHub ignores keywords inside HTML comments, fenced code blocks and inline code, so strip
-          # those first: pasted test output or examples in code must not count as links.
+          # those first: pasted test output or examples in code must not count as links. Inline code
+          # stops at a blank line, as in GitHub's Markdown, so a stray backtick cannot hide a keyword in a
+          # later paragraph.
           refs=$(printf '%s' "$PR_BODY" \
-            | perl -0pe 's/<!--.*?-->//gs; s/^[ \t]*(`{3,}|~{3,}).*?(?:^[ \t]*\1[`~]*[ \t\r]*$|\z)//gms; s/(`+).+?\1//gs' \
+            | perl -0pe 's/<!--.*?-->//gs; s/^[ \t]*(`{3,}|~{3,}).*?(?:^[ \t]*\1[`~]*[ \t\r]*$|\z)//gms; s/(`+)(?:(?!\n[ \t\r]*\n).)+?\1//gs' \
             | grep -oiE "(close[sd]?|fix(e[sd])?|resolve[sd]?):?[[:space:]]+(#|https://github\.com/${REPO}/issues/)[0-9]+" \
             | grep -oE '[0-9]+$' | sort -un || true)
           if [ -z "$refs" ]; then
