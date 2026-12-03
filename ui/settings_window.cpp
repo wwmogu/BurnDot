@@ -238,7 +238,7 @@ void SettingsWindow::show(HWND owner, HWND panel, HMONITOR monitor, const Dialog
     hwnd = CreateWindowExW(ex, L"BurnDotSettings", label("settings").c_str(), flags, r.x, r.y, r.w, r.h, owner,
                            nullptr, instance, this);
     if (!hwnd) return;
-    dark_caption(hwnd);
+    themed_caption(hwnd);
     font = CreateFontW(-pixels(15, dpi), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
                        CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, theme::family(data.language == "zh"));
     create_fields(
@@ -365,17 +365,11 @@ LRESULT CALLBACK SettingsWindow::proc(HWND window, UINT msg, WPARAM wp, LPARAM l
     auto& area = self->scroll;
     switch (msg) {
         case WM_CTLCOLORSTATIC:
-            if (reinterpret_cast<HWND>(lp) == self->zone_error) {
-                auto dc = reinterpret_cast<HDC>(wp);
-                SetTextColor(dc, RGB(232, 93, 76));
-                SetBkColor(dc, RGB(31, 35, 42));
-                SetDCBrushColor(dc, RGB(31, 35, 42));
-                return reinterpret_cast<LRESULT>(GetStockObject(DC_BRUSH));
-            }
-            return dark_field(wp);
+            if (reinterpret_cast<HWND>(lp) == self->zone_error) return themed_field(wp, Role::Error);
+            return themed_field(wp);
         case WM_CTLCOLORLISTBOX:
         case WM_CTLCOLOREDIT:
-            return dark_field(wp);
+            return themed_field(wp);
         case WM_ERASEBKGND:
             return erase_dialog(window, wp);
         case WM_SIZE:

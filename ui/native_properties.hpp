@@ -1,22 +1,25 @@
 #pragma once
+#include "theme.hpp"
 #include <bit>
 #include <windows.h>
 #include <oleacc.h>
 #include <dwmapi.h>
 
 namespace ui {
-inline void dark_caption(HWND w) {
-    const BOOL enabled = TRUE;
+// A dark title bar with the dark palette, a light one with the light palette.
+inline void themed_caption(HWND w) {
+    const BOOL enabled = theme::light() ? FALSE : TRUE;
     const auto dll = LoadLibraryExW(L"dwmapi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!dll) return;
     const auto set = std::bit_cast<decltype(&DwmSetWindowAttribute)>(GetProcAddress(dll, "DwmSetWindowAttribute"));
     if (set) set(w, 20, &enabled, sizeof(enabled));
     FreeLibrary(dll);
 }
-inline LRESULT dark_field(WPARAM wp) {
+// Colours for a native edit, list or static control (WM_CTLCOLOR*).
+inline LRESULT themed_field(WPARAM wp, Role text = Role::Ink) {
     auto dc = reinterpret_cast<HDC>(wp);
-    constexpr auto bg = RGB(31, 35, 42);
-    SetTextColor(dc, RGB(239, 242, 246));
+    const auto bg = theme::colorref(Role::SurfaceRaised);
+    SetTextColor(dc, theme::colorref(text));
     SetBkColor(dc, bg);
     SetDCBrushColor(dc, bg);
     return reinterpret_cast<LRESULT>(GetStockObject(DC_BRUSH));

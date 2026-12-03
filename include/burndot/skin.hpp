@@ -6,7 +6,9 @@
 
 #include "burndot/source.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 
@@ -65,31 +67,59 @@ struct Skin {
     SkinMetrics metrics;
 };
 
-// The built-in skin reproduces the look BurnDot has had so far.
+// The built-in skin: BITE, a quiet near-neutral palette with one burnt orange accent, in a dark and
+// a light version. The UI picks the version that matches the Windows app mode.
 inline constexpr Skin builtin_skin() {
-    SkinPalette dark;
-    dark.set(SkinRole::Surface, 0x161D27);
-    dark.set(SkinRole::SurfaceRaised, 0x1B2430);
-    dark.set(SkinRole::Border, 0x2C3848);
-    dark.set(SkinRole::Ink, 0xF4F1EA);
-    dark.set(SkinRole::InkMuted, 0x9AA4B2);
-    dark.set(SkinRole::Accent, 0xE0A106);
-    dark.set(SkinRole::Focus, 0xF4F1EA);
-    dark.set(SkinRole::ChartBar, 0xE0A106);
-    dark.set(SkinRole::Success, 0x3DDC97);
-    dark.set(SkinRole::Warning, 0xE0A106);
-    dark.set(SkinRole::Error, 0xE85D4C);
-    dark.set(SkinRole::SourceClaude, 0xE08A5A);
-    dark.set(SkinRole::SourceCodex, 0x3DDC97);
-    dark.set(SkinRole::SourceGrok, 0x8B93F5);
-    dark.set(SkinRole::SourcePi, 0x5BC0EB);
-    dark.set(SkinRole::SourceDsh, 0xF2A2C0);
     Skin skin;
-    skin.dark = dark;
-    // BurnDot does not follow the system light theme yet, so light equals dark until it does.
-    skin.light = dark;
+    auto& dark = skin.dark;
+    dark.set(SkinRole::Surface, 0x191B1D);
+    dark.set(SkinRole::SurfaceRaised, 0x24272A);
+    dark.set(SkinRole::Border, 0x42464A);
+    dark.set(SkinRole::Ink, 0xF4F4F2);
+    dark.set(SkinRole::InkMuted, 0xA8A8A8);
+    dark.set(SkinRole::Accent, 0xF09662);
+    dark.set(SkinRole::Focus, 0xF4F4F2);
+    dark.set(SkinRole::ChartBar, 0x5A5E63);
+    dark.set(SkinRole::Success, 0x70C59A);
+    dark.set(SkinRole::Warning, 0xEDBD65);
+    dark.set(SkinRole::Error, 0xFF938C);
+    dark.set(SkinRole::SourceClaude, 0xDB9875);
+    dark.set(SkinRole::SourceCodex, 0x65BBA4);
+    dark.set(SkinRole::SourceGrok, 0xA49CDD);
+    dark.set(SkinRole::SourcePi, 0x75B9D9);
+    dark.set(SkinRole::SourceDsh, 0xD397B5);
+    auto& light = skin.light;
+    light.set(SkinRole::Surface, 0xF8F8F7);
+    light.set(SkinRole::SurfaceRaised, 0xFFFFFF);
+    light.set(SkinRole::Border, 0xD1D3D4);
+    light.set(SkinRole::Ink, 0x202224);
+    light.set(SkinRole::InkMuted, 0x545454);
+    light.set(SkinRole::Accent, 0x974419);
+    light.set(SkinRole::Focus, 0x202224);
+    light.set(SkinRole::ChartBar, 0xBFC3C7);
+    light.set(SkinRole::Success, 0x236644);
+    light.set(SkinRole::Warning, 0x805500);
+    light.set(SkinRole::Error, 0xA32F31);
+    light.set(SkinRole::SourceClaude, 0xA45431);
+    light.set(SkinRole::SourceCodex, 0x297864);
+    light.set(SkinRole::SourceGrok, 0x6858A3);
+    light.set(SkinRole::SourcePi, 0x35718C);
+    light.set(SkinRole::SourceDsh, 0x965476);
     skin.metrics = {16, 6, 2.5f};
     return skin;
+}
+
+// WCAG 2 contrast ratio of two opaque 0xRRGGBB colours, from 1 (same) to 21 (black on white).
+inline double contrast_ratio(std::uint32_t a, std::uint32_t b) {
+    const auto luminance = [](std::uint32_t rgb) {
+        const auto channel = [](std::uint32_t value) {
+            const double c = static_cast<double>(value & 0xFF) / 255.0;
+            return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * channel(rgb >> 16) + 0.7152 * channel(rgb >> 8) + 0.0722 * channel(rgb);
+    };
+    const double la = luminance(a), lb = luminance(b);
+    return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
 }
 
 // The system colour that replaces a role while Windows high contrast is on. None keeps the skin colour.

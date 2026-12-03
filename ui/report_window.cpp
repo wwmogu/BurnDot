@@ -23,7 +23,7 @@ void ReportWindow::show(HWND owner, HINSTANCE instance, const std::wstring& text
         hwnd = CreateWindowExW(ex, L"BurnDotReport", translate("reportProblem").c_str(), flags, 0, 0, 100, 100,
                                owner, nullptr, instance, this);
         if (!hwnd) return;
-        dark_caption(hwnd);
+        themed_caption(hwnd);
         place(hwnd, flags, ex);
         edit = CreateWindowExW(
             WS_EX_CLIENTEDGE, L"EDIT", L"",
@@ -47,7 +47,7 @@ LRESULT CALLBACK ReportWindow::proc(HWND window, UINT msg, WPARAM wp, LPARAM lp)
     auto* self = reinterpret_cast<ReportWindow*>(GetWindowLongPtrW(window, GWLP_USERDATA));
     if (self) switch (msg) {
             case WM_CTLCOLOREDIT:
-                return dark_field(wp);
+                return themed_field(wp);
             case WM_ERASEBKGND:
                 return erase_dialog(window, wp);
             case WM_DPICHANGED: {
