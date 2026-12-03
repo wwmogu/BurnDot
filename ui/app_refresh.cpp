@@ -1,6 +1,11 @@
 // The refresh cycle: starts the scan worker and takes its snapshot on the UI thread.
 
 #include "app.hpp"
+#include "burndot/discover.hpp"
+#include "burndot/i18n.hpp"
+#include "burndot/report.hpp"
+#include "burndot/scan.hpp"
+#include "burndot/source.hpp"
 
 namespace app {
 

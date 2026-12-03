@@ -1,4 +1,4 @@
-#include "burndot/burndot.hpp"
+#include "burndot/i18n.hpp"
 
 #include <cstring>
 

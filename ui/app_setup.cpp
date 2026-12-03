@@ -1,6 +1,9 @@
 // First run, the data folder choice, and applying the Settings dialog.
 
 #include "app.hpp"
+#include "burndot/paths.hpp"
+#include "burndot/settings.hpp"
+#include "burndot/time.hpp"
 
 namespace app {
 

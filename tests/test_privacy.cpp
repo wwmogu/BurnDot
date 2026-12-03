@@ -1,7 +1,5 @@
 #include "test_runner.hpp"
 
-#include "burndot/burndot.hpp"
-
 #include <filesystem>
 #include <fstream>
 #include <iterator>

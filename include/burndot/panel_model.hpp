@@ -3,7 +3,11 @@
 // What the card and the ball show. No Win32 types. Strings are ids or numbers;
 // the window layer translates and draws.
 
-#include "burndot/burndot.hpp"
+#include "burndot/ball_readout.hpp"
+#include "burndot/record.hpp"
+#include "burndot/report.hpp"
+#include "burndot/scan.hpp"
+#include "burndot/source.hpp"
 
 #include <string>
 #include <vector>

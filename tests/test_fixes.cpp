@@ -1,6 +1,18 @@
 #include "test_runner.hpp"
 
-#include "burndot/burndot.hpp"
+#include "burndot/ball_readout.hpp"
+#include "burndot/diagnose.hpp"
+#include "burndot/discover.hpp"
+#include "burndot/parse.hpp"
+#include "burndot/paths.hpp"
+#include "burndot/pricing.hpp"
+#include "burndot/record.hpp"
+#include "burndot/report.hpp"
+#include "burndot/scan.hpp"
+#include "burndot/settings.hpp"
+#include "burndot/source.hpp"
+#include "burndot/time.hpp"
+#include "burndot/version.hpp"
 
 #include "zstd.h"
 

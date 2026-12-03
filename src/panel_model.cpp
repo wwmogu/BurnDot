@@ -1,4 +1,8 @@
 #include "burndot/panel_model.hpp"
+#include "burndot/ball_readout.hpp"
+#include "burndot/record.hpp"
+#include "burndot/report.hpp"
+#include "burndot/source.hpp"
 
 namespace burndot {
 namespace {

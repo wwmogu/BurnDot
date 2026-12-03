@@ -5,6 +5,7 @@
 #include "theme.hpp"
 #include "utf.hpp"
 #include "action_strip.hpp"
+#include "burndot/i18n.hpp"
 #include <windowsx.h>
 
 namespace ui {

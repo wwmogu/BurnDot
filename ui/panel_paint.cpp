@@ -1,6 +1,8 @@
 #include "panel_paint.hpp"
 #include "utf.hpp"
 #include "view_text.hpp"
+#include "burndot/i18n.hpp"
+#include "burndot/report.hpp"
 
 namespace ui {
 namespace {

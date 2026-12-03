@@ -1,4 +1,8 @@
-#include "burndot/burndot.hpp"
+#include "burndot/discover.hpp"
+#include "burndot/parse.hpp"
+#include "burndot/paths.hpp"
+#include "burndot/record.hpp"
+#include "burndot/source.hpp"
 
 #include "json_util.hpp"
 

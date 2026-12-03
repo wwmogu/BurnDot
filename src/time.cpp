@@ -1,4 +1,4 @@
-#include "burndot/burndot.hpp"
+#include "burndot/time.hpp"
 
 #include <chrono>
 #include <cstdint>

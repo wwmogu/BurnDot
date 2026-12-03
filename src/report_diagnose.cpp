@@ -1,4 +1,10 @@
-#include "burndot/burndot.hpp"
+#include "burndot/diagnose.hpp"
+#include "burndot/i18n.hpp"
+#include "burndot/record.hpp"
+#include "burndot/scan.hpp"
+#include "burndot/source.hpp"
+#include "burndot/time.hpp"
+#include "burndot/version.hpp"
 
 #include <cstdio>
 

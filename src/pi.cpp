@@ -1,7 +1,10 @@
 // Every assistant message, usage entry, and compaction or branch_summary that
 // carries usage is counted, including abandoned branches. Clones are deduped
 // by entry id. Cost lives on message.cost (or usage.cost / the entry).
-#include "burndot/burndot.hpp"
+#include "burndot/parse.hpp"
+#include "burndot/record.hpp"
+#include "burndot/source.hpp"
+#include "burndot/time.hpp"
 
 #include "json_util.hpp"
 

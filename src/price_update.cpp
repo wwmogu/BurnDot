@@ -1,4 +1,7 @@
-#include "burndot/burndot.hpp"
+#include "burndot/paths.hpp"
+#include "burndot/price_update.hpp"
+#include "burndot/pricing.hpp"
+#include "burndot/version.hpp"
 
 #include "json_util.hpp"
 

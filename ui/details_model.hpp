@@ -3,6 +3,10 @@
 #include <array>
 #include <ctime>
 #include "view_text.hpp"
+#include "burndot/i18n.hpp"
+#include "burndot/record.hpp"
+#include "burndot/scan.hpp"
+#include "burndot/source.hpp"
 
 namespace ui {
 enum class Health { Unknown, Ok, NoLogs, Partial, Failed };

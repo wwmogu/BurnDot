@@ -1,6 +1,10 @@
 // Scrollable dialogs, the details and report windows, and the custom date range dialog.
 
 #include "app.hpp"
+#include "burndot/diagnose.hpp"
+#include "burndot/i18n.hpp"
+#include "burndot/report.hpp"
+#include "burndot/version.hpp"
 
 namespace app {
 

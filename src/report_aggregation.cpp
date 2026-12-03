@@ -1,4 +1,10 @@
-#include "burndot/burndot.hpp"
+#include "burndot/i18n.hpp"
+#include "burndot/pricing.hpp"
+#include "burndot/record.hpp"
+#include "burndot/report.hpp"
+#include "burndot/scan.hpp"
+#include "burndot/source.hpp"
+#include "burndot/time.hpp"
 
 #include "json_util.hpp"
 

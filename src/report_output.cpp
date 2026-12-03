@@ -1,4 +1,9 @@
-#include "burndot/burndot.hpp"
+#include "burndot/i18n.hpp"
+#include "burndot/record.hpp"
+#include "burndot/report.hpp"
+#include "burndot/source.hpp"
+#include "burndot/time.hpp"
+#include "burndot/version.hpp"
 
 #include <cmath>
 #include <cstdio>

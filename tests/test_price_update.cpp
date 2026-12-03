@@ -1,6 +1,7 @@
 #include "test_runner.hpp"
 
-#include "burndot/burndot.hpp"
+#include "burndot/price_update.hpp"
+#include "burndot/pricing.hpp"
 
 #include <filesystem>
 #include <fstream>
