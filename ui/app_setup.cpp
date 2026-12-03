@@ -174,7 +174,7 @@ void edit_settings(std::optional<ui::SettingsWindow::Tab> start) {
     g.settings_ui.show(g.ball, anchor, monitor_for_ball(), dialog_style(), g.settings_data, g.data_dir, g.stats,
                        g.warnings,
                        {persist_settings, pick_folder, prices_changed, settings_fonts, settings_closed, settings_rescan,
-                        age_text},
+                        age_text, open_report},
                        start);
 }
 

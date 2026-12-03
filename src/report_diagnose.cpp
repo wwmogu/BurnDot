@@ -66,7 +66,8 @@ std::string replace_absolute_paths(std::string_view text) {
                            ((text[i] >= 'A' && text[i] <= 'Z') || (text[i] >= 'a' && text[i] <= 'z')) &&
                            text[i + 1] == ':' && (text[i + 2] == '\\' || text[i + 2] == '/');
         const bool unc = i + 1 < text.size() && text[i] == '\\' && text[i + 1] == '\\';
-        const bool posix = text[i] == '/' && i + 1 < text.size() &&
+        // A path that starts with a slash: POSIX, or what is left of a Windows path after <home>.
+        const bool posix = (text[i] == '/' || text[i] == '\\') && i + 1 < text.size() &&
                            ((text[i + 1] >= 'A' && text[i + 1] <= 'Z') || (text[i + 1] >= 'a' && text[i + 1] <= 'z') ||
                             (text[i + 1] >= '0' && text[i + 1] <= '9') || text[i + 1] == '.' || text[i + 1] == '_');
         if (drive || unc || posix) {
