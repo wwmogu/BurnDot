@@ -626,3 +626,34 @@ TEST(problem_report_scrubs_a_posix_home_in_other_case) {
     CHECK(report.find("lice") == std::string::npos);
     CHECK_EQ(report, "cache <home><path> and <home>\n");
 }
+
+TEST(problem_report_never_holds_the_home_user_or_project_names_in_any_language) {
+    // What Report a problem shows, copies and saves: no home folder, user name or project folder name.
+    for (const std::string& home : {std::string("C:\\Users\\alice"), std::string("/home/alice")}) {
+        const char sep = home[0] == '/' ? '/' : '\\';
+        const std::string projects = home + sep + ".claude" + sep + "projects";
+        burndot::ScanStats scan;
+        scan.home = home;
+        scan.sources[0].source = burndot::Source::Claude;
+        scan.sources[0].files = 2;
+        scan.sources[0].status = burndot::SourceStatus::Ok;
+        scan.searched.push_back({burndot::Source::Claude, projects, true, 2});
+        scan.searched.push_back({burndot::Source::Codex, home + sep + "acme-launch" + sep + "sessions", false, 0});
+        burndot::Warning partial{projects + sep + "acme-launch" + sep + "chat.jsonl", "line 3 is cut short",
+                                 burndot::WarningKind::Partial};
+        partial.source_set = true;
+        burndot::Warning failed{home + sep + "acme-launch" + sep + "notes.txt",
+                                "cannot open " + home + sep + "acme-launch", burndot::WarningKind::Failed};
+        for (const char* language : {"en", "zh"}) {
+            const std::string report = burndot::build_problem_report(scan, {partial, failed}, language, "Windows");
+            std::string lower = report;
+            for (char& c : lower) c = (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+            CHECK(!report.empty());
+            CHECK(lower.find("alice") == std::string::npos);
+            CHECK(lower.find("users") == std::string::npos);
+            CHECK(lower.find("/home") == std::string::npos);
+            CHECK(lower.find("acme") == std::string::npos);
+            CHECK(lower.find("launch") == std::string::npos);
+        }
+    }
+}

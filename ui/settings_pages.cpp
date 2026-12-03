@@ -345,6 +345,16 @@ void SettingsWindow::build_about(int& y) {
     page.captions.push_back(
         {{kLeft, y, kRight - kLeft, kRow}, active_dir.empty() ? label("notSaving") : shorten_path(active_dir), true});
     y += kStep;
+    // Shows the scrubbed problem report to copy or save; nothing is sent.
+    page.captions.push_back({{kLeft, y, kFieldX - kLeft - 12, kRow}, label("reportProblem")});
+    kit::Control report;
+    report.kind = KitKind::Button;
+    report.id = kReport;
+    report.rect = {kFieldX, y, kFieldW, kRow};
+    report.text = label("reportOpen");
+    report.name = label("reportProblem");
+    page.controls.push_back(report);
+    y += kStep;
 }
 
 // The Skin list: BITE, Pixel, then each local skin in <data folder>/skins. Every local skin is read

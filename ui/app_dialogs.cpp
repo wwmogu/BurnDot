@@ -6,6 +6,11 @@
 #include "burndot/report.hpp"
 #include "burndot/version.hpp"
 
+#include <shobjidl.h>
+
+#include <filesystem>
+#include <fstream>
+
 namespace app {
 
 void layout_dialog(ScrollDialog& dialog) {
@@ -124,49 +129,79 @@ void copy_wide(HWND owner, const std::wstring& text) {
     CloseClipboard();
 }
 
+// The report window shows exactly the text that Copy and Save put out: the scrubbed problem report.
 void open_report() {
-    const std::string body = burndot::build_problem_report(g.stats, g.warnings, g.settings_data.language, "Windows");
     const std::wstring text =
-        widen(std::string(burndot::tr(g.settings_data.language, "reportHint")) + "\r\n\r\n" + body);
+        widen(burndot::build_problem_report(g.stats, g.warnings, g.settings_data.language, "Windows"));
     g.report.translate = trw;
     g.report.show(g.ball, g.instance, text, dialog_style(), [](HWND hwnd, DWORD style, DWORD exstyle) {
         ScrollDialog placed;
         placed.hwnd = hwnd;
         placed.style = style;
         placed.exstyle = exstyle;
-        place_dialog(placed, 520, 460);
+        place_dialog(placed, 560, 480);
     });
 }
 
-void open_issue_from_edit(HWND edit, HWND owner) {
-    const int length = GetWindowTextLengthW(edit);
-    std::wstring wide(static_cast<std::size_t>(std::max(length, 0)) + 1, L'\0');
-    GetWindowTextW(edit, wide.data(), length + 1);
-    wide.resize(static_cast<std::size_t>(std::max(length, 0)));
-    const std::string body = narrow(wide);
-    const burndot::IssueLink link = burndot::github_issue_link(
-        burndot::kReportIssueUrl, ui::ui_string(g.settings_data.language, "issueTitle"), body);
-    if (!link.prefilled) {
-        copy_wide(owner, wide);
-        message_box(owner, trw("reportTooLong"), MB_ICONINFORMATION);
+namespace {
+// Asks where to save the report and writes it as UTF-8 text. False when cancelled or not written.
+bool save_report(HWND owner, const std::wstring& text) {
+    IFileSaveDialog* dialog = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog))))
+        return false;
+    const COMDLG_FILTERSPEC types[] = {{L"Text", L"*.txt"}};
+    dialog->SetFileTypes(1, types);
+    dialog->SetDefaultExtension(L"txt");
+    dialog->SetFileName(L"burndot-problem-report.txt");
+    DWORD options = 0;
+    dialog->GetOptions(&options);
+    dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_OVERWRITEPROMPT);
+    std::filesystem::path path;
+    if (SUCCEEDED(dialog->Show(owner))) {
+        IShellItem* item = nullptr;
+        if (SUCCEEDED(dialog->GetResult(&item)) && item) {
+            PWSTR name = nullptr;
+            if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &name)) && name) {
+                path = name;
+                CoTaskMemFree(name);
+            }
+            item->Release();
+        }
     }
-    ShellExecuteW(owner, L"open", widen(link.url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    dialog->Release();
+    if (path.empty()) return false;
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    const std::string bytes = narrow(text);
+    out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    out.close();
+    if (!out) {
+        message_box(owner, trw("reportNotSaved"), MB_ICONWARNING);
+        return false;
+    }
+    return true;
 }
+}  // namespace
 
-void set_button_caption(HWND parent, int id, const char* key) {
-    if (!parent) return;
-    if (HWND strip = GetDlgItem(parent, ui::ActionStrip::control_id)) {
-        ui::ActionStrip::caption(strip, id, trw(key));
+void report_action(HWND hwnd, const std::wstring& text, int id) {
+    switch (id) {
+        case ui::ReportWindow::Copy:
+            copy_wide(hwnd, text);
+            message_box(hwnd, trw("copied"));
+            break;
+        case ui::ReportWindow::Save:
+            save_report(hwnd, text);
+            break;
+        case ui::ReportWindow::OpenGitHub:
+            // A blank new-issue page: the report goes in only when the person pastes it.
+            ShellExecuteW(hwnd, L"open", widen(burndot::kReportIssueUrl).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            break;
+        default:
+            break;
     }
 }
 
 void relabel_documents() {
-    if (g.report_window) {
-        SetWindowTextW(g.report_window, trw("reportProblem").c_str());
-        set_button_caption(g.report_window, 2, "copy");
-        set_button_caption(g.report_window, 3, "openIssue");
-        set_button_caption(g.report_window, 4, "close");
-    }
+    g.report.relabel();
 }
 
 LRESULT CALLBACK choice_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
@@ -206,17 +241,6 @@ LRESULT CALLBACK choice_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpar
     // reaches a window that no longer exists.
     if (message == WM_DESTROY && g.choice_ui.hwnd == hwnd) g.choice_ui.hwnd = nullptr;
     return DefWindowProcW(hwnd, message, wparam, lparam);
-}
-
-void report_action(HWND hwnd, HWND edit, int id) {
-    if (id == 3) {
-        open_issue_from_edit(edit, hwnd);
-        return;
-    }
-    std::wstring text(static_cast<size_t>(GetWindowTextLengthW(edit)) + 1, L'\0');
-    text.resize(static_cast<size_t>(GetWindowTextW(edit, text.data(), static_cast<int>(text.size()))));
-    copy_wide(hwnd, text);
-    message_box(hwnd, trw("copied"));
 }
 
 bool ask_custom_dates(int& from, int& until) {

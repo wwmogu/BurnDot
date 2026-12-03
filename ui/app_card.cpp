@@ -373,7 +373,16 @@ void activate_panel(HWND hwnd, int hit) {
         g.expanded = g.expanded == row ? 0 : row;
         place_panel_window();
     } else if (hit == 30 || hit == 31 || hit == 32 || hit == 33) {
-        edit_settings(ui::SettingsWindow::Tab::Sources);
+        // A failed scan offers Report a problem; the other notices and Sources open Settings > Sources.
+        const int notice = hit - static_cast<int>(Hit::NoticeBase);
+        const bool failed = hit != static_cast<int>(Hit::ShowFolders) && notice >= 0 &&
+                            static_cast<std::size_t>(notice) < g.panel_model.notices.size() &&
+                            g.panel_model.notices[static_cast<std::size_t>(notice)].kind ==
+                                burndot::NoticeKind::ScanFailed;
+        if (failed)
+            open_report();
+        else
+            edit_settings(ui::SettingsWindow::Tab::Sources);
     }
 }
 

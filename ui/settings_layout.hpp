@@ -35,6 +35,7 @@ inline constexpr int kHolidays = 18;
 inline constexpr int kUpdatePrices = 19;
 inline constexpr int kBrowse = 20;
 inline constexpr int kRescan = 21;
+inline constexpr int kReport = 22;
 inline constexpr int kSourceBase = 30;      // "Show on ball", one per source, in Source order
 inline constexpr int kSourceOpenBase = 40;  // the source's expander, one per source
 inline constexpr int kHeader = 60;
