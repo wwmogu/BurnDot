@@ -278,7 +278,7 @@ void SettingsWindow::build_sources(int& y) {
             for (const auto& dir : scan->searched) {
                 if (dir.source != spec.id) continue;
                 std::wstring where = shorten_path(widen(home_relative(dir.path, scan->home)));
-                where += L"  " + (dir.exists ? fill(label("filesCount"), L"{n}", std::to_wstring(dir.files))
+                where += L" \u00b7 " + (dir.exists ? fill(label("filesCount"), L"{n}", std::to_wstring(dir.files))
                                              : label("healthFolderMissing"));
                 page.captions.push_back({{inner, y, width, 20}, where, true});
                 y += 22;
