@@ -171,7 +171,7 @@ void open_details() {
     const DWORD exstyle = WS_EX_TOPMOST | WS_EX_DLGMODALFRAME;
     g.detail = CreateWindowExW(exstyle, L"BurnDotDetail", trw("details").c_str(), style, 0, 0, 100, 100, g.ball,
                                nullptr, g.instance, nullptr);
-    ui::dark_caption(g.detail);
+    ui::themed_caption(g.detail);
     ScrollDialog placed;
     placed.hwnd = g.detail;
     placed.style = style;
@@ -244,7 +244,7 @@ LRESULT CALLBACK choice_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpar
         return 0;
     }
     if (message == WM_CTLCOLOREDIT || message == WM_CTLCOLORSTATIC || message == WM_CTLCOLORLISTBOX)
-        return ui::dark_field(wparam);
+        return ui::themed_field(wparam);
     if (message == WM_ERASEBKGND) return ui::erase_dialog(hwnd, wparam);
     if (message == WM_DPICHANGED) {
         g.choice_ui.dpi = HIWORD(wparam);
@@ -335,7 +335,7 @@ bool ask_custom_dates(int& from, int& until) {
     g.choice_ui.content_dip = 220;
     g.choice_ui.hwnd = CreateWindowExW(g.choice_ui.exstyle, L"BurnDotChoice", trw("customRange").c_str(),
                                        g.choice_ui.style, 0, 0, 100, 100, g.panel, nullptr, g.instance, nullptr);
-    ui::dark_caption(g.choice_ui.hwnd);
+    ui::themed_caption(g.choice_ui.hwnd);
     place_dialog(g.choice_ui, 420, 220);
     g.choice_ui.font =
         CreateFontW(-scale_at(15, g.choice_ui.dpi), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,

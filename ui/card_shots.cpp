@@ -5,8 +5,9 @@
 // into a WIC bitmap instead of a layered window. Nothing is compared against a baseline here.
 //
 // Usage: burndot_card_shots [output folder]   (default: card-shots in the current folder)
-// Each scene is drawn in English and Chinese at 100% and 150% scale, as
-// <scene>-<language>-<percent>-card.png and <scene>-<language>-<percent>-ball.png.
+// Each scene is drawn in English and Chinese at 100% and 150% scale, in the dark and the light
+// palette whatever the Windows app mode is, as <scene>-<language>-<percent>-<dark|light>-card.png and
+// <scene>-<language>-<percent>-<dark|light>-ball.png.
 // Windows high contrast mode changes the colours, exactly as it does in the app.
 
 #include "ball_window.hpp"
@@ -259,25 +260,28 @@ int wmain(int argc, wchar_t** argv) {
                 const std::wstring caption = ui::widen(ui::ui_string(language, model.ball_caption_key));
                 const std::wstring age = L"12" + ui::widen(ui::ui_string(language, "secondsAgo"));
                 for (const UINT dpi : {96u, 144u}) {
-                    const std::string stem =
-                        std::string(scene.name) + "-" + language + "-" + std::to_string(dpi * 100 / 96);
-                    ui::BrushCache colors;
-                    const bool card_ok = renderer.shoot(
-                        out_dir / (stem + "-card.png"), layout.width + 2 * ui::theme::shadow,
-                        layout.height + 2 * ui::theme::shadow, dpi, [&](ID2D1RenderTarget& target) {
-                            ui::CardScene card{
-                                model, layout, days,          settings,    burndot::PanelPeriod::ThisWeek,
-                                age,   0,      scene.loading, scene.failed};
-                            ui::paint_card(target, renderer.dwrite.p, panel, colors, card,
-                                           {{fonts.body, fonts.detail, fonts.tag}, fonts.title, fonts.hero});
-                        });
-                    const bool ball_ok = renderer.shoot(out_dir / (stem + "-ball.png"), ui::theme::ball_dip,
-                                                        ui::theme::ball_dip, dpi, [&](ID2D1RenderTarget& target) {
-                                                            ui::BallWindow::paint(target, model, fonts.ball,
-                                                                                  fonts.ball_caption, value, caption);
-                                                        });
-                    for (const bool ok : {card_ok, ball_ok}) ok ? ++written : ++failures;
-                    if (!card_ok || !ball_ok) std::fprintf(stderr, "failed: %s\n", stem.c_str());
+                    for (const bool light : {false, true}) {
+                        ui::theme::use_light(light);
+                        const std::string stem = std::string(scene.name) + "-" + language + "-" +
+                                                 std::to_string(dpi * 100 / 96) + (light ? "-light" : "-dark");
+                        ui::BrushCache colors;
+                        const bool card_ok = renderer.shoot(
+                            out_dir / (stem + "-card.png"), layout.width + 2 * ui::theme::shadow,
+                            layout.height + 2 * ui::theme::shadow, dpi, [&](ID2D1RenderTarget& target) {
+                                ui::CardScene card{
+                                    model, layout, days,          settings,    burndot::PanelPeriod::ThisWeek,
+                                    age,   0,      scene.loading, scene.failed};
+                                ui::paint_card(target, renderer.dwrite.p, panel, colors, card,
+                                               {{fonts.body, fonts.detail, fonts.tag}, fonts.title, fonts.hero});
+                            });
+                        const bool ball_ok = renderer.shoot(
+                            out_dir / (stem + "-ball.png"), ui::theme::ball_dip, ui::theme::ball_dip, dpi,
+                            [&](ID2D1RenderTarget& target) {
+                                ui::BallWindow::paint(target, model, fonts.ball, fonts.ball_caption, value, caption);
+                            });
+                        for (const bool ok : {card_ok, ball_ok}) ok ? ++written : ++failures;
+                        if (!card_ok || !ball_ok) std::fprintf(stderr, "failed: %s\n", stem.c_str());
+                    }
                 }
             }
             ui::release_text_formats(fonts);

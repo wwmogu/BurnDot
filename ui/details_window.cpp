@@ -163,7 +163,7 @@ LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (b) switch (msg) {
             case WM_CTLCOLORSTATIC:
             case WM_CTLCOLOREDIT:
-                if (reinterpret_cast<HWND>(lp) == b->edit) return dark_field(wp);
+                if (reinterpret_cast<HWND>(lp) == b->edit) return themed_field(wp);
                 break;
             case WM_GETOBJECT: {
                 LRESULT result = 0;

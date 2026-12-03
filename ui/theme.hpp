@@ -27,8 +27,23 @@ inline unsigned system_rgb(int id) {
            static_cast<unsigned>((color >> 16) & 0xFF);
 }
 
-// The dark palette until BurnDot follows the system light theme.
-inline const burndot::SkinPalette& palette() { return skin.dark; }
+// Whether the Windows app mode is light (Settings > Personalization > Colors). Only reads the
+// registry. Dark when the value is missing or cannot be read.
+inline bool system_prefers_light() {
+    DWORD value = 0;
+    DWORD size = sizeof(value);
+    const LSTATUS status =
+        RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                     L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &value, &size);
+    return status == ERROR_SUCCESS && value != 0;
+}
+
+// The palette in use. burndot.exe sets it from system_prefers_light() at start and when Windows
+// announces a theme change; burndot_card_shots sets it for each picture. Dark until set.
+inline bool light_palette = false;
+inline void use_light(bool light) { light_palette = light; }
+inline bool light() { return light_palette; }
+inline const burndot::SkinPalette& palette() { return light_palette ? skin.light : skin.dark; }
 
 // The colour of a role as 0xRRGGBB. High contrast replaces roles with system colours.
 inline unsigned color(Role role) {
@@ -47,6 +62,12 @@ inline unsigned color(Role role) {
         }
     }
     return palette()[role];
+}
+
+// The colour of a role as a GDI COLORREF, for native controls.
+inline COLORREF colorref(Role role) {
+    const unsigned rgb = color(role);
+    return RGB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
 }
 
 inline bool client_animation() {

@@ -78,7 +78,7 @@ int ask_first_run() {
     g.choice_ui.content_dip = 280;
     g.choice_ui.hwnd = CreateWindowExW(g.choice_ui.exstyle, L"BurnDotChoice", trw("title").c_str(),
                                        g.choice_ui.style, 0, 0, 100, 100, nullptr, nullptr, g.instance, nullptr);
-    ui::dark_caption(g.choice_ui.hwnd);
+    ui::themed_caption(g.choice_ui.hwnd);
     place_dialog(g.choice_ui, 460, 280);
     g.choice_ui.font =
         CreateFontW(-scale_at(15, g.choice_ui.dpi), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,

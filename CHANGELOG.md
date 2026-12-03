@@ -24,6 +24,7 @@ Fixed:
 
 Changed:
 
+- Windows: new colours for the ball, the card and BurnDot's own dialogs (near-neutral greys with one burnt-orange accent), with a light and a dark version. BurnDot follows the Windows app mode (light or dark) and switches when it changes; high contrast still uses the system colours.
 - New application and tray icon: a flat burnt-orange dot with one round bite out of the upper right, on a transparent background. The 16 and 24 px sizes are drawn by hand so the bite and the round outline stay clear on dark and light taskbars.
 
 ## 0.5.1 - 2026-12-02

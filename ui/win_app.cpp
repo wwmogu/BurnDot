@@ -36,6 +36,41 @@ int ball_size_px() { return std::max(scale(kBallDip), 1); }
 
 namespace {
 
+using SetPreferredAppMode = int(WINAPI*)(int);
+using FlushMenuThemes = void(WINAPI*)();
+SetPreferredAppMode set_app_mode = nullptr;
+FlushMenuThemes flush_menu_themes = nullptr;
+
+// Native menus take the palette's mode (uxtheme ordinal 135: 2 forces dark, 3 forces light).
+void theme_menus() {
+    if (set_app_mode) set_app_mode(ui::theme::light() ? 3 : 2);
+    if (flush_menu_themes) flush_menu_themes();
+}
+
+void theme_ball_tip() {
+    if (!g.ball_tip) return;
+    SendMessageW(g.ball_tip, TTM_SETTIPBKCOLOR, ui::theme::colorref(ui::Role::Surface), 0);
+    SendMessageW(g.ball_tip, TTM_SETTIPTEXTCOLOR, ui::theme::colorref(ui::Role::Ink), 0);
+}
+
+// Windows announced a change of the light or dark app mode. Colours are read per paint, so switching
+// the palette, dropping cached brushes and repainting every window is enough.
+void follow_app_theme() {
+    const bool light = ui::theme::system_prefers_light();
+    if (light == ui::theme::light()) return;
+    ui::theme::use_light(light);
+    theme_menus();
+    theme_ball_tip();
+    g.panel_colors.clear();
+    for (HWND window : {g.detail, g.choice_ui.hwnd, g.report.hwnd, g.settings_ui.hwnd}) {
+        if (!window) continue;
+        ui::themed_caption(window);
+        RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
+    }
+    paint_ball();
+    if (g.panel_open) paint_panel();
+}
+
 // Sent by a second burndot.exe from the same program folder before it quits.
 UINT show_card_message() {
     static const UINT message = RegisterWindowMessageW(L"BurnDot.ShowCard");
@@ -59,6 +94,11 @@ LRESULT CALLBACK ball_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
             return 0;
         case WM_DISPLAYCHANGE:
         case WM_SETTINGCHANGE:
+            if (message == WM_SETTINGCHANGE && lparam &&
+                std::wcscmp(reinterpret_cast<const wchar_t*>(lparam), L"ImmersiveColorSet") == 0) {
+                follow_app_theme();
+                return 0;
+            }
             if (message == WM_SETTINGCHANGE && wparam != SPI_SETWORKAREA) break;
             follow_monitors();
             return 0;
@@ -236,13 +276,11 @@ int run_ui(HINSTANCE instance) {
     enable_dpi_awareness();
     g.dpi = dpi_for_monitor(MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY));
     const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    ui::theme::use_light(ui::theme::system_prefers_light());
     if (HMODULE themes = LoadLibraryW(L"uxtheme.dll")) {
-        using SetPreferredAppMode = int(WINAPI*)(int);
-        using FlushMenuThemes = void(WINAPI*)();
-        auto set_mode = ui::function_cast<SetPreferredAppMode>(GetProcAddress(themes, MAKEINTRESOURCEA(135)));
-        auto flush = ui::function_cast<FlushMenuThemes>(GetProcAddress(themes, MAKEINTRESOURCEA(136)));
-        if (set_mode) set_mode(2);
-        if (flush) flush();
+        set_app_mode = ui::function_cast<SetPreferredAppMode>(GetProcAddress(themes, MAKEINTRESOURCEA(135)));
+        flush_menu_themes = ui::function_cast<FlushMenuThemes>(GetProcAddress(themes, MAKEINTRESOURCEA(136)));
+        theme_menus();
     }
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_STANDARD_CLASSES | ICC_WIN95_CLASSES};
     InitCommonControlsEx(&controls);
@@ -327,8 +365,7 @@ int run_ui(HINSTANCE instance) {
         SendMessageW(g.ball_tip, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&info));
         SendMessageW(g.ball_tip, TTM_SETDELAYTIME, TTDT_INITIAL, 500);
         SendMessageW(g.ball_tip, TTM_SETMAXTIPWIDTH, 0, 420);
-        SendMessageW(g.ball_tip, TTM_SETTIPBKCOLOR, RGB(0x16, 0x1D, 0x27), 0);
-        SendMessageW(g.ball_tip, TTM_SETTIPTEXTCOLOR, RGB(0xF4, 0xF1, 0xEA), 0);
+        theme_ball_tip();
         SetWindowTheme(g.ball_tip, L"", L"");
     }
     paint_ball();
