@@ -108,6 +108,9 @@ ui::AccessItem describe_control(int id) {
         case Close:
             key = "close";
             break;
+        case Header:
+            key = "dragHandle";
+            break;
         case RangeToday:
             key = "today";
             break;
