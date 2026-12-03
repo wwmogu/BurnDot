@@ -902,17 +902,7 @@ ParseResult parse_log_file(const LogFile& file, std::uintmax_t offset) {
         }
         bytes = decoded.text;
     }
-    ParseResult parsed;
-    if (file.source == Source::Claude)
-        parsed = parse_claude_jsonl(bytes, file.project, shown, file.mtime_unix_ms);
-    else if (file.source == Source::Codex)
-        parsed = parse_codex_jsonl(bytes, shown, file.mtime_unix_ms);
-    else if (file.source == Source::Grok)
-        parsed = parse_grok_jsonl(bytes, file.session_id, shown, file.mtime_unix_ms);
-    else if (file.source == Source::Pi)
-        parsed = parse_pi_jsonl(bytes, file.project, shown, file.mtime_unix_ms);
-    else
-        parsed = parse_dsh_jsonl(bytes, file.project, file.session_id, shown, file.mtime_unix_ms);
+    ParseResult parsed = source_spec(file.source).parse(bytes, file, shown);
     if (!result.warnings.empty()) {
         parsed.warnings.insert(parsed.warnings.begin(), result.warnings.begin(), result.warnings.end());
     }

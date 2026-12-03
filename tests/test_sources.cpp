@@ -53,6 +53,10 @@ TEST(source_registry_keeps_the_022_mask_bits) {
         CHECK_EQ(spec.mask_bit, 1 << static_cast<int>(spec.id));
         mask |= spec.mask_bit;
         CHECK(burndot::source_spec(spec.id).key == spec.key);
+        // Every row parses and dedups its own logs; only self-contained rows may be tail-read.
+        CHECK(spec.parse != nullptr);
+        CHECK(spec.dedup != nullptr);
+        CHECK_EQ(spec.tail_reads, spec.id == burndot::Source::Claude || spec.id == burndot::Source::Grok);
     }
     CHECK_EQ(mask, burndot::kAllSourceMask);
     CHECK_EQ(std::string(burndot::source_name(burndot::Source::Claude)), "claude");

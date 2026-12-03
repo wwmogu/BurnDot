@@ -34,6 +34,17 @@ inline constexpr int kAllSourceMask = (1 << kSourceCount) - 1;
 // DeepSeek: the dated peak/off-peak table, never a cost from the log.
 enum class SourceCost { Logged, Table, DeepSeek };
 
+struct LogFile;
+struct ParseResult;
+struct UsageRecord;
+struct Warning;
+
+// Parses one log's text. file carries the project and session id found by discovery; path is the
+// path shown in warnings and stored on each row.
+using SourceParseFn = ParseResult (*)(std::string_view text, const LogFile& file, std::string path);
+// Removes rows that one source writes more than once. May add warnings.
+using SourceDedupFn = std::vector<UsageRecord> (*)(std::vector<UsageRecord> records, std::vector<Warning>& warnings);
+
 struct SourceSpec {
     Source id = Source::Claude;
     const char* key = "";
@@ -44,6 +55,11 @@ struct SourceSpec {
     const char* env0 = "";
     const char* env1 = "";
     const char* env2 = "";
+    SourceParseFn parse = nullptr;
+    SourceDedupFn dedup = nullptr;
+    // True when every row is self-contained, so a grown log can be read from where the cache stopped.
+    // Pi and DeepSeek Harness carry session state on earlier lines and are always read whole.
+    bool tail_reads = false;
 };
 
 std::span<const SourceSpec> source_registry();
