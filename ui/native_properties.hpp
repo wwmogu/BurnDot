@@ -4,6 +4,8 @@
 #include <windows.h>
 #include <oleacc.h>
 #include <dwmapi.h>
+#include <commctrl.h>
+#include <map>
 
 namespace ui {
 // A dark title bar with the dark palette, a light one with the light palette.
@@ -14,6 +16,23 @@ inline void themed_caption(HWND w) {
     const auto set = std::bit_cast<decltype(&DwmSetWindowAttribute)>(GetProcAddress(dll, "DwmSetWindowAttribute"));
     if (set) set(w, 20, &enabled, sizeof(enabled));
     FreeLibrary(dll);
+}
+// The application icon (resource 1) at `size` pixels, scaled down from the best image in the icon. Kept
+// for the run, one per size, so windows can share it.
+inline HICON app_icon(int size) {
+    static std::map<int, HICON> loaded;
+    HICON& icon = loaded[size];
+    if (!icon) LoadIconWithScaleDown(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1), size, size, &icon);
+    return icon;
+}
+// Gives a window BurnDot's icon in its title bar (small) and on the taskbar and Alt+Tab (big), at the
+// window's DPI. Call after creating it and on WM_DPICHANGED.
+inline void set_app_icons(HWND w) {
+    const UINT dpi = GetDpiForWindow(w);
+    if (HICON big = app_icon(GetSystemMetricsForDpi(SM_CXICON, dpi)))
+        SendMessageW(w, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(big));
+    if (HICON little = app_icon(GetSystemMetricsForDpi(SM_CXSMICON, dpi)))
+        SendMessageW(w, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(little));
 }
 // Colours for a native edit, list or static control (WM_CTLCOLOR*).
 inline LRESULT themed_field(WPARAM wp, Role text = Role::Ink) {
