@@ -36,7 +36,6 @@ enum class SourceCost { Logged, Table, DeepSeek };
 
 struct LogFile;
 struct ParseResult;
-struct SourceDiscovery;
 struct UsageRecord;
 struct Warning;
 
@@ -45,9 +44,6 @@ struct Warning;
 using SourceParseFn = ParseResult (*)(std::string_view text, const LogFile& file, std::string path);
 // Removes rows that one source writes more than once. May add warnings.
 using SourceDedupFn = std::vector<UsageRecord> (*)(std::vector<UsageRecord> records, std::vector<Warning>& warnings);
-// Finds one source's roots (DiscoverOptions roots, then its environment variables, then the defaults
-// under home) and adds the log files under them. See SourceDiscovery.
-using SourceDiscoverFn = void (*)(SourceDiscovery& discovery);
 
 struct SourceSpec {
     Source id = Source::Claude;
@@ -64,7 +60,6 @@ struct SourceSpec {
     // True when every row is self-contained, so a grown log can be read from where the cache stopped.
     // Pi and DeepSeek Harness carry session state on earlier lines and are always read whole.
     bool tail_reads = false;
-    SourceDiscoverFn discover = nullptr;
 };
 
 std::span<const SourceSpec> source_registry();
@@ -260,6 +255,13 @@ struct SourceDiscovery {
     WalkTick* tick = nullptr;
     std::function<void(const std::filesystem::path& shown, int files_before)> searched;
 };
+
+// Finds one source's roots (DiscoverOptions roots, then its environment variables, then the defaults
+// under home) and adds the log files under them.
+using SourceDiscoverFn = void (*)(SourceDiscovery& discovery);
+// The discover function of a source. Discovery walks folders, so it lives with the file IO
+// (src/files.cpp), not in the core registry; every registry source has one.
+SourceDiscoverFn discover_function(Source source);
 
 // Runs each loaded source's discover function in registry order, then sorts the files by path.
 DiscoverResult discover_logs(const DiscoverOptions& options);
