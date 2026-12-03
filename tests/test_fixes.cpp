@@ -890,3 +890,57 @@ TEST(plain_log_over_512mb_is_skipped_with_a_warning) {
     }
     std::filesystem::remove_all(root);
 }
+
+TEST(a_log_that_could_not_be_read_is_retried_not_cached) {
+    auto root = scratch("unread-retry");
+    const auto projects = root / ".claude" / "projects" / "-home-alice-acme";
+    write_file(projects / "small.jsonl", claude_line("s", 10, 5));
+    const auto huge = projects / "huge.jsonl";
+    write_file(huge, claude_line("a", 1000, 500));
+    // 512 MB + 1 byte ending in a newline, so a later tail read would start on a line boundary.
+    std::filesystem::resize_file(huge, 512ull * 1024ull * 1024ull);
+    {
+        std::ofstream append(huge, std::ios::binary | std::ios::app);
+        append << "\n";
+    }
+    burndot::LoadOptions options;
+    options.discover.claude_roots = {root / ".claude"};
+    options.discover.load_codex = false;
+    options.discover.load_grok = false;
+    options.discover.load_pi = false;
+    options.discover.load_dsh = false;
+    options.data_dir = root / "data";
+    auto first = burndot::load_usage(options);
+    CHECK_EQ(first.records.size(), 1u);
+    CHECK(first.scan.wrote_cache);
+    std::string cache;
+    {
+        // Closed before the next scan: Windows cannot replace or delete a file that is still open.
+        std::ifstream cache_in(root / "data" / "usage-cache.json", std::ios::binary);
+        cache.assign(std::istreambuf_iterator<char>(cache_in), std::istreambuf_iterator<char>());
+    }
+    CHECK(cache.find("small.jsonl") != std::string::npos);
+    CHECK(cache.find("huge.jsonl") == std::string::npos);
+
+    // The skipped log grows. It must be read in full again (and skipped again), never tail-read.
+    {
+        std::ofstream append(huge, std::ios::binary | std::ios::app);
+        append << claude_line("b", 1000, 500);
+    }
+    auto second = burndot::load_usage(options);
+    CHECK_EQ(second.records.size(), 1u);
+    CHECK_EQ(token_sum(second.records), 15);
+    bool skipped = false;
+    for (const auto& warning : second.warnings) {
+        if (warning.path.find("huge.jsonl") != std::string::npos) skipped = true;
+    }
+    CHECK(skipped);
+
+    // Once the log is readable, every row in it is counted.
+    std::filesystem::resize_file(huge, 0);
+    write_file(huge, claude_line("a", 1000, 500) + claude_line("b", 1000, 500));
+    auto third = burndot::load_usage(options);
+    CHECK_EQ(third.records.size(), 3u);
+    CHECK_EQ(token_sum(third.records), 3015);
+    std::filesystem::remove_all(root);
+}

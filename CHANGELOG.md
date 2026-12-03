@@ -8,6 +8,7 @@ Fixed:
 
 - `settings.json`, the data-folder pointer file `burndot-home.txt`, and `usage-cache.json` are now written to a temporary file and renamed into place, so a crash or power loss while saving can no longer leave a truncated file and lose the settings or the data-folder choice.
 - A plain `.jsonl` log larger than 512 MB is now skipped with a warning, like a `.jsonl.zst` log that decompresses to more than 512 MB, instead of being read whole into memory.
+- A log that could not be read on one scan (for example because another program held it open for a moment, or because it was over the size limit) was stored in the usage cache as read with no rows, so it was never retried, and later growth of a Claude or Grok log was counted only from that point. Such a log is now read again on the next scan. Existing caches are rebuilt once.
 
 ## 0.5.1 - 2026-12-02
 

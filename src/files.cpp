@@ -883,12 +883,14 @@ ParseResult parse_log_file(const LogFile& file, std::uintmax_t offset) {
         return result;
     }
     if (!error.empty()) {
+        result.unread = true;
         result.warnings.push_back({shown, error});
         return result;
     }
     if (compressed) {
         const ZstdResult decoded = decompress_zstd(bytes);
         if (!decoded.ok) {
+            result.unread = true;
             result.warnings.push_back({shown, "Could not decompress zstd log: " + decoded.error});
             return result;
         }

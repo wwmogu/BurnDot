@@ -135,6 +135,9 @@ struct ParseResult {
     std::vector<Warning> warnings;
     // A tail read did not land on a line boundary. The caller should parse the whole file.
     bool rejected_tail = false;
+    // The file could not be read or decompressed, so nothing was parsed. The result says nothing
+    // about the file's contents and must not be cached as if the file had been read.
+    bool unread = false;
 };
 
 bool parse_timestamp_ms(std::string_view text, std::int64_t& epoch_ms);

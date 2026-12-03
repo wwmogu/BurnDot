@@ -16,7 +16,8 @@ namespace burndot {
 namespace {
 
 constexpr int kCacheSchema = 1;
-constexpr int kParserVersion = 6;
+// 7: earlier caches could store a log whose read failed as a read file with no rows.
+constexpr int kParserVersion = 7;
 
 yyjson_mut_val* record_json(yyjson_mut_doc* doc, const UsageRecord& record) {
     yyjson_mut_val* object = yyjson_mut_obj(doc);
@@ -360,6 +361,8 @@ LoadOutput load_usage(const LoadOptions& options) {
             std::vector<UsageRecord> records;
             std::vector<Warning> warnings;
             bool tail_ok = false;
+            // The read failed; keep the warning for this scan but never cache the file as read.
+            bool unread = false;
         };
         std::vector<Piece> pieces(discovered.files.size());
         FileProgress progress;
@@ -425,8 +428,9 @@ LoadOutput load_usage(const LoadOptions& options) {
                             ParseResult parsed = parse_log_file(file, task.tail ? task.offset : 0);
                             if (task.tail && parsed.rejected_tail)
                                 parsed = parse_log_file(file, 0);
-                            else if (task.tail)
+                            else if (task.tail && !parsed.unread)
                                 piece.tail_ok = true;
+                            piece.unread = parsed.unread;
                             piece.records = std::move(parsed.records);
                             piece.warnings = std::move(parsed.warnings);
                         } catch (const std::exception& ex) {
@@ -437,6 +441,7 @@ LoadOutput load_usage(const LoadOptions& options) {
                             warning.kind_set = true;
                             warning.source = file.source;
                             warning.source_set = true;
+                            piece.unread = true;
                             piece.warnings.push_back(std::move(warning));
                         }
                         bump(file.source);
@@ -458,6 +463,9 @@ LoadOutput load_usage(const LoadOptions& options) {
                         piece.warnings = warnings;
                     }
                 }
+                // An unread file is not stored. A cached entry from an earlier good read stays, so the
+                // next scan retries this file instead of trusting an empty result or tail-reading from it.
+                if (piece.unread) continue;
                 cache.put(file, piece.records, piece.warnings);
             }
         };
