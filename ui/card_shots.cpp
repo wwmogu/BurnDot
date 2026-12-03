@@ -735,7 +735,10 @@ ui::kit::Page kit_page(const char* language) {
         } else {
             // A local skin that does not load: no preview, and the reason in the Error role.
             tile.text = L"retro";
-            tile.note = kit_text(language, "skinNotLoaded");
+            burndot::SkinLoadError error;
+            error.store = burndot::SkinStoreError::NotFound;
+            error.path = "skins/retro/skin.json";
+            tile.note = ui::widen(burndot::skin_load_error_text(language, "retro", error));
             tile.note_is_error = true;
         }
     }
