@@ -65,6 +65,10 @@ struct PanelModel {
     // Today against the usual pace, for the value the ball shows. Unknown (nothing drawn or said) on
     // the week face and while the ball shows a scan, a failure or no logs instead of a value.
     Pace ball_pace = Pace::Unknown;
+    // Why the ball shows the Attention sign: models on the ball's face without a price, and logs of the
+    // ball's sources read only in part. ball_sentence starts with them.
+    int ball_unpriced = 0;
+    bool ball_partial = false;
     int progress_done = 0;
     int progress_total = 0;
     // Set by the window layer, not by build_panel_model: the ball is parked (or sliding to park) half

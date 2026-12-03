@@ -446,7 +446,7 @@ bool review_scene(std::string_view name) {
 // The scenes also drawn at 125%, 175% and 200%, in both skins and both palettes, to review how the
 // drawing snaps to device pixels at fractional and high scales. Every scene is drawn in English; `zh` adds
 // the card in Chinese. Balls: the cost face, the tokens face, a scan, a failed scan, a tucked ball and the
-// attention ring. Cards: rows, chips, the chart, notices and an open row (unpriced), the chart's day tip
+// Attention dot. Cards: rows, chips, the chart, notices and an open row (unpriced), the chart's day tip
 // (row-expanded), hover and focus rings on rows (rows-hover-focus), scrolling rows with their scroll bar
 // (compact-hover-focus) and hover and focus rings around the header's icon buttons (header-hover-focus).
 struct ExtraScaleScene {
