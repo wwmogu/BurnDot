@@ -65,8 +65,8 @@ BallStep pointer_left(const BallState& state, const BallInput& input) {
 
 BallStep pointer_entered(const BallState& state, const BallInput& input) {
     BallStep step{state, {}};
-    // A slide toward hidden is not reversed here: `hidden` turns true only when it ends.
-    if (state.hidden) show_fully(step, input);
+    // A hidden ball, or one still sliding toward hidden, slides back out from where it is now.
+    if (state.hidden || (state.animating && state.anim_hide)) show_fully(step, input);
     return step;
 }
 
