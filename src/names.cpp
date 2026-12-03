@@ -18,7 +18,8 @@ const SourceSpec kSources[] = {
      [](std::string_view text, const LogFile& file, std::string path) {
          return parse_claude_jsonl(text, file.project, std::move(path), file.mtime_unix_ms);
      },
-     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_claude(std::move(records)); }, true},
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_claude(std::move(records)); }, true,
+     discover_claude_logs},
     {Source::Codex, "codex", "codex", 2, SourceCost::Table, "CODEX_HOME", "", "",
      [](std::string_view text, const LogFile& file, std::string path) {
          return parse_codex_jsonl(text, std::move(path), file.mtime_unix_ms);
@@ -26,23 +27,26 @@ const SourceSpec kSources[] = {
      [](std::vector<UsageRecord> records, std::vector<Warning>& warnings) {
          return dedup_codex(std::move(records), warnings);
      },
-     false},
+     false, discover_codex_logs},
     {Source::Grok, "grok", "grok", 4, SourceCost::Logged, "GROK_HOME", "", "",
      [](std::string_view text, const LogFile& file, std::string path) {
          return parse_grok_jsonl(text, file.session_id, std::move(path), file.mtime_unix_ms);
      },
-     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_grok(std::move(records)); }, true},
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_grok(std::move(records)); }, true,
+     discover_grok_logs},
     {Source::Pi, "pi", "pi", 8, SourceCost::Logged, "PI_CODING_AGENT_SESSION_DIR", "PI_CODING_AGENT_DIR",
      "PI_AGENT_DIR",
      [](std::string_view text, const LogFile& file, std::string path) {
          return parse_pi_jsonl(text, file.project, std::move(path), file.mtime_unix_ms);
      },
-     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_pi(std::move(records)); }, false},
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_pi(std::move(records)); }, false,
+     discover_pi_logs},
     {Source::Dsh, "dsh", "dsh", 16, SourceCost::DeepSeek, "DSH_HOME", "", "",
      [](std::string_view text, const LogFile& file, std::string path) {
          return parse_dsh_jsonl(text, file.project, file.session_id, std::move(path), file.mtime_unix_ms);
      },
-     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_dsh(std::move(records)); }, false},
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_dsh(std::move(records)); }, false,
+     discover_dsh_logs},
 };
 
 std::span<const SourceSpec> source_registry() { return kSources; }

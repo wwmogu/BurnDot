@@ -74,6 +74,7 @@ TEST(source_registry_keeps_the_022_mask_bits) {
         // Every row parses and dedups its own logs; only self-contained rows may be tail-read.
         CHECK(spec.parse != nullptr);
         CHECK(spec.dedup != nullptr);
+        CHECK(spec.discover != nullptr);
         CHECK_EQ(spec.tail_reads, spec.id == burndot::Source::Claude || spec.id == burndot::Source::Grok);
     }
     CHECK_EQ(mask, burndot::kAllSourceMask);
