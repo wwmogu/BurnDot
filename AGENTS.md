@@ -157,7 +157,9 @@ These are product promises. A change that breaks one will be rejected.
 5. **Never commit real data.** No real logs, session ids, account names, machine names, or home paths.
    Fixtures are synthetic: use `alice`, `acme`, `/home/alice`. `scripts/check_personal_data.py` (run by
    `scripts/check_privacy.py`, the pre-commit hook in `.githooks/`, and the `privacy-gate` workflow)
-   enforces this; never weaken it or add an allowlist entry to make a change pass.
+   enforces this; never weaken it or add an allowlist entry to make a change pass. Commit author and
+   committer e-mails must be noreply addresses; `scripts/check_commit_emails.py` (pre-commit hook and
+   `privacy-gate`) enforces that.
 6. **The JSON output is a contract.** `schemaVersion` is 1. Adding a field is fine; renaming or
    removing one needs a schema version bump and a changelog entry.
 
