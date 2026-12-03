@@ -509,11 +509,18 @@ Skin skin_format_v1_defaults() {
 
 SkinParseResult parse_skin_json(std::string_view text) {
     if (text.size() > kSkinFileMaxBytes) return fail(Code::TooLarge);
+    // Offsets in errors count from the start of the file, so a skipped byte order mark is added back.
+    std::size_t mark = 0;
     if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF &&
         static_cast<unsigned char>(text[1]) == 0xBB && static_cast<unsigned char>(text[2]) == 0xBF)
-        text.remove_prefix(3);
+        mark = 3;
+    text.remove_prefix(mark);
     if (!valid_utf8(text)) return fail(Code::InvalidUtf8);
-    if (text.empty()) return fail(Code::Syntax);
+    if (text.empty()) {
+        auto result = fail(Code::Syntax);
+        result.error.offset = mark;
+        return result;
+    }
 
     // A fixed pool of the size yyjson says this input can need at most: reading allocates nothing else,
     // so memory stays bounded by the 32 KiB input limit whatever the text holds.
@@ -526,7 +533,7 @@ SkinParseResult parse_skin_json(std::string_view text) {
     yyjson_doc* doc = yyjson_read_opts(const_cast<char*>(text.data()), text.size(), YYJSON_READ_NOFLAG, &alc, &err);
     if (!doc) {
         auto result = fail(read_error_code(text, err));
-        result.error.offset = err.pos;
+        result.error.offset = mark + err.pos;
         return result;
     }
     struct Free {
