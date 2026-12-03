@@ -134,7 +134,7 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
     auto sub = widen(grouped(m.hero_tokens)) + L" " + tr("capTokens");
     if (!m.range_begin.empty()) sub += L"  ·  " + widen(m.range_begin) + L" → " + widen(m.range_end);
     c.text(sub, font.row.detail, {left, y + 36, right, y + 52}, theme::muted);
-    if (m.show_no_usage) c.text(tr("noUsage"), font.row.detail, {left, y + 50, right, y + 65}, theme::muted);
+    if (m.show_no_usage) c.text(tr("noUsage"), font.row.detail, box(l.no_usage), theme::muted);
     if (m.no_logs_anywhere) {
         auto b = rect(33);
         c.round(b, 8, theme::accent, true);
