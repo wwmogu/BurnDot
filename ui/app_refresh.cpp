@@ -41,22 +41,16 @@ burndot::LoadOptions make_load_options() {
     DWORD length = GetEnvironmentVariableW(L"USERPROFILE", profile, 32768);
     if (length == 0 || length >= 32768) length = GetEnvironmentVariableW(L"HOME", profile, 32768);
     if (length > 0 && length < 32768) options.discover.home = profile;
-    auto env = [](const wchar_t* name) {
-        wchar_t buffer[32768];
-        const DWORD n = GetEnvironmentVariableW(name, buffer, 32768);
+    burndot::read_source_env(options.discover, [](const char* name) {
+        const std::wstring wide_name = widen(name);
+        std::wstring buffer(32768, L'\0');
+        const DWORD n = GetEnvironmentVariableW(wide_name.c_str(), buffer.data(), 32768);
         if (n == 0 || n >= 32768) return std::string();
-        return narrow(std::wstring(buffer, n));
-    };
-    options.discover.claude_config_dir_env = env(L"CLAUDE_CONFIG_DIR");
-    options.discover.codex_home_env = env(L"CODEX_HOME");
-    options.discover.grok_home_env = env(L"GROK_HOME");
-    options.discover.pi_session_dir_env = env(L"PI_CODING_AGENT_SESSION_DIR");
-    options.discover.pi_agent_dir_env = env(L"PI_CODING_AGENT_DIR");
-    options.discover.pi_agent_alias_env = env(L"PI_AGENT_DIR");
-    options.discover.dsh_home_env = env(L"DSH_HOME");
+        buffer.resize(n);
+        return narrow(buffer);
+    });
     options.data_dir = g.data_dir;
     options.use_cache = !g.data_dir.empty();
-    options.language = g.settings_data.language;
     const auto now =
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
             .count();

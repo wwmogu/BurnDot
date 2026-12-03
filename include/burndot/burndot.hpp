@@ -34,6 +34,17 @@ inline constexpr int kAllSourceMask = (1 << kSourceCount) - 1;
 // DeepSeek: the dated peak/off-peak table, never a cost from the log.
 enum class SourceCost { Logged, Table, DeepSeek };
 
+struct LogFile;
+struct ParseResult;
+struct UsageRecord;
+struct Warning;
+
+// Parses one log's text. file carries the project and session id found by discovery; path is the
+// path shown in warnings and stored on each row.
+using SourceParseFn = ParseResult (*)(std::string_view text, const LogFile& file, std::string path);
+// Removes rows that one source writes more than once. May add warnings.
+using SourceDedupFn = std::vector<UsageRecord> (*)(std::vector<UsageRecord> records, std::vector<Warning>& warnings);
+
 struct SourceSpec {
     Source id = Source::Claude;
     const char* key = "";
@@ -44,6 +55,11 @@ struct SourceSpec {
     const char* env0 = "";
     const char* env1 = "";
     const char* env2 = "";
+    SourceParseFn parse = nullptr;
+    SourceDedupFn dedup = nullptr;
+    // True when every row is self-contained, so a grown log can be read from where the cache stopped.
+    // Pi and DeepSeek Harness carry session state on earlier lines and are always read whole.
+    bool tail_reads = false;
 };
 
 std::span<const SourceSpec> source_registry();
@@ -102,32 +118,19 @@ std::int64_t prompt_tokens(const UsageRecord& record);
 // Failed: the scan itself threw. Cache: a cache read or write problem. Info: anything else.
 enum class WarningKind { Skipped, Partial, Failed, Cache, Info };
 
-inline WarningKind infer_warning_kind(std::string_view message) {
-    auto has = [&](const char* needle) { return message.find(needle) != std::string_view::npos; };
-    if (has("dropped ") || has("ended early") || has("truncated zstd")) return WarningKind::Partial;
-    if (has("usage cache") || has("cache folder")) return WarningKind::Cache;
-    if (has("Skipped") || has("skipped") || has("Could not open") || has("Could not read file") ||
-        has("Could not decompress") || has("unreadable") || has("unsupported") || has("overflowed")) {
-        return WarningKind::Skipped;
-    }
-    return WarningKind::Info;
-}
-
+// The code that creates a warning sets its kind; nothing reads the message text to decide behavior.
+// There is no two-argument constructor, so {path, message} without a kind does not compile.
 struct Warning {
+    Warning() = default;
+    Warning(std::string path_in, std::string message_in, WarningKind kind_in)
+        : path(std::move(path_in)), message(std::move(message_in)), kind(kind_in) {}
+
     std::string path;
     std::string message;
     WarningKind kind = WarningKind::Info;
-    bool kind_set = false;
     Source source = Source::Claude;
     bool source_set = false;
 };
-
-inline void classify_warning(Warning& warning) {
-    if (!warning.kind_set) {
-        warning.kind = infer_warning_kind(warning.message);
-        warning.kind_set = true;
-    }
-}
 
 enum class SourceStatus { NoHome, FolderMissing, NoLogs, Ok };
 
@@ -185,29 +188,28 @@ private:
 
 struct DiscoverOptions {
     std::filesystem::path home;
-    std::string claude_config_dir_env;
-    std::string codex_home_env;
-    std::string grok_home_env;
-    // Pi: session dir wins, then the agent dir plus "/sessions", then PI_AGENT_DIR the same way.
-    std::string pi_session_dir_env;
-    std::string pi_agent_dir_env;
-    std::string pi_agent_alias_env;
-    // Comma-separated. Empty or whitespace means unset.
-    std::string dsh_home_env;
+    // Values of each source's environment variables, indexed by source and then by the row's
+    // env0, env1, env2 (see SourceSpec). Empty means unset. read_source_env fills them.
+    // Pi: the session dir (env0) wins, then the agent dir (env1) plus "/sessions", then env2 the same way.
+    // DeepSeek Harness: comma-separated; empty or whitespace means unset.
+    std::string env[kSourceCount][3];
     // When non-empty, these replace environment and home discovery for that source.
-    std::vector<std::filesystem::path> claude_roots;
-    std::vector<std::filesystem::path> codex_roots;
-    std::vector<std::filesystem::path> grok_roots;
-    std::vector<std::filesystem::path> pi_roots;
-    std::vector<std::filesystem::path> dsh_roots;
-    bool load_claude = true;
-    bool load_codex = true;
-    bool load_grok = true;
-    bool load_pi = true;
-    bool load_dsh = true;
+    std::vector<std::filesystem::path> roots[kSourceCount];
+    // Sources to leave out.
+    bool skip[kSourceCount] = {};
     // Called on the discover thread. The view is valid only for that call.
     std::function<void(std::string_view)> on_status;
+
+    std::vector<std::filesystem::path>& roots_of(Source source) { return roots[static_cast<int>(source)]; }
+    const std::vector<std::filesystem::path>& roots_of(Source source) const { return roots[static_cast<int>(source)]; }
+    std::string& env_of(Source source, int slot) { return env[static_cast<int>(source)][slot]; }
+    const std::string& env_of(Source source, int slot) const { return env[static_cast<int>(source)][slot]; }
+    bool loads(Source source) const { return !skip[static_cast<int>(source)]; }
+    void set_loaded(Source source, bool on) { skip[static_cast<int>(source)] = !on; }
 };
+
+// Fills options.env from each registry row's variable names; get reads one variable (empty if unset).
+void read_source_env(DiscoverOptions& options, const std::function<std::string(const char*)>& get);
 
 struct LogFile {
     std::filesystem::path path;
@@ -237,7 +239,37 @@ struct DiscoverResult {
     int not_opened[kSourceCount] = {};
 };
 
+// Counts entries walked during discovery and reports every 128th through status as "<label> <count>".
+struct WalkTick {
+    int seen = 0;
+    const std::function<void(std::string_view)>* status = nullptr;
+    const char* label = "";
+};
+
+// What one source's discover function works with. It appends to result.files, result.warnings and
+// result.not_opened[its source], and calls searched(shown folder, result.files.size() before that
+// folder) once for each root it looked at, found or not.
+struct SourceDiscovery {
+    const DiscoverOptions& options;
+    DiscoverResult& result;
+    WalkTick* tick = nullptr;
+    std::function<void(const std::filesystem::path& shown, int files_before)> searched;
+};
+
+// Finds one source's roots (DiscoverOptions roots, then its environment variables, then the defaults
+// under home) and adds the log files under them.
+using SourceDiscoverFn = void (*)(SourceDiscovery& discovery);
+// The discover function of a source. Discovery walks folders, so it lives with the file IO
+// (src/files.cpp), not in the core registry; every registry source has one.
+SourceDiscoverFn discover_function(Source source);
+
+// Runs each loaded source's discover function in registry order, then sorts the files by path.
 DiscoverResult discover_logs(const DiscoverOptions& options);
+void discover_claude_logs(SourceDiscovery& discovery);
+void discover_codex_logs(SourceDiscovery& discovery);
+void discover_grok_logs(SourceDiscovery& discovery);
+void discover_pi_logs(SourceDiscovery& discovery);
+void discover_dsh_logs(SourceDiscovery& discovery);
 
 ParseResult parse_claude_jsonl(std::string_view text, std::string project, std::string path, std::int64_t fallback_ms);
 ParseResult parse_codex_jsonl(std::string_view text, std::string path, std::int64_t fallback_ms);
@@ -554,6 +586,10 @@ SummaryBucket summarize_span(const std::vector<PeriodRow>& daily, DateSpan span)
 std::string report_to_json(const Report& report, const Summary* summary, const ReportOptions& options);
 std::string report_to_text(const Summary& summary, const Report& report, std::string_view language);
 
+// Why a source has no rows, or that its token total overflowed. format_diagnose turns it into text,
+// using the folders in ScanStats::searched.
+enum class SourceNote { None, NoHome, NoLogsFound, TokenOverflow };
+
 struct SourceScan {
     Source source = Source::Claude;
     int files = 0;
@@ -567,7 +603,7 @@ struct SourceScan {
     std::int64_t latest_ms = 0;
     int not_opened = 0;
     SourceStatus status = SourceStatus::NoLogs;
-    std::string note;
+    SourceNote note = SourceNote::None;
 };
 
 struct FileProgress {
@@ -597,7 +633,6 @@ inline void note_scan_exception(ScanStats& scan, std::vector<Warning>& warnings,
     Warning warning;
     warning.message = std::string(what);
     warning.kind = WarningKind::Failed;
-    warning.kind_set = true;
     warnings.push_back(std::move(warning));
     scan.failed = true;
 }
@@ -620,7 +655,6 @@ struct LoadOptions {
     std::int64_t recent_cutoff_ms = 0;
     // 0 selects a small pool (at most 4). 1 parses files one at a time.
     int parse_threads = 0;
-    std::string language = "en";
     // Called from parser threads. Keep it short and do not wait on the scan.
     std::function<void(const FileProgress&)> on_progress;
     // Called from the scan thread after a source batch, never from the pool.
@@ -641,6 +675,31 @@ struct LoadOutput {
 };
 
 LoadOutput load_usage(const LoadOptions& options);
+
+// The steps of load_usage that need no file system, threads or clock. load_usage calls them in order.
+
+// Per-source counts, status and note from discovery, and which files to parse first: files modified at
+// or after recent_cutoff_ms (or all, when it is 0), by index into discovered.files, per source.
+struct ScanPlan {
+    ScanStats scan;
+    std::vector<int> recent[kSourceCount];
+    std::vector<int> deferred[kSourceCount];
+};
+ScanPlan plan_scan(const DiscoverResult& discovered, std::int64_t recent_cutoff_ms);
+
+// What the usage cache can do for one discovered log, given its cached size and time (if any):
+// reuse the cached rows, read only the bytes after cached_size (a grown log of a tail-read source,
+// not compressed), or parse it whole.
+enum class CacheUse { Parse, Reuse, Tail };
+CacheUse plan_cache_use(const LogFile& log, bool cached, std::uintmax_t cached_size, std::int64_t cached_mtime_ns);
+
+// Dedups each source's rows (indexed by source) and joins them in registry order. Dedup warnings are
+// appended to warnings.
+std::vector<UsageRecord> dedup_sources(std::vector<std::vector<UsageRecord>> by_source, std::vector<Warning>& warnings);
+
+// Adds rows, tokens and the latest time per source to scan. A source whose token total overflows
+// gets the TokenOverflow note unless it already has one.
+void add_row_stats(ScanStats& scan, const std::vector<UsageRecord>& records);
 
 std::string format_diagnose(const ScanStats& scan, const std::vector<Warning>& warnings, std::string_view language);
 // Replaces the home directory, other absolute paths, the home's last segment, and transcript-like lines.
@@ -707,6 +766,10 @@ bool write_file_atomic(const std::filesystem::path& file, std::string_view data,
 
 std::filesystem::path executable_path();
 std::filesystem::path portable_data_dir();
+// Name of the per-session mutex that keeps one burndot.exe running per program folder. Copies in
+// different folders have their own burndot-home.txt and data folder, so they may run side by side.
+// The folder is compared without regard to ASCII case, slash direction or a trailing slash.
+std::string single_instance_name(const std::filesystem::path& program_dir);
 // Reads the pointer file beside the executable. Missing file yields empty. Never creates it.
 std::filesystem::path read_saved_data_dir();
 // Writes the pointer file beside the executable. This is an explicit user choice.

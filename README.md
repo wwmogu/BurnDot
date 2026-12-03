@@ -85,7 +85,7 @@ burndot-cli --data-dir C:\path\to\folder --update-prices
 | `--speed auto\|standard\|flex\|fast\|ultrafast` | Codex service tier. `auto` uses the tier recorded in the log |
 | `--exclude-cn-holidays` | Treat Chinese public holidays as off-peak for DeepSeek |
 | `--language en\|zh` | Language of the text summary |
-| `--data-dir`, `--portable`, `--remember-data-dir`, `--no-cache` | Where the cache and `prices.json` live, and whether to use the cache |
+| `--data-dir`, `--portable`, `--remember-data-dir`, `--no-cache` | Where the cache and `prices.json` live, and whether to use the cache. Without `--data-dir` or `--portable`, the `BURNDOT_DATA_DIR` environment variable is used if set, then the folder saved beside the program. Only `burndot-cli` reads `BURNDOT_DATA_DIR`; the window uses the folder chosen in Settings |
 | `--claude`, `--codex`, `--grok`, `--pi`, `--dsh` | Read these directories instead of the defaults (repeatable) |
 | `--diagnose` | Show the home directory, each searched folder, file counts, unopened logs, and per-source timing. No writes, no network |
 | `--update-prices`, `--price-url` | Download a public price list (see Privacy) |

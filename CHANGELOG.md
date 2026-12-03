@@ -7,13 +7,18 @@ All notable changes are listed here, newest first. Costs are estimates.
 Fixed:
 
 - Windows: the floating ball no longer slides half out of view while its right-click menu or the Settings window is open; the hide countdown starts again after they close.
+- Windows: moving the pointer onto the floating ball while it slides into its half-hidden spot now slides it back out. Before, it finished hiding and stayed half hidden under the pointer.
 - The problem report removed the home folder only when its spelling matched exactly. A home folder written with other letter case or other slashes (for example `c:/users/...` for `C:\Users\...`) is now also replaced with `<home>`.
+- The problem report now also replaces a user name with non-ASCII letters (for example a Chinese Windows account name) with `<user>` where it appears on its own, not only inside the home folder path.
 - `settings.json`, the data-folder pointer file `burndot-home.txt`, and `usage-cache.json` are now written to a temporary file and renamed into place, so a crash or power loss while saving can no longer leave a truncated file and lose the settings or the data-folder choice.
 - A plain `.jsonl` log larger than 512 MB is now skipped with a warning, like a `.jsonl.zst` log that decompresses to more than 512 MB, instead of being read whole into memory.
 - A log that could not be read on one scan (for example because another program held it open for a moment, or because it was over the size limit) was stored in the usage cache as read with no rows, so it was never retried, and later growth of a Claude or Grok log was counted only from that point. Such a log is now read again on the next scan. Existing caches are rebuilt once.
 - Windows: quitting during a scan no longer waits for the whole scan to finish; the scan stops before its next log file.
 - Windows: closing Settings while prices are downloading no longer freezes the window until the download ends, and a download whose server name cannot be resolved now fails after about 15 seconds instead of waiting forever.
 - Windows: "Update prices" in Settings saved `prices.json` to a newly browsed data folder even before the change was applied, so the new prices were not used (and with no data folder set, that folder was used for the session even after Cancel). Prices are now saved only to the data folder in use; after browsing to a new folder, Settings asks you to apply it first.
+- Windows: `burndot.exe` and `burndot-cli.exe` load system DLLs only from System32, so a DLL placed next to the extracted programs (for example in Downloads) can no longer be loaded in their place.
+- `burndot-cli --help` and the README now say that `BURNDOT_DATA_DIR` applies to `burndot-cli` only; `burndot.exe` uses the data folder chosen in Settings.
+- Windows: starting `burndot.exe` again while it is already running from the same folder opened a second ball and tray icon that scanned and wrote the same data folder. The second start now opens the running copy's card and quits. Copies in different folders still run side by side.
 
 ## 0.5.1 - 2026-12-02
 

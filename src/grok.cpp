@@ -159,7 +159,8 @@ ParseResult parse_grok_jsonl(std::string_view text, std::string session_id, std:
                 yyjson_val* value = yyjson_obj_iter_get_val(key);
                 if (!yyjson_is_str(key) || !yyjson_is_obj(value)) continue;
                 if (!object_counts_ok(value)) {
-                    result.warnings.push_back({path, "Line " + std::to_string(line_no) + ": unsupported token count"});
+                    result.warnings.push_back(
+                        {path, "Line " + std::to_string(line_no) + ": unsupported token count", WarningKind::Skipped});
                     return;
                 }
                 parts.push_back(read_part(yyjson_get_str(key), value));
@@ -167,7 +168,8 @@ ParseResult parse_grok_jsonl(std::string_view text, std::string session_id, std:
         }
         if (parts.empty() && usage) {
             if (!object_counts_ok(usage)) {
-                result.warnings.push_back({path, "Line " + std::to_string(line_no) + ": unsupported token count"});
+                result.warnings.push_back(
+                    {path, "Line " + std::to_string(line_no) + ": unsupported token count", WarningKind::Skipped});
                 return;
             }
             const char* model_name = jstr(usage, "model");
@@ -241,7 +243,8 @@ ParseResult parse_grok_jsonl(std::string_view text, std::string session_id, std:
         }
     });
     if (bad_lines > 0) {
-        result.warnings.push_back({path, "Skipped " + std::to_string(bad_lines) + " unreadable JSON lines"});
+        result.warnings.push_back(
+            {path, "Skipped " + std::to_string(bad_lines) + " unreadable JSON lines", WarningKind::Skipped});
     }
     return result;
 }

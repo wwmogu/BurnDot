@@ -281,7 +281,8 @@ TEST(diagnose_uses_crlf_and_the_problem_report_is_scrubbed) {
     scan.sources[0].parse_ms = 4.0;
     scan.searched.push_back({burndot::Source::Claude, "/home/alice/.claude/projects", true, 3});
     burndot::Warning warning{"/home/alice/.claude/projects/chat.jsonl",
-                                "alice said: please keep this transcript of the conversation"};
+                             "alice said: please keep this transcript of the conversation",
+                             burndot::WarningKind::Info};
     const std::string diagnose = burndot::format_diagnose(scan, {warning}, "en");
     CHECK(!diagnose.empty());
     CHECK(diagnose.find("\r\n") != std::string::npos);
@@ -316,9 +317,9 @@ TEST(cache_is_not_written_until_a_data_folder_is_chosen) {
         "tokens\":1}}}\n";
     write_file(root / "projects" / "p" / "a.jsonl", line);
     burndot::LoadOptions options;
-    options.discover.claude_roots = {root};
-    options.discover.load_codex = false;
-    options.discover.load_grok = false;
+    options.discover.roots_of(burndot::Source::Claude) = {root};
+    options.discover.set_loaded(burndot::Source::Codex, false);
+    options.discover.set_loaded(burndot::Source::Grok, false);
     options.use_cache = true;
     auto first = burndot::load_usage(options);
     CHECK_EQ(first.records.size(), 1u);
@@ -377,38 +378,13 @@ TEST(saved_icon_face_loads_as_today_cost) {
     std::filesystem::remove_all(root);
 }
 
-TEST(warning_kinds_split_partial_cache_and_skipped) {
-    burndot::Warning torn;
-    torn.message = "A truncated zstd frame was dropped after the prefix";
-    burndot::classify_warning(torn);
-    CHECK(torn.kind == burndot::WarningKind::Partial);
-    burndot::Warning early;
-    early.message = "The log ended early";
-    burndot::classify_warning(early);
-    CHECK(early.kind == burndot::WarningKind::Partial);
-    burndot::Warning skipped_line;
-    skipped_line.message = "Torn last line was skipped";
-    burndot::classify_warning(skipped_line);
-    CHECK(skipped_line.kind == burndot::WarningKind::Skipped);
-    burndot::Warning cache;
-    cache.message = "Could not write the usage cache";
-    burndot::classify_warning(cache);
-    CHECK(cache.kind == burndot::WarningKind::Cache);
-    burndot::Warning folder;
-    folder.message = "Could not create the cache folder";
-    burndot::classify_warning(folder);
-    CHECK(folder.kind == burndot::WarningKind::Cache);
-    burndot::Warning unreadable;
-    unreadable.message = "Could not read file";
-    burndot::classify_warning(unreadable);
-    CHECK(unreadable.kind == burndot::WarningKind::Skipped);
+TEST(a_scan_exception_is_a_failed_warning) {
     burndot::ScanStats scan;
     std::vector<burndot::Warning> warnings;
     burndot::note_scan_exception(scan, warnings, "boom");
     CHECK(scan.failed);
     CHECK_EQ(warnings.size(), 1u);
     CHECK(warnings[0].kind == burndot::WarningKind::Failed);
-    CHECK(warnings[0].kind_set);
 }
 
 TEST(source_status_and_diagnose_name_unpriced_models) {
@@ -421,11 +397,11 @@ TEST(source_status_and_diagnose_name_unpriced_models) {
     write_file(root / "projects" / "p" / "a.jsonl", line);
     burndot::LoadOptions options;
     options.discover.home = (root / "no-such-home").string();
-    options.discover.claude_roots = {root};
-    options.discover.codex_roots = {root / "empty-claude"};
-    options.discover.load_grok = false;
-    options.discover.load_pi = false;
-    options.discover.load_dsh = false;
+    options.discover.roots_of(burndot::Source::Claude) = {root};
+    options.discover.roots_of(burndot::Source::Codex) = {root / "empty-claude"};
+    options.discover.set_loaded(burndot::Source::Grok, false);
+    options.discover.set_loaded(burndot::Source::Pi, false);
+    options.discover.set_loaded(burndot::Source::Dsh, false);
     options.use_cache = false;
     options.parse_threads = 1;
     auto loaded = burndot::load_usage(options);
@@ -447,10 +423,10 @@ TEST(source_status_and_diagnose_name_unpriced_models) {
     auto missing = scratch("missing-folder");
     burndot::LoadOptions gone;
     gone.discover.home = missing.string();
-    gone.discover.load_codex = false;
-    gone.discover.load_grok = false;
-    gone.discover.load_pi = false;
-    gone.discover.load_dsh = false;
+    gone.discover.set_loaded(burndot::Source::Codex, false);
+    gone.discover.set_loaded(burndot::Source::Grok, false);
+    gone.discover.set_loaded(burndot::Source::Pi, false);
+    gone.discover.set_loaded(burndot::Source::Dsh, false);
     gone.use_cache = false;
     auto empty = burndot::load_usage(gone);
     CHECK(empty.scan.sources[0].status == burndot::SourceStatus::FolderMissing);
@@ -479,6 +455,23 @@ TEST(text_summary_can_be_chinese) {
     CHECK_EQ(std::string(burndot::tr("zh", "today")), "今天");
     CHECK_EQ(std::string(burndot::tr("zh", "estimateTitle")), "估计");
     CHECK_EQ(std::string(burndot::tr("fr", "today")), "Today");
+}
+
+TEST(problem_report_scrubs_a_non_ascii_user_name_on_its_own) {
+    // Placeholder name ("test user" in Chinese), not a real one.
+    const std::string home = "C:\\Users\\\u6d4b\u8bd5\u7528\u6237";
+    const std::string name = "\u6d4b\u8bd5\u7528\u6237";
+    std::string text = "a signed in as " + name + "\n";
+    text += "b (" + name + ")\n";
+    text += "c \u7528\u6237" + name + "\u7684\u7b14\u8bb0\n";
+    text += "d x" + name + " and " + name + "_2 stay\n";
+    const std::string report = burndot::scrub_problem_report(text, home);
+    CHECK(report.find("a signed in as <user>\n") != std::string::npos);
+    CHECK(report.find("b (<user>)") != std::string::npos);
+    // Chinese text has no spaces between words, so the name is replaced inside it.
+    CHECK(report.find("c \u7528\u6237<user>\u7684\u7b14\u8bb0") != std::string::npos);
+    // Joined to ASCII letters, digits or '_', it is part of a longer name and kept, as for ASCII names.
+    CHECK(report.find("d x" + name + " and " + name + "_2 stay") != std::string::npos);
 }
 
 TEST(problem_report_scrubs_the_home_in_any_case_and_slash_direction) {
