@@ -269,6 +269,9 @@ LRESULT CALLBACK choice_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpar
         g.dialog_done = true;
         return 0;
     }
+    // Destroying the owner (the card, on exit) destroys this dialog too; forget the handle so nothing
+    // reaches a window that no longer exists.
+    if (message == WM_DESTROY && g.choice_ui.hwnd == hwnd) g.choice_ui.hwnd = nullptr;
     return DefWindowProcW(hwnd, message, wparam, lparam);
 }
 
