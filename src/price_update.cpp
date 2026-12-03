@@ -2,8 +2,9 @@
 
 #include "json_util.hpp"
 
-// The only network code in BurnDot. It runs only when the user asks to
-// update prices, and it only downloads a public price list over HTTPS.
+// The only network code in BurnDot, built as burndot_net rather than burndot_core.
+// It runs only when the user asks to update prices, and it only downloads a
+// public price list over HTTPS.
 
 #include <fstream>
 #include <string>

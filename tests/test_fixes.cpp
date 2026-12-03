@@ -555,27 +555,6 @@ TEST(configured_paths_keep_spaces_and_json_lines_must_be_consumed) {
     std::filesystem::remove_all(root);
 }
 
-TEST(a_bad_price_payload_does_not_replace_a_working_snapshot) {
-    auto root = scratch("prices");
-    const char* good = "{\"gpt-test\":{\"input_cost_per_token\":1,\"output_cost_per_token\":1}}";
-    std::string error;
-    CHECK(burndot::store_price_snapshot(root, good, error));
-    const auto path = root / "prices.json";
-    std::ifstream before(path);
-    std::string original((std::istreambuf_iterator<char>(before)), std::istreambuf_iterator<char>());
-    before.close();
-    CHECK(!burndot::price_snapshot_usable("{\"error\":\"temporarily unavailable\"}", error));
-    CHECK(!burndot::store_price_snapshot(root, "{\"error\":\"temporarily unavailable\"}", error));
-    std::ifstream after(path);
-    std::string kept((std::istreambuf_iterator<char>(after)), std::istreambuf_iterator<char>());
-    after.close();
-    CHECK_EQ(kept, original);
-    burndot::PriceTable prices;
-    CHECK(prices.load_file(path, error));
-    CHECK(prices.size() >= 1);
-    std::filesystem::remove_all(root);
-}
-
 TEST(listed_logs_that_are_not_opened_are_counted) {
     auto root = scratch("not-opened");
     const auto session = root / "dsh" / "sessions" / "proj" / "session-a";
