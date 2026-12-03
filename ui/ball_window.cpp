@@ -1,5 +1,6 @@
 #include "ball_window.hpp"
 #include "bite_mark.hpp"
+#include "dpi.hpp"
 #include "pixel_paint.hpp"
 #include "pixel_text.hpp"
 #include "theme.hpp"
