@@ -296,8 +296,10 @@ void paint_ball() {
         g.ball_surface.reset();
         return;
     }
+    // Keyboard focus does not count: the ball is activated when it is shown at start and whenever it is
+    // clicked, and keeps the focus after the pointer leaves, so counting it kept the ball opaque for good.
     const bool interactive = g.ball_ui.hovering || g.ball_ui.dragging || g.pair_dragging || g.panel_open ||
-                             g.ball_ui.down || g.menu_open || GetFocus() == g.ball || ui::theme::high_contrast();
+                             g.ball_ui.down || g.menu_open || ui::theme::high_contrast();
     const bool resting = g.ball_state.hidden || g.ball_state.idle;
     const int target = burndot::ball_opacity(g.settings_data.opacity_percent, interactive, resting);
     // Fading out takes kBallFadeMs; coming back is at once. Without Windows animations it jumps.
