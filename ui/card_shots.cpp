@@ -5,9 +5,12 @@
 // into a WIC bitmap instead of a layered window. Nothing is compared against a baseline here.
 //
 // Usage: burndot_card_shots [output folder]   (default: card-shots in the current folder)
-// Each scene is drawn in English and Chinese at 100% and 150% scale, in the dark and the light
-// palette whatever the Windows app mode is, as <scene>-<language>-<percent>-<dark|light>-card.png and
-// <scene>-<language>-<percent>-<dark|light>-ball.png.
+// With the BITE skin each scene is drawn in English and Chinese at 100% and 150% scale, in the dark and
+// the light palette whatever the Windows app mode is, as <scene>-<language>-<percent>-<dark|light>-card.png
+// and <scene>-<language>-<percent>-<dark|light>-ball.png. Other skins add their id after the percent
+// (many-rows-en-100-pixel-dark-card.png) and draw fewer pictures (see the passes in wmain). A small set of
+// scenes (kExtraScaleScenes) is also drawn at 125%, 175% and 200% in every skin, to review pixel snapping
+// at fractional and high scales.
 // Card and ball scenes: many-rows (the cost face), no-usage, empty (no logs), loading (first scan),
 // failed, row-expanded (Claude's row open), inactive (two sources without usage, folded),
 // inactive-open (the same, listed), more-period (Last 30 days picked from More), cost-mode (Logged
@@ -43,6 +46,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -414,6 +418,43 @@ bool review_scene(std::string_view name) {
     return false;
 }
 
+// The scenes also drawn at 125%, 175% and 200%, in both skins and both palettes, to review how the
+// drawing snaps to device pixels at fractional and high scales. Every scene is drawn in English; `zh` adds
+// the card in Chinese. Balls: the cost face, the tokens face, a scan, a failed scan, a tucked ball and the
+// attention ring. Cards: rows, chips, the chart, notices and an open row (unpriced), the chart's day tip
+// (row-expanded), hover and focus rings on rows (rows-hover-focus) and scrolling rows with their scroll bar
+// (compact-hover-focus).
+struct ExtraScaleScene {
+    const char* name;
+    bool card;
+    bool ball;
+    bool zh;
+};
+// One scene per row, aligned by hand as a table.
+// clang-format off
+constexpr ExtraScaleScene kExtraScaleScenes[] = {
+    // name                 card   ball   zh
+    {"many-rows",           false, true,  false},
+    {"tokens",              false, true,  false},
+    {"refreshing",          false, true,  false},
+    {"failed",              false, true,  false},
+    {"docked-right",        false, true,  false},
+    {"attention",           false, true,  false},
+    {"unpriced",            true,  false, true},
+    {"row-expanded",        true,  false, false},
+    {"rows-hover-focus",    true,  false, false},
+    {"compact-hover-focus", true,  false, true},
+};
+// clang-format on
+constexpr UINT kBaseDpis[] = {96u, 144u};          // 100% and 150%
+constexpr UINT kExtraDpis[] = {120u, 168u, 192u};  // 125%, 175% and 200%
+
+const ExtraScaleScene* extra_scale_scene(std::string_view name) {
+    for (const auto& scene : kExtraScaleScenes)
+        if (name == scene.name) return &scene;
+    return nullptr;
+}
+
 // Matches prepare_card in app_card.cpp.
 burndot::PanelLayout card_layout(const burndot::PanelModel& model, const Scene& scene) {
     return burndot::layout_panel(model, scene.expanded, scene.avail_dip, scene.inactive_open);
@@ -491,7 +532,8 @@ int wmain(int argc, wchar_t** argv) {
         // BITE is drawn in both languages and both scales. Other skins are drawn with the skin id in the file
         // name (many-rows-en-100-pixel-dark-card.png) and, to keep the run short: in English, every card at 100%
         // and every ball at 100% and 150%; the review scenes' cards (kReviewScenes) also at 150%; and in
-        // Chinese, only the review scenes' cards, at 100% and 150%, without balls.
+        // Chinese, only the review scenes' cards, at 100% and 150%, without balls. Both skins also draw the
+        // kExtraScaleScenes at 125%, 175% and 200%.
         struct Pass {
             burndot::SkinChoice skin;
             const char* language;
@@ -509,7 +551,11 @@ int wmain(int argc, wchar_t** argv) {
             auto fonts = ui::create_text_formats(renderer.dwrite.p, ui::theme::family(std::string(language) == "zh"));
             for (const auto& scene : scenes()) {
                 const bool review = review_scene(scene.name);
-                if (pass.review_only && (!review || scene.ball_only)) continue;
+                const ExtraScaleScene* extra = extra_scale_scene(scene.name);
+                const bool chinese = std::string_view(language) == "zh";
+                const bool extra_card = extra && extra->card && (!chinese || extra->zh);
+                const bool extra_ball = extra && extra->ball && !chinese;
+                if (pass.review_only && (!review || scene.ball_only) && !extra_card) continue;
                 burndot::Settings settings;
                 settings.language = language;
                 settings.cost_mode = scene.cost_mode;
@@ -525,11 +571,16 @@ int wmain(int argc, wchar_t** argv) {
                 const std::wstring value = ui::ball_value_text(model);
                 const std::wstring caption = ui::widen(ui::ui_string(language, model.ball_caption_key));
                 const std::wstring age = L"12" + ui::widen(ui::ui_string(language, "secondsAgo"));
-                for (const UINT dpi : {96u, 144u}) {
+                std::vector<UINT> dpis(std::begin(kBaseDpis), std::end(kBaseDpis));
+                if (extra_card || extra_ball) dpis.insert(dpis.end(), std::begin(kExtraDpis), std::end(kExtraDpis));
+                for (const UINT dpi : dpis) {
+                    const bool base_dpi = dpi == kBaseDpis[0] || dpi == kBaseDpis[1];
                     // Other skins' cards are drawn at 150% for the review scenes only, where the pixel style's
                     // cells are two device pixels.
-                    const bool card = !scene.ball_only && (bite || dpi == 96u || review);
-                    const bool ball = !pass.review_only;
+                    const bool card =
+                        base_dpi ? !scene.ball_only && (!pass.review_only || review) && (bite || dpi == 96u || review)
+                                 : extra_card;
+                    const bool ball = base_dpi ? !pass.review_only : extra_ball;
                     for (const bool light : {false, true}) {
                         ui::theme::use_light(light);
                         const std::string stem = std::string(scene.name) + "-" + language + "-" +

@@ -122,7 +122,8 @@ BurnDot is mostly a window, and `ui/` has no automated tests, so pictures are th
 
 On Windows, the build also makes `burndot_card_shots`, which draws the card and the ball from fixed
 synthetic numbers (many rows, no usage in the period, empty, loading, failed; English and Chinese;
-100% and 150% scale; dark and light palette) into PNG files in `build/card-shots/`
+100% and 150% scale, and a few scenes also at 125%, 175% and 200%; dark and light palette) into PNG
+files in `build/card-shots/`
 (`ctest --test-dir build -C Release -R card_shots`). Run it on `main` and on your branch for before
 and after pictures of the card and the ball. They contain no real data, so they need no cropping.
 Settings, menus and other windows still need real screenshots.
