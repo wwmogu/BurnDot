@@ -9,6 +9,9 @@
 namespace ui {
 namespace {
 constexpr UINT kPriceDone = WM_APP + 8;
+// True while a price download thread runs. The thread clears it when it ends, which may be after
+// Settings has closed: closing does not wait for the download.
+std::atomic<bool> price_download_running{false};
 struct PriceNote {
     bool ok = false;
     std::string detail;
@@ -140,17 +143,30 @@ void SettingsWindow::update_prices() {
         return;
     }
     if (MessageBoxW(hwnd, label("updateConfirm").c_str(), title.c_str(), MB_YESNO | MB_ICONQUESTION) != IDYES) return;
-    if (price_thread.joinable()) price_thread.join();
+    if (price_download_running.load()) {
+        // A download started before Settings was last closed is still running.
+        SetWindowTextW(status_label, label("updating").c_str());
+        return;
+    }
     updating = true;
     SetWindowTextW(update_button, label("updating").c_str());
     EnableWindow(update_button, FALSE);
     const Path dir = pending_dir;
     const HWND window = hwnd;
-    price_thread = std::thread([dir, window] {
-        const auto result = burndot::update_prices(dir, {});
-        auto* note = new PriceNote{result.ok, result.message};
-        if (!PostMessageW(window, kPriceDone, 0, reinterpret_cast<LPARAM>(note))) delete note;
-    });
+    price_download_running.store(true);
+    try {
+        // Detached: closing Settings must not wait for the network. The thread uses only copies, and the
+        // message to a closed window fails, so the note is freed here.
+        std::thread([dir, window] {
+            const auto result = burndot::update_prices(dir, {});
+            auto* note = new PriceNote{result.ok, result.message};
+            if (!PostMessageW(window, kPriceDone, 0, reinterpret_cast<LPARAM>(note))) delete note;
+            price_download_running.store(false);
+        }).detach();
+    } catch (...) {
+        price_download_running.store(false);
+        finish_price(false, {});
+    }
 }
 void SettingsWindow::rebuild_font() {
     if (!hwnd) return;
@@ -194,6 +210,7 @@ void SettingsWindow::show(HWND owner, HWND panel, HMONITOR monitor, const Dialog
     pending_dir = dir;
     scan = usage;
     done = false;
+    updating = false;
     scroll.scroll_by(-scroll.offset());
     constexpr DWORD flags = WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VSCROLL | WS_CLIPCHILDREN;
     constexpr DWORD ex = WS_EX_TOPMOST | WS_EX_DLGMODALFRAME;
@@ -223,7 +240,6 @@ void SettingsWindow::show(HWND owner, HWND panel, HMONITOR monitor, const Dialog
     source_captions();
     layout();
     run_modal(hwnd, owner, panel);
-    if (price_thread.joinable()) price_thread.join();
     MSG leftover{};
     while (PeekMessageW(&leftover, hwnd, kPriceDone, kPriceDone, PM_REMOVE))
         delete reinterpret_cast<PriceNote*>(leftover.lParam);

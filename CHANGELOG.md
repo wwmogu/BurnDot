@@ -10,6 +10,7 @@ Fixed:
 - A plain `.jsonl` log larger than 512 MB is now skipped with a warning, like a `.jsonl.zst` log that decompresses to more than 512 MB, instead of being read whole into memory.
 - A log that could not be read on one scan (for example because another program held it open for a moment, or because it was over the size limit) was stored in the usage cache as read with no rows, so it was never retried, and later growth of a Claude or Grok log was counted only from that point. Such a log is now read again on the next scan. Existing caches are rebuilt once.
 - Windows: quitting during a scan no longer waits for the whole scan to finish; the scan stops before its next log file.
+- Windows: closing Settings while prices are downloading no longer freezes the window until the download ends, and a download whose server name cannot be resolved now fails after about 15 seconds instead of waiting forever.
 
 ## 0.5.1 - 2026-12-02
 
