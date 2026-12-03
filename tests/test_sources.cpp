@@ -530,3 +530,114 @@ TEST(each_warning_gets_its_kind_where_it_is_made) {
     CHECK(found);
     std::filesystem::remove_all(root);
 }
+
+TEST(plan_scan_counts_files_and_splits_recent_from_deferred) {
+    burndot::DiscoverResult found;
+    found.home = "/home/test";
+    found.searched.push_back({burndot::Source::Claude, "/home/test/.claude/projects", true, 2});
+    found.searched.push_back({burndot::Source::Codex, "/home/test/.codex", false, 0});
+    found.discover_ms[0] = 1.5;
+    found.not_opened[0] = 3;
+    burndot::LogFile recent;
+    recent.path = "/home/test/.claude/projects/p/new.jsonl";
+    recent.size = 100;
+    recent.mtime_unix_ms = 5000;
+    burndot::LogFile old = recent;
+    old.path = "/home/test/.claude/projects/p/old.jsonl";
+    old.size = 50;
+    old.mtime_unix_ms = 1000;
+    found.files = {old, recent};
+
+    const auto plan = burndot::plan_scan(found, 3000);
+    const auto& claude = plan.scan.sources[0];
+    CHECK_EQ(plan.scan.home, "/home/test");
+    CHECK_EQ(plan.scan.searched.size(), 2u);
+    CHECK_EQ(plan.scan.recent_cutoff_ms, 3000);
+    CHECK_EQ(claude.files, 2);
+    CHECK_EQ(claude.bytes, 150u);
+    CHECK_EQ(claude.recent_files, 1);
+    CHECK_EQ(claude.deferred_files, 1);
+    CHECK_EQ(claude.not_opened, 3);
+    CHECK(claude.status == burndot::SourceStatus::Ok);
+    CHECK(claude.note == burndot::SourceNote::None);
+    CHECK(plan.recent[0] == std::vector<int>{1});
+    CHECK(plan.deferred[0] == std::vector<int>{0});
+    const auto& codex = plan.scan.sources[1];
+    CHECK(codex.source == burndot::Source::Codex);
+    CHECK(codex.status == burndot::SourceStatus::FolderMissing);
+    CHECK(codex.note == burndot::SourceNote::NoLogsFound);
+    const auto& grok = plan.scan.sources[2];
+    CHECK(grok.status == burndot::SourceStatus::NoHome);
+    CHECK(grok.note == burndot::SourceNote::NoHome);
+    // No cutoff: everything is recent.
+    const auto all = burndot::plan_scan(found, 0);
+    CHECK_EQ(all.recent[0].size(), 2u);
+    CHECK(all.deferred[0].empty());
+}
+
+TEST(plan_cache_use_reuses_tails_or_parses) {
+    using burndot::CacheUse;
+    burndot::LogFile log;
+    log.path = "/logs/a.jsonl";
+    log.source = burndot::Source::Claude;
+    log.size = 200;
+    log.mtime_ns = 7;
+    CHECK(burndot::plan_cache_use(log, false, 0, 0) == CacheUse::Parse);
+    CHECK(burndot::plan_cache_use(log, true, 200, 7) == CacheUse::Reuse);
+    CHECK(burndot::plan_cache_use(log, true, 120, 6) == CacheUse::Tail);
+    CHECK(burndot::plan_cache_use(log, true, 0, 6) == CacheUse::Parse);
+    CHECK(burndot::plan_cache_use(log, true, 300, 6) == CacheUse::Parse);
+    auto zst = log;
+    zst.path = "/logs/a.jsonl.zst";
+    CHECK(burndot::plan_cache_use(zst, true, 120, 6) == CacheUse::Parse);
+    auto pi = log;
+    pi.source = burndot::Source::Pi;
+    CHECK(burndot::plan_cache_use(pi, true, 120, 6) == CacheUse::Parse);
+    CHECK(burndot::plan_cache_use(pi, true, 200, 7) == CacheUse::Reuse);
+}
+
+TEST(dedup_sources_joins_sources_in_registry_order) {
+    auto row = [](burndot::Source source, const char* key, std::int64_t input) {
+        burndot::UsageRecord record;
+        record.source = source;
+        record.dedup_key = key;
+        record.input_tokens = input;
+        return record;
+    };
+    std::vector<std::vector<burndot::UsageRecord>> by_source(burndot::kSourceCount);
+    by_source[1].push_back(row(burndot::Source::Codex, "", 5));
+    by_source[0].push_back(row(burndot::Source::Claude, "k", 10));
+    by_source[0].push_back(row(burndot::Source::Claude, "k", 10));
+    std::vector<burndot::Warning> warnings;
+    const auto rows = burndot::dedup_sources(by_source, warnings);
+    CHECK_EQ(rows.size(), 2u);
+    CHECK(rows[0].source == burndot::Source::Claude);
+    CHECK(rows[1].source == burndot::Source::Codex);
+    CHECK(warnings.empty());
+}
+
+TEST(add_row_stats_sums_rows_and_marks_an_overflow) {
+    burndot::ScanStats scan;
+    burndot::UsageRecord a;
+    a.source = burndot::Source::Grok;
+    a.input_tokens = 10;
+    a.output_tokens = 5;
+    a.timestamp_ms = 2000;
+    burndot::UsageRecord b = a;
+    b.timestamp_ms = 1000;
+    burndot::add_row_stats(scan, {a, b});
+    const auto& grok = scan.sources[2];
+    CHECK_EQ(grok.rows, 2);
+    CHECK_EQ(grok.tokens, 30);
+    CHECK_EQ(grok.latest_ms, 2000);
+    CHECK(grok.note == burndot::SourceNote::None);
+    burndot::UsageRecord huge = a;
+    huge.input_tokens = INT64_MAX;
+    burndot::add_row_stats(scan, {huge});
+    CHECK(grok.note == burndot::SourceNote::TokenOverflow);
+    // A note that is already there is kept.
+    scan.sources[3].note = burndot::SourceNote::NoLogsFound;
+    huge.source = burndot::Source::Pi;
+    burndot::add_row_stats(scan, {huge, huge});
+    CHECK(scan.sources[3].note == burndot::SourceNote::NoLogsFound);
+}

@@ -674,6 +674,31 @@ struct LoadOutput {
 
 LoadOutput load_usage(const LoadOptions& options);
 
+// The steps of load_usage that need no file system, threads or clock. load_usage calls them in order.
+
+// Per-source counts, status and note from discovery, and which files to parse first: files modified at
+// or after recent_cutoff_ms (or all, when it is 0), by index into discovered.files, per source.
+struct ScanPlan {
+    ScanStats scan;
+    std::vector<int> recent[kSourceCount];
+    std::vector<int> deferred[kSourceCount];
+};
+ScanPlan plan_scan(const DiscoverResult& discovered, std::int64_t recent_cutoff_ms);
+
+// What the usage cache can do for one discovered log, given its cached size and time (if any):
+// reuse the cached rows, read only the bytes after cached_size (a grown log of a tail-read source,
+// not compressed), or parse it whole.
+enum class CacheUse { Parse, Reuse, Tail };
+CacheUse plan_cache_use(const LogFile& log, bool cached, std::uintmax_t cached_size, std::int64_t cached_mtime_ns);
+
+// Dedups each source's rows (indexed by source) and joins them in registry order. Dedup warnings are
+// appended to warnings.
+std::vector<UsageRecord> dedup_sources(std::vector<std::vector<UsageRecord>> by_source, std::vector<Warning>& warnings);
+
+// Adds rows, tokens and the latest time per source to scan. A source whose token total overflows
+// gets the TokenOverflow note unless it already has one.
+void add_row_stats(ScanStats& scan, const std::vector<UsageRecord>& records);
+
 std::string format_diagnose(const ScanStats& scan, const std::vector<Warning>& warnings, std::string_view language);
 // Replaces the home directory, other absolute paths, the home's last segment, and transcript-like lines.
 std::string scrub_problem_report(std::string_view text, std::string_view home);
