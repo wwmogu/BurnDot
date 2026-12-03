@@ -41,4 +41,12 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
+// The date the built-in price snapshot was taken ("2026-12-01"), from its "_burndot.retrieved" note;
+// empty when it has none.
+std::string builtin_price_date();
+
+// Who sells a model, by its name: "Anthropic", "OpenAI", "Google", "xAI" or "DeepSeek"; empty when the
+// name says nothing about it. Used to group the models without a price in Settings.
+std::string_view model_vendor(std::string_view model);
+
 }  // namespace burndot

@@ -51,7 +51,8 @@ void PanelWindow::layout(const burndot::PanelLayout& l) {
                 break;
         }
         widgets.push_back(std::make_shared<Button>(id, r));
-        if (l.scroll_rows && id == static_cast<int>(Hit::CostMode)) add_scroll_rows();
+        // The scrolling rows come right after the period tabs, the last focus box above them.
+        if (l.scroll_rows && id == static_cast<int>(Hit::RangeMore)) add_scroll_rows();
     }
     for (const auto& b : l.bars) widgets.push_back(std::make_shared<Button>(b.id, b.rect));
 }

@@ -39,6 +39,7 @@ inline constexpr int kReport = 22;
 inline constexpr int kSourceBase = 30;      // "Show on ball", one per source, in Source order
 inline constexpr int kSourceOpenBase = 40;  // the source's expander, one per source
 inline constexpr int kHeader = 60;
+inline constexpr int kVendorBase = 70;  // the Pricing page's section headers
 inline constexpr int kZoneBox = 100;  // the native time zone box
 static_assert(kSourceBase + burndot::kSourceCount <= kSourceOpenBase, "source ids overlap");
 static_assert(kSourceOpenBase + burndot::kSourceCount <= kHeader, "source ids overlap the header id");
@@ -56,7 +57,6 @@ inline int choice_of(std::string_view value, std::initializer_list<std::string_v
     }
     return 0;
 }
-inline const char* const kCostModes[] = {"auto", "calculate", "display"};
 inline const char* const kFaces[] = {"todayCost", "todayTokens", "weekCost"};
 inline const char* const kThemes[] = {"system", "dark", "light"};
 }  // namespace ui::settings_detail

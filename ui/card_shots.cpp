@@ -14,12 +14,12 @@
 // drew is listed in audit/<stem>-card.txt (write_audit), to check its layout.
 // Card and ball scenes: many-rows (the cost face), no-usage, empty (no logs), loading (first scan),
 // failed, row-expanded (Claude's row open), inactive (two sources without usage, folded),
-// inactive-open (the same, listed), more-period (Last 30 days picked from More), cost-mode (Logged
-// only), tiny-share (a source under 1%), unpriced (a model without a price, and skipped logs), long
+// inactive-open (the same, listed), more-period (Last 30 days picked from More),
+// tiny-share (a source under 1%), unpriced (a model without a price, and skipped logs), long
 // (the longest labels and notices, DeepSeek expanded and the inactive sources listed) and compact (a
 // short screen: the rows scroll), stable-today and stable-empty-today (Today keeping this week's height).
 // Each card keeps its unexpanded height, as the app does, so an open row scrolls the rows.
-// cost-mode and inactive-open draw the keyboard focus ring on the
+// inactive-open draws the keyboard focus ring on the
 // control they show, and row-expanded the chart's tip for the day under the mouse. periods-today-week,
 // periods-week-month, periods-month-more, rows-hover-focus, inactive-hover-focus, compact-hover-focus and
 // header-hover-focus each show a hover ring next to a focus ring on a neighbouring control. Ball-only
@@ -242,12 +242,6 @@ std::vector<Scene> scenes() {
     more.period = burndot::PanelPeriod::Last30;
     out.push_back(more);
 
-    Scene logged{"cost-mode", many.input};
-    logged.chart = true;
-    logged.cost_mode = "display";
-    logged.focus = static_cast<int>(burndot::PanelHit::CostMode);
-    out.push_back(logged);
-
     // Pi's 90,000 tokens are 0.2% of the total.
     Scene tiny{"tiny-share", base};
     tiny.input.viewed = bucket({
@@ -436,11 +430,11 @@ std::vector<burndot::DayPoint> recent_days(bool usage) {
 }
 
 // The scenes whose cards other skins also draw at 150% and in Chinese: the cost face with every source,
-// an open row with the chart's tip, notices and the no-price chip, the longest labels, the focus ring on
-// the cost mode, the inactive list open, the More period with its hover and focus rings, scrolling rows
+// an open row with the chart's tip, notices and the no-price chip, the longest labels,
+// the inactive list open, the More period with its hover and focus rings, scrolling rows
 // with their scroll bar, and the header's icon buttons with their hover and focus rings.
 bool review_scene(std::string_view name) {
-    for (const char* review : {"many-rows", "row-expanded", "unpriced", "long", "cost-mode", "inactive-open",
+    for (const char* review : {"many-rows", "row-expanded", "unpriced", "long", "inactive-open",
                                "periods-month-more", "compact-hover-focus", "header-hover-focus"})
         if (name == review) return true;
     return false;
@@ -969,6 +963,7 @@ int settings_pass(Renderer& renderer, const std::filesystem::path& out_dir, int&
         scan.sources[i].latest_ms = files[i] ? 1796292300000LL - i * 3600000LL : 0;  // 2026-12-03, UTC
     }
     scan.home = "/home/alice";
+    scan.unpriced_models = {"claude-next-preview", "example-model"};  // two vendor groups on Pricing
     scan.searched.push_back({burndot::Source::Claude, "/home/alice/.claude/projects", true, 40});
     scan.searched.push_back({burndot::Source::Claude, "/home/alice/.config/claude/projects", true, 2});
     scan.searched.push_back({burndot::Source::Pi, "/home/alice/.pi/agent/sessions", false, 0});

@@ -28,6 +28,23 @@ bool masked(int mask, Source source) {
 
 }  // namespace
 
+namespace {
+// Where a row's cost comes from, for the line in its expanded view.
+const char* cost_line_key(Source source, const AgentUsage* agent, bool show_numbers) {
+    if (!show_numbers) return nullptr;
+    if (source == Source::Dsh) return "dshEstimateLine";
+    if (!agent) return nullptr;
+    double logged = 0, total = 0;
+    for (const auto& breakdown : agent->model_breakdowns) {
+        logged += breakdown.stored_cost;
+        total += breakdown.cost;
+    }
+    if (total <= 0) return nullptr;
+    if (logged <= 0) return "costEstimated";
+    return logged >= total - 1e-9 ? "costLogged" : "costMixed";
+}
+}  // namespace
+
 PanelModel build_panel_model(const PanelModelInput& input) {
     PanelModel model;
     model.range_begin = input.range_begin;
@@ -89,7 +106,7 @@ PanelModel build_panel_model(const PanelModelInput& input) {
             row.models.resize(3);
         }
         row.show_numbers = row.status == SourceStatus::Ok;
-        row.deepseek_line = spec.id == Source::Dsh && row.show_numbers;
+        row.cost_line = cost_line_key(spec.id, agent, row.show_numbers);
         if (row.estimate && row.show_numbers && (row.tokens != 0 || row.cost != 0.0)) model.hero_estimated = true;
         model.rows.push_back(std::move(row));
     }

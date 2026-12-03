@@ -67,7 +67,10 @@ burndot::LoadOptions make_load_options() {
 
 burndot::ReportOptions make_report_options() {
     burndot::ReportOptions options;
+    // The window has two modes: Auto, or always the price table. A "display" saved by an older version (or
+    // set for the CLI) counts as Auto here, which is what Settings shows for it.
     burndot::cost_mode_from_name(g.settings_data.cost_mode, options.mode);
+    if (options.mode == burndot::CostMode::Display) options.mode = burndot::CostMode::Auto;
     options.timezone = g.settings_data.timezone.empty() ? "local" : g.settings_data.timezone;
     options.start_of_week = g.settings_data.start_of_week.empty() ? "monday" : g.settings_data.start_of_week;
     options.by_agent = true;
