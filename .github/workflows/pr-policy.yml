@@ -1,6 +1,7 @@
 # Pull request policy: the description must link an open issue of this repository with a closing
 # keyword (for example "Fixes #12"), and that issue must not have open sub-issues: a pull request for one
 # step closes the sub-issue of that step, not the parent. See "Contribution workflow" in CONTRIBUTING.md.
+# Text in HTML comments and code (fenced blocks, inline code) is ignored, as GitHub does.
 # It reads the pull request text only; it does not check out or run any code from the pull request.
 # Make the "pr-policy" check required in the branch protection rule for main.
 name: PR policy
@@ -25,8 +26,10 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           # Closing keywords GitHub understands, followed by #N or this repository's issue URL.
+          # GitHub ignores keywords inside HTML comments, fenced code blocks and inline code, so strip
+          # those first: pasted test output or examples in code must not count as links.
           refs=$(printf '%s' "$PR_BODY" \
-            | perl -0pe 's/<!--.*?-->//gs' \
+            | perl -0pe 's/<!--.*?-->//gs; s/^[ \t]*(`{3,}|~{3,}).*?(?:^[ \t]*\1[`~]*[ \t\r]*$|\z)//gms; s/(`+).+?\1//gs' \
             | grep -oiE "(close[sd]?|fix(e[sd])?|resolve[sd]?):?[[:space:]]+(#|https://github\.com/${REPO}/issues/)[0-9]+" \
             | grep -oE '[0-9]+$' | sort -un || true)
           if [ -z "$refs" ]; then
