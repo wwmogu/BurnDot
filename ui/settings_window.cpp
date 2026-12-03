@@ -17,6 +17,29 @@
 namespace ui {
 namespace {
 constexpr UINT kPriceDone = WM_APP + 8;
+// Control ids, one per control. Captions that nothing looks up by id share kNoId. Apply and Close keep
+// IDOK and IDCANCEL, so Enter and Esc reach them.
+constexpr int kNoId = 0;
+constexpr int kApply = IDOK;
+constexpr int kClose = IDCANCEL;
+constexpr int kBrowse = 3;
+constexpr int kUpdatePrices = 4;
+constexpr int kLanguage = 10;
+constexpr int kCostMode = 11;
+constexpr int kTimeZone = 12;
+constexpr int kWeekStart = 13;
+constexpr int kDataPath = 14;
+constexpr int kAlwaysOnTop = 15;
+constexpr int kOpacity = 16;
+constexpr int kBallFace = 20;
+constexpr int kStatus = 21;
+constexpr int kHolidays = 22;
+constexpr int kTheme = 23;
+constexpr int kSourceCheck = 30;  // one per source, in Source order
+constexpr int kZoneError = 40;
+constexpr int kPriceStatus = 41;
+constexpr int kSourceStatus = 50;  // one per source, in Source order
+static_assert(kSourceCheck + burndot::kSourceCount <= kZoneError, "source checkbox ids overlap the next id");
 // True while a price download thread runs. The thread clears it when it ends, which may be after
 // Settings has closed: closing does not wait for the download.
 std::atomic<bool> price_download_running{false};
@@ -415,7 +438,7 @@ LRESULT CALLBACK SettingsWindow::proc(HWND window, UINT msg, WPARAM wp, LPARAM l
             return 0;
         }
         case WM_COMMAND:
-            if (HIWORD(wp) == CBN_EDITCHANGE && LOWORD(wp) == 12) {
+            if (HIWORD(wp) == CBN_EDITCHANGE && LOWORD(wp) == kTimeZone) {
                 wchar_t text[160]{};
                 GetWindowTextW(self->zone_box, text, 160);
                 self->filter_zones(text);
@@ -427,19 +450,19 @@ LRESULT CALLBACK SettingsWindow::proc(HWND window, UINT msg, WPARAM wp, LPARAM l
                 return 0;
             }
             if (HIWORD(wp) == BN_CLICKED) switch (LOWORD(wp)) {
-                    case 1:
+                    case kApply:
                         self->apply();
                         return 0;
-                    case 2:
+                    case kClose:
                         self->done = true;
                         return 0;
-                    case 3:
+                    case kBrowse:
                         if (auto path = self->host.pick_folder(window)) {
                             self->pending_dir = *path;
                             self->path_caption();
                         }
                         return 0;
-                    case 4:
+                    case kUpdatePrices:
                         self->update_prices();
                         return 0;
                 }
@@ -455,43 +478,43 @@ void SettingsWindow::create_fields(const Add& add, const DialogStyle& style) {
         return child;
     };
     auto combo = [&](const char* key, int y, int height, int id, bool editable = false) {
-        caption(false, key, 0, 16, y + 2, 170, 22, 0);
+        caption(false, key, 0, 16, y + 2, 170, 22, kNoId);
         return add(L"COMBOBOX", L"",
                    (editable ? CBS_DROPDOWN | CBS_AUTOHSCROLL : CBS_DROPDOWNLIST) | WS_VSCROLL | WS_TABSTOP, 200, y,
                    274, height, id);
     };
-    auto group = [&](const char* key, int y) { caption(false, key, 0, 16, y, 460, 22, 0); };
+    auto group = [&](const char* key, int y) { caption(false, key, 0, 16, y, 460, 22, kNoId); };
     content_dip = 896;
     group("groupGeneral", 8);
-    language_box = combo("language", 32, 200, 10);
-    zone_box = combo("timezone", 68, 240, 12, true);
-    zone_error = add(L"STATIC", L"", 0, 200, 96, 274, 18, 40);
-    week_box = combo("weekStarts", 118, 160, 13);
-    theme_box = combo("theme", 154, 160, 23);
+    language_box = combo("language", 32, 200, kLanguage);
+    zone_box = combo("timezone", 68, 240, kTimeZone, true);
+    zone_error = add(L"STATIC", L"", 0, 200, 96, 274, 18, kZoneError);
+    week_box = combo("weekStarts", 118, 160, kWeekStart);
+    theme_box = combo("theme", 154, 160, kTheme);
     group("groupCost", 192);
-    mode_box = combo("costMode", 216, 200, 11);
+    mode_box = combo("costMode", 216, 200, kCostMode);
     constexpr DWORD check = BS_AUTOCHECKBOX | WS_TABSTOP;
-    holiday_box = caption(true, "holidayLong", check, 16, 252, 460, 36, 22);
-    price_label = add(L"STATIC", L"", 0, 16, 294, 460, 22, 41);
-    update_button = caption(true, "updatePrices", WS_TABSTOP, 16, 320, 220, 28, 4);
+    holiday_box = caption(true, "holidayLong", check, 16, 252, 460, 36, kHolidays);
+    price_label = add(L"STATIC", L"", 0, 16, 294, 460, 22, kPriceStatus);
+    update_button = caption(true, "updatePrices", WS_TABSTOP, 16, 320, 220, 28, kUpdatePrices);
     group("groupBall", 364);
-    face_box = combo("ballFace", 388, 160, 20);
-    top_box = caption(true, "alwaysOnTop", check, 16, 424, 220, 24, 15);
-    opacity_box = combo("opacity", 454, 160, 16);
-    caption(false, "onBall", 0, 16, 490, 200, 22, 0);
+    face_box = combo("ballFace", 388, 160, kBallFace);
+    top_box = caption(true, "alwaysOnTop", check, 16, 424, 220, 24, kAlwaysOnTop);
+    opacity_box = combo("opacity", 454, 160, kOpacity);
+    caption(false, "onBall", 0, 16, 490, 200, 22, kNoId);
     for (int i = 0; i < burndot::kSourceCount; ++i) {
         const int y = 516 + i * 28;
-        source_checks[i] = add(L"BUTTON", L"", check, 16, y, 240, 24, 17 + i);
+        source_checks[i] = add(L"BUTTON", L"", check, 16, y, 240, 24, kSourceCheck + i);
         style_control(source_checks[i], style, true);
-        source_status[i] = add(L"STATIC", L"", 0, 270, y, 200, 24, 50 + i);
+        source_status[i] = add(L"STATIC", L"", 0, 270, y, 200, 24, kSourceStatus + i);
     }
     group("groupData", 664);
-    caption(false, "dataFolder", 0, 16, 688, 180, 22, 0);
-    path_label = add(L"STATIC", L"", 0, 16, 712, 460, 36, 14);
-    caption(true, "browse", WS_TABSTOP, 16, 754, 140, 28, 3);
-    status_label = add(L"STATIC", L"", 0, 16, 792, 460, 36, 21);
-    caption(true, "apply", WS_TABSTOP | BS_DEFPUSHBUTTON, 260, 840, 100, 30, 1);
-    caption(true, "close", WS_TABSTOP, 370, 840, 100, 30, 2);
+    caption(false, "dataFolder", 0, 16, 688, 180, 22, kNoId);
+    path_label = add(L"STATIC", L"", 0, 16, 712, 460, 36, kDataPath);
+    caption(true, "browse", WS_TABSTOP, 16, 754, 140, 28, kBrowse);
+    status_label = add(L"STATIC", L"", 0, 16, 792, 460, 36, kStatus);
+    caption(true, "apply", WS_TABSTOP | BS_DEFPUSHBUTTON, 260, 840, 100, 30, kApply);
+    caption(true, "close", WS_TABSTOP, 370, 840, 100, 30, kClose);
     content_dip = 884;
 }
 }  // namespace ui
