@@ -216,6 +216,33 @@ TEST(skin_byte_order_mark_is_skipped_once) {
     CHECK(rejected(body + std::string(burndot::kSkinFileMaxBytes + 1 - body.size(), ' ')) == Code::TooLarge);
 }
 
+TEST(skin_error_offsets_count_from_the_start_of_the_file) {
+    // An error's offset counts from the first byte of the file, so a byte order mark before the text
+    // moves it by 3 and it still points at the same character.
+    const std::string bom = "\xEF\xBB\xBF";
+    struct Case {
+        std::string text;
+        Code code;
+        std::size_t offset;
+    };
+    const Case cases[] = {
+        {"", Code::Syntax, 0},                                       // nothing after the mark
+        {"   ", Code::Syntax, 0},                                    // only spaces
+        {R"({"skinFormat":1,})", Code::Syntax, 15},                  // the trailing comma
+        {R"({"skinFormat":1} x)", Code::TrailingContent, 17},        // the x
+        {R"({"skinFormat":1 /* one */})", Code::Comment, 16},        // the slash
+        {R"({"skinFormat":1,"x":NaN})", Code::NonFiniteNumber, 20},  // the N
+    };
+    for (const auto& c : cases) {
+        const auto plain = parse(c.text);
+        CHECK(plain.error.code == c.code);
+        CHECK_EQ(plain.error.offset, c.offset);
+        const auto marked = parse(bom + c.text);
+        CHECK(marked.error.code == c.code);
+        CHECK_EQ(marked.error.offset, c.offset + 3);
+    }
+}
+
 TEST(skin_invalid_utf8_is_rejected) {
     const auto in_name = [](std::string bytes) { return skin(std::string(R"("name":")") + bytes + "\""); };
     CHECK(rejected(in_name("\xFF")) == Code::InvalidUtf8);
