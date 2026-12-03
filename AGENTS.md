@@ -5,7 +5,7 @@ Humans should start with [README.md](README.md). This file is English only.
 
 ## What this project is
 
-BurnDot reads the usage logs that coding agents (Claude Code, Codex, Grok Build, Pi, DeepSeek Harness)
+BurnDot reads the usage logs that coding agents (Claude Code, Codex, Grok Build, Pi, DeepSeek Harness, Google Antigravity)
 already write on the user's computer and reports token counts and an **estimated** cost.
 
 - `burndot.exe`: Windows floating ball and card (Win32 + Direct2D). GUI subsystem, runs no commands.
@@ -37,7 +37,7 @@ them local. For a bug report, share counts and error text only.
 | `include/burndot/{geometry,panel_layout,panel_model,refresh_state,skin,zones}.hpp` | Pure layout, view-model, refresh-state, and skin (colour roles and metrics) logic shared by the UI and the tests. No Win32 types. |
 | `src/names.cpp` | Source registry (`kSources`), cost-mode and speed-tier names. |
 | `src/files.cpp` | Log discovery (one discover function per source), the credential-name block list, file reading, zstd. Static library `burndot_platform`. |
-| `src/{claude,codex,grok,pi,dsh}.cpp` | One parser and one dedup function per source. |
+| `src/{claude,codex,grok,pi,dsh,antigravity}.cpp` | One parser and one dedup function per source. |
 | `src/load.cpp` | Scan driver: discovery, reading logs, thread pool, `usage-cache.json`. `burndot_platform`. |
 | `src/scan_plan.cpp` | The pure scan steps `load_usage` calls: per-source counts and status, cache decision, dedup across sources, row statistics. |
 | `src/pricing.cpp` | Price table lookup. No network. |

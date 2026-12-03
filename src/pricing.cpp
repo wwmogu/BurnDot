@@ -112,6 +112,15 @@ std::vector<std::string> candidates_for(const std::string& model) {
     for (std::size_t i = 0; i < base_count; ++i) {
         const std::string base = names[i];
         if (base.size() > 6 && base.compare(base.size() - 6, 6, "-build") == 0) add(base.substr(0, base.size() - 6));
+        // Antigravity names a Gemini model with its thinking level ("gemini-3.8-flash-high"); the
+        // level does not change the per-token price.
+        if (base.rfind("gemini-", 0) == 0) {
+            for (const char* level : {"-extra-low", "-minimal", "-medium", "-high", "-low", "-thinking"}) {
+                const std::size_t n = std::char_traits<char>::length(level);
+                if (base.size() > n && base.compare(base.size() - n, n, level) == 0)
+                    add(base.substr(0, base.size() - n));
+            }
+        }
     }
     const std::size_t grown = names.size();
     for (std::size_t i = 0; i < grown; ++i) {
@@ -121,6 +130,7 @@ std::vector<std::string> candidates_for(const std::string& model) {
         add("openai/" + base);
         add("anthropic/" + base);
         add("anthropic." + base + "-v1:0");
+        if (base.rfind("gemini-", 0) == 0) add("gemini/" + base);
     }
     return names;
 }

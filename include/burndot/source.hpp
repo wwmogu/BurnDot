@@ -10,9 +10,9 @@
 namespace burndot {
 
 // Stable order. Mask bit 1 << index is what settings.json has stored since 0.2.2
-// for Claude, Codex, and Grok. Pi and DeepSeek Harness use the next bits.
-enum class Source { Claude = 0, Codex = 1, Grok = 2, Pi = 3, Dsh = 4 };
-inline constexpr int kSourceCount = 5;
+// for Claude, Codex, and Grok. Pi, DeepSeek Harness and Antigravity use the next bits.
+enum class Source { Claude = 0, Codex = 1, Grok = 2, Pi = 3, Dsh = 4, Antigravity = 5 };
+inline constexpr int kSourceCount = 6;
 inline constexpr int kAllSourceMask = (1 << kSourceCount) - 1;
 
 // Logged: auto and display use a cost recorded in the log. Table: the price snapshot.

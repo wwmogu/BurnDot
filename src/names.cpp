@@ -46,6 +46,12 @@ const SourceSpec kSources[] = {
          return parse_dsh_jsonl(text, file.project, file.session_id, std::move(path), file.mtime_unix_ms);
      },
      [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_dsh(std::move(records)); }, false},
+    {Source::Antigravity, "antigravity", "antigravity", 32, SourceCost::Table, "ANTIGRAVITY_DATA_DIR", "", "",
+     [](std::string_view text, const LogFile& file, std::string path) {
+         return parse_antigravity_jsonl(text, file.session_id, std::move(path), file.mtime_unix_ms);
+     },
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_antigravity(std::move(records)); },
+     false},
 };
 
 std::span<const SourceSpec> source_registry() { return kSources; }

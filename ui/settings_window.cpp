@@ -578,13 +578,13 @@ void SettingsWindow::create_fields(const Add& add, const DialogStyle& style) {
         style_control(source_checks[i], style, true);
         source_status[i] = add(L"STATIC", L"", 0, 270, y, 200, 24, kSourceStatus + i);
     }
-    group("groupData", 740);
-    caption(false, "dataFolder", 0, 16, 764, 180, 22, kNoId);
-    path_label = add(L"STATIC", L"", 0, 16, 788, 460, 36, kDataPath);
-    caption(true, "browse", WS_TABSTOP, 16, 830, 140, 28, kBrowse);
-    status_label = add(L"STATIC", L"", 0, 16, 868, 460, 36, kStatus);
-    caption(true, "apply", WS_TABSTOP | BS_DEFPUSHBUTTON, 260, 916, 100, 30, kApply);
-    caption(true, "close", WS_TABSTOP, 370, 916, 100, 30, kClose);
-    content_dip = 960;
+    group("groupData", 768);
+    caption(false, "dataFolder", 0, 16, 792, 180, 22, kNoId);
+    path_label = add(L"STATIC", L"", 0, 16, 816, 460, 36, kDataPath);
+    caption(true, "browse", WS_TABSTOP, 16, 858, 140, 28, kBrowse);
+    status_label = add(L"STATIC", L"", 0, 16, 896, 460, 36, kStatus);
+    caption(true, "apply", WS_TABSTOP | BS_DEFPUSHBUTTON, 260, 944, 100, 30, kApply);
+    caption(true, "close", WS_TABSTOP, 370, 944, 100, 30, kClose);
+    content_dip = 988;
 }
 }  // namespace ui

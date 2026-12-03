@@ -66,7 +66,7 @@ TEST(deepseek_is_always_an_estimate_and_a_torn_log_is_partial) {
     input.today = input.viewed;
 
     const auto model = burndot::build_panel_model(input);
-    CHECK_EQ(model.rows.size(), 5u);
+    CHECK_EQ(model.rows.size(), 6u);
     CHECK(model.rows[4].estimate);
     CHECK(model.rows[4].deepseek_line);
     CHECK_EQ(std::string(model.rows[4].label_key), "dsh");

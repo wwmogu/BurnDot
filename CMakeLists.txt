@@ -104,6 +104,7 @@ set(CORE_SOURCES
   src/grok.cpp
   src/pi.cpp
   src/dsh.cpp
+  src/antigravity.cpp
   src/pricing.cpp
   src/report_aggregation.cpp
   src/report_output.cpp

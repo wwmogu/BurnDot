@@ -21,6 +21,8 @@ KEEP_PREFIXES = (
     "grok-",
     "chatgpt-",
     "codex-",
+    "gemini-",
+    "gemini/",
     "xai/",
     "x-ai/",
     "openai/",

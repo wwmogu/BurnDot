@@ -2,6 +2,7 @@
 
 #include "burndot/discover.hpp"
 #include "burndot/parse.hpp"
+#include "burndot/paths.hpp"
 #include "burndot/pricing.hpp"
 #include "burndot/record.hpp"
 #include "burndot/report.hpp"
@@ -63,6 +64,7 @@ TEST(source_env_is_read_by_the_registry_names) {
     CHECK_EQ(options.env_of(burndot::Source::Pi, 1), "value of PI_CODING_AGENT_DIR");
     CHECK_EQ(options.env_of(burndot::Source::Pi, 2), "value of PI_AGENT_DIR");
     CHECK_EQ(options.env_of(burndot::Source::Dsh, 0), "value of DSH_HOME");
+    CHECK_EQ(options.env_of(burndot::Source::Antigravity, 0), "value of ANTIGRAVITY_DATA_DIR");
     // A row with no second variable leaves that slot unset.
     CHECK(options.env_of(burndot::Source::Claude, 1).empty());
     // Every source is loaded unless a caller turns it off.
@@ -73,7 +75,7 @@ TEST(source_env_is_read_by_the_registry_names) {
 
 TEST(source_registry_keeps_the_022_mask_bits) {
     const auto registry = burndot::source_registry();
-    CHECK_EQ(registry.size(), 5u);
+    CHECK_EQ(registry.size(), 6u);
     int mask = 0;
     for (const auto& spec : registry) {
         CHECK_EQ(spec.mask_bit, 1 << static_cast<int>(spec.id));
@@ -89,6 +91,7 @@ TEST(source_registry_keeps_the_022_mask_bits) {
     CHECK_EQ(std::string(burndot::source_name(burndot::Source::Claude)), "claude");
     CHECK_EQ(std::string(burndot::source_name(burndot::Source::Pi)), "pi");
     CHECK_EQ(std::string(burndot::source_name(burndot::Source::Dsh)), "dsh");
+    CHECK_EQ(std::string(burndot::source_name(burndot::Source::Antigravity)), "antigravity");
     burndot::Source parsed;
     CHECK(burndot::source_from_name("DSH", parsed));
     CHECK(parsed == burndot::Source::Dsh);
@@ -648,4 +651,133 @@ TEST(add_row_stats_sums_rows_and_marks_an_overflow) {
     huge.source = burndot::Source::Pi;
     burndot::add_row_stats(scan, {huge, huge});
     CHECK(scan.sources[3].note == burndot::SourceNote::NoLogsFound);
+}
+
+namespace {
+
+// Synthetic Antigravity transcript lines, shaped like transcript_full.jsonl.
+std::string ag_model_step(int step, const char* created, const char* model, int input, int cache_read, int output) {
+    return std::string("{\"step_index\":") + std::to_string(step) +
+           ",\"source\":\"MODEL\",\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\",\"created_at\":\"" + created +
+           "\",\"model\":\"" + model + "\",\"input_tokens\":" + std::to_string(input) +
+           ",\"cache_read_tokens\":" + std::to_string(cache_read) + ",\"output_tokens\":" + std::to_string(output) +
+           ",\"content\":\"Done.\"}\n";
+}
+
+std::filesystem::path ag_transcript(const std::filesystem::path& store, const char* conversation) {
+    return store / "brain" / conversation / ".system_generated" / "logs" / "transcript_full.jsonl";
+}
+
+}  // namespace
+
+TEST(antigravity_counts_model_steps_and_keeps_the_last_copy_of_a_step) {
+    const std::string text =
+        "{\"step_index\":0,\"source\":\"USER_EXPLICIT\",\"type\":\"USER_INPUT\",\"status\":\"DONE\","
+        "\"created_at\":\"2026-11-19T01:00:00Z\",\"content\":\"hello\"}\n" +
+        ag_model_step(1, "2026-11-19T01:00:05Z", "gemini-3.8-flash-high", 100, 2000, 30) +
+        // A tool step and a model step from an older build with no token fields are not usage.
+        "{\"step_index\":2,\"source\":\"MODEL\",\"type\":\"PLANNER_RESPONSE\",\"status\":\"DONE\","
+        "\"created_at\":\"2026-11-19T01:00:06Z\",\"model\":\"gemini-3.8-flash-high\"}\n"
+        "{\"step_index\":3,\"source\":\"SYSTEM\",\"type\":\"RUN_COMMAND\",\"status\":\"DONE\","
+        "\"created_at\":\"2026-11-19T01:00:07Z\",\"input_tokens\":5}\n" +
+        // Step 4 is written while it runs and again when it finishes; the finished line wins.
+        ag_model_step(4, "2026-11-19T01:00:08Z", "gemini-3.8-flash-high", 10, 0, 0) +
+        ag_model_step(4, "2026-11-19T01:00:08Z", "gemini-3.8-flash-high", 50, 3000, 70) + "{\"step_index\":5,\"sou";
+    const auto parsed = burndot::parse_antigravity_jsonl(text, "conv-a", "/home/alice/t.jsonl", 7);
+    CHECK_EQ(parsed.records.size(), 2u);
+    const auto& first = parsed.records[0];
+    CHECK(first.source == burndot::Source::Antigravity);
+    CHECK_EQ(first.session_id, "conv-a");
+    CHECK_EQ(first.model, "gemini-3.8-flash-high");
+    CHECK_EQ(first.input_tokens, 100);
+    CHECK_EQ(first.cache_read_tokens, 2000);
+    CHECK_EQ(first.output_tokens, 30);
+    CHECK_EQ(first.cache_creation_tokens, 0);
+    CHECK_EQ(first.timestamp_ms, stamp("2026-11-19T01:00:05Z"));
+    CHECK_EQ(first.dedup_key, "conv-a:1");
+    CHECK_EQ(parsed.records[1].input_tokens, 50);
+    CHECK_EQ(parsed.records[1].output_tokens, 70);
+    CHECK_EQ(parsed.warnings.size(), 1u);
+    CHECK(parsed.warnings[0].kind == burndot::WarningKind::Skipped);  // the torn last line
+}
+
+TEST(antigravity_rejects_bad_counts_and_falls_back_to_the_file_time) {
+    const std::string text =
+        "{\"step_index\":1,\"source\":\"MODEL\",\"input_tokens\":-3,\"output_tokens\":1.5}\n"
+        "{\"step_index\":2,\"source\":\"MODEL\",\"created_at\":\"yesterday\",\"input_tokens\":9,\"output_tokens\":1}\n";
+    const auto parsed = burndot::parse_antigravity_jsonl(text, "conv-b", "t.jsonl", 1234);
+    CHECK_EQ(parsed.records.size(), 1u);
+    CHECK_EQ(parsed.records[0].timestamp_ms, 1234);
+    CHECK_EQ(parsed.records[0].model, "unknown");
+    CHECK_EQ(parsed.warnings.size(), 1u);
+}
+
+TEST(antigravity_discovery_reads_only_transcripts_and_dedups_across_stores) {
+    const auto home = scratch("antigravity");
+    const auto gemini = home / ".gemini";
+    write_file(ag_transcript(gemini / "antigravity", "conv-a"),
+               ag_model_step(1, "2026-11-19T01:00:05Z", "gemini-3.8-flash-high", 100, 2000, 30) +
+                   ag_model_step(2, "2026-11-19T01:01:05Z", "gemini-3.8-flash-high", 40, 2500, 20));
+    // A migration backup holds an older copy of the same conversation: step 1 only.
+    write_file(ag_transcript(gemini / "antigravity-backup", "conv-a"),
+               ag_model_step(1, "2026-11-19T01:00:05Z", "gemini-3.8-flash-high", 100, 2000, 30));
+    write_file(ag_transcript(gemini / "antigravity-cli", "conv-c"),
+               ag_model_step(1, "2026-11-20T09:00:00Z", "gemini-3.1-pro-high", 500, 0, 80));
+    // Files that must never be listed: credentials, the conversation databases, other brain files.
+    write_file(gemini / "oauth_creds.json", "{\"access_token\":\"synthetic\"}");
+    write_file(gemini / "antigravity" / "conversations" / "conv-a.db", "not a database");
+    write_file(gemini / "antigravity" / "brain" / "conv-a" / "notes.jsonl", ag_model_step(9, "x", "m", 1, 1, 1));
+    write_file(gemini / "antigravity" / "brain" / "conv-a" / ".system_generated" / "logs" / "transcript.jsonl",
+               ag_model_step(9, "x", "m", 1, 1, 1));
+
+    burndot::DiscoverOptions options;
+    options.home = home;
+    for (const auto& spec : burndot::source_registry())
+        options.set_loaded(spec.id, spec.id == burndot::Source::Antigravity);
+    const auto found = burndot::discover_logs(options);
+    CHECK_EQ(found.files.size(), 3u);
+    for (const auto& file : found.files) {
+        CHECK(file.source == burndot::Source::Antigravity);
+        CHECK_EQ(file.path.filename().string(), "transcript_full.jsonl");
+    }
+    int searched = 0;
+    for (const auto& dir : found.searched) searched += dir.source == burndot::Source::Antigravity ? 1 : 0;
+    CHECK_EQ(searched, 5);
+
+    std::vector<burndot::UsageRecord> rows;
+    for (const auto& file : found.files) {
+        auto parsed = burndot::parse_log_file(file);
+        CHECK(parsed.warnings.empty());
+        rows.insert(rows.end(), parsed.records.begin(), parsed.records.end());
+    }
+    CHECK_EQ(rows.size(), 4u);
+    rows = burndot::dedup_antigravity(std::move(rows));
+    CHECK_EQ(rows.size(), 3u);
+    std::int64_t input = 0;
+    for (const auto& row : rows) input += row.input_tokens;
+    CHECK_EQ(input, 640);
+
+    // ANTIGRAVITY_DATA_DIR replaces the defaults; it may name a store or its brain folder.
+    burndot::DiscoverOptions custom = options;
+    custom.env_of(burndot::Source::Antigravity, 0) = burndot::path_to_utf8(gemini / "antigravity-cli" / "brain");
+    CHECK_EQ(burndot::discover_logs(custom).files.size(), 1u);
+    std::filesystem::remove_all(home);
+}
+
+TEST(antigravity_prices_a_thinking_level_at_its_base_gemini_model) {
+    const auto table = prices();
+    burndot::UsageRecord record;
+    record.source = burndot::Source::Antigravity;
+    record.model = "gemini-3.8-flash-high";
+    record.input_tokens = 1'000'000;
+    record.cache_read_tokens = 1'000'000;
+    record.output_tokens = 1'000'000;
+    const auto quote = table.cost_for(record, "standard");
+    CHECK(quote.found);
+    // gemini-3.8-flash in the snapshot: $0.75 in, $0.075 cache read, $3.75 out per million.
+    CHECK_NEAR(quote.usd, 0.75 + 0.075 + 3.75, 1e-9);
+    record.model = "gemini-4-neon";  // listed only as gemini/gemini-4-neon
+    CHECK(table.cost_for(record, "standard").found);
+    record.model = "gemini-9-imaginary-high";
+    CHECK(!table.cost_for(record, "standard").found);
 }

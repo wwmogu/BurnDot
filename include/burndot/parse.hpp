@@ -18,9 +18,13 @@ ParseResult parse_grok_jsonl(std::string_view text, std::string session_id, std:
 ParseResult parse_pi_jsonl(std::string_view text, std::string project, std::string path, std::int64_t fallback_ms);
 ParseResult parse_dsh_jsonl(std::string_view text, std::string project, std::string session_id, std::string path,
                             std::int64_t fallback_ms);
+ParseResult parse_antigravity_jsonl(std::string_view text, std::string session_id, std::string path,
+                                    std::int64_t fallback_ms);
 std::vector<UsageRecord> dedup_pi(std::vector<UsageRecord> records);
 // Same dedup key: keep the copy with more billable tokens, then more output tokens.
 std::vector<UsageRecord> dedup_dsh(std::vector<UsageRecord> records);
+// Key: conversation id + step index, across stores. Keeps the copy with more billable tokens.
+std::vector<UsageRecord> dedup_antigravity(std::vector<UsageRecord> records);
 
 struct ZstdResult {
     std::string text;

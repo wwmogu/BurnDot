@@ -635,6 +635,52 @@ int collect_dsh(const std::filesystem::path& sessions, std::vector<LogFile>& out
     return skipped;
 }
 
+bool plain_directory(const std::filesystem::path& path) {
+    std::error_code error;
+    return std::filesystem::symlink_status(path, error).type() == std::filesystem::file_type::directory;
+}
+
+// Antigravity keeps one transcript per conversation at brain/<id>/.system_generated/logs/
+// transcript_full.jsonl. Only that file is opened; the rest of brain/ (artifacts, screenshots) and the
+// store's other files (conversation databases, oauth_creds.json one level up) are never listed.
+int collect_antigravity(const std::filesystem::path& brain, std::vector<LogFile>& out, std::vector<Warning>& warnings,
+                        WalkTick* tick) {
+    if (!plain_directory(brain)) return 0;
+    int blocked = 0;
+    std::error_code error;
+    const auto options = std::filesystem::directory_options::skip_permission_denied;
+    for (std::filesystem::directory_iterator it(brain, options, error), end; it != end; it.increment(error)) {
+        tick_walk(tick);
+        if (error) {
+            warnings.push_back(
+                {path_to_utf8(brain), "Could not list an Antigravity brain directory", WarningKind::Info});
+            error.clear();
+            continue;
+        }
+        const auto conversation = it->path();
+        if (!plain_directory(conversation)) continue;
+        const auto generated = conversation / ".system_generated";
+        const auto logs = generated / "logs";
+        if (!plain_directory(generated) || !plain_directory(logs)) continue;
+        const auto transcript = logs / "transcript_full.jsonl";
+        if (std::filesystem::symlink_status(transcript, error).type() != std::filesystem::file_type::regular) {
+            error.clear();
+            continue;
+        }
+        if (blocked_path(transcript)) {
+            blocked += note_blocked(transcript, Source::Antigravity, warnings);
+            continue;
+        }
+        LogFile file;
+        file.path = transcript;
+        file.source = Source::Antigravity;
+        file.session_id = path_to_utf8(conversation.filename());
+        add_file_stat(file, transcript);
+        out.push_back(std::move(file));
+    }
+    return blocked;
+}
+
 }  // namespace
 
 ZstdResult decompress_zstd(std::string_view compressed) {
@@ -815,6 +861,32 @@ void discover_dsh_logs(SourceDiscovery& d) {
     }
 }
 
+void discover_antigravity_logs(SourceDiscovery& d) {
+    std::vector<std::filesystem::path> roots = d.options.roots_of(Source::Antigravity);
+    const std::string& env = d.options.env_of(Source::Antigravity, 0);
+    if (roots.empty() && !blank_text(env)) {
+        for (const auto& part : split_list(env)) {
+            const std::string trimmed = trim_copy(part);
+            if (!blank_text(trimmed)) roots.push_back(expand_user(trimmed, d.options.home));
+        }
+    }
+    if (roots.empty() && !d.options.home.empty() && blank_text(env)) {
+        // The app, the agy CLI, the IDE, the Insiders build, and the copies a migration leaves behind.
+        for (const char* store :
+             {"antigravity", "antigravity-cli", "antigravity-ide", "antigravity-insiders", "antigravity-backup"}) {
+            roots.push_back(d.options.home / ".gemini" / store);
+        }
+    }
+    for (const auto& root : roots) {
+        // A root is a store (with brain/ inside) or a brain folder itself.
+        const auto brain = plain_directory(root / "brain") ? root / "brain" : root;
+        const int before = static_cast<int>(d.result.files.size());
+        d.result.not_opened[static_cast<int>(Source::Antigravity)] +=
+            collect_antigravity(brain, d.result.files, d.result.warnings, d.tick);
+        d.searched(plain_directory(brain) ? brain : root / "brain", before);
+    }
+}
+
 SourceDiscoverFn discover_function(Source source) {
     switch (source) {
         case Source::Claude:
@@ -827,6 +899,8 @@ SourceDiscoverFn discover_function(Source source) {
             return discover_pi_logs;
         case Source::Dsh:
             return discover_dsh_logs;
+        case Source::Antigravity:
+            return discover_antigravity_logs;
     }
     return nullptr;
 }

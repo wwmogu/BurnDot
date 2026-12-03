@@ -138,6 +138,7 @@ short form, no names.
 | `source.grok` | Grok Build | `#A49CDD` | `#6858A3` |
 | `source.pi` | Pi | `#75B9D9` | `#35718C` |
 | `source.dsh` | DeepSeek Harness | `#D397B5` | `#965476` |
+| `source.antigravity` | Google Antigravity | `#A9C46C` | `#56702A` |
 
 The source colours are written inside a `source` object: `"source": { "claude": "#DB9875" }`.
 

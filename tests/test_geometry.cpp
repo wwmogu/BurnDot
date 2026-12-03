@@ -236,13 +236,13 @@ TEST(the_panel_layout_fits_and_does_not_overlap) {
         row.tokens = 1000 * (i + 1);
         model.rows.push_back(row);
     }
-    const int expected[] = {2, 3, 4, 10, 11, 12, 16, 17, 20, 21, 22, 23, 24, 30};
+    const int expected[] = {2, 3, 4, 10, 11, 12, 16, 17, 20, 21, 22, 23, 24, 25, 30};
     for (int avail = 420; avail <= 700; avail += 20) {
         for (int expanded : {-1, 0, 4}) {
             const auto layout = burndot::layout_panel(model, expanded, avail);
             CHECK(layout.height <= avail);
             CHECK(layout.width == 400);
-            CHECK(layout.rows.size() == 5u);
+            CHECK(layout.rows.size() == static_cast<std::size_t>(burndot::kSourceCount));
             if (expanded >= 0) {
                 CHECK(layout.rows[static_cast<std::size_t>(expanded)].h > layout.row_height);
                 const int other = expanded == 0 ? 1 : 0;
