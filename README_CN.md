@@ -116,6 +116,7 @@ cmake --build build
 ## 已知限制
 
 - 大于 512 MB（解压后）的 Codex `.jsonl.zst` 日志会被跳过并给出警告，其用量不会计入。这是已知问题。
+- Windows：BurnDot 只从 System32 加载 DLL，放在程序旁边的同名 DLL 不会被加载。这样一来，在 BurnDot 进程里运行的第三方输入法（例如搜狗、QQ、微信、百度输入法）可能找不到自己的辅助 DLL，在设置窗口里可能无法用它打字。微软拼音已验证可用。这是已知问题，如果你遇到了，请反馈。
 - DeepSeek 价格按 2026-12-01 的官方页面；`deepseek-chat`、`deepseek-reasoner` 没有价格，按 $0 并标记。中国节假日表仅含 2026 年。
 - 未验证：读屏软件、各种 DPI 缩放、多显示器混合 DPI、Windows 10、ARM64 等，详见英文 README。
 
