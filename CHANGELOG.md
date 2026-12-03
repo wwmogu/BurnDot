@@ -9,6 +9,7 @@ Changed:
 - Windows: drag the empty part of the card's header (the pointer turns into a move cursor) to move the ball and the card together. Dragging the ball moves the open card with it too. While you drag, the card stays on its side of the ball; when you let go it is placed again beside the ball. A drag now starts after the system drag distance instead of a fixed 4 pixels.
 - Windows: the card no longer closes when you click elsewhere, switch windows or drag the ball. It stays open until you click the ball again, press Esc, press its close button or use the tray icon.
 - Windows: a ball docked at a screen edge now tucks away after 0.8 s instead of 2 s. A ball anywhere on the screen fades after 4 s without the mouse on it, and comes back to full opacity as soon as you point at it, or while the card or a menu is open. Settings → "Idle opacity" (was "Opacity when hidden") sets how faint it gets, 40 to 100 % (100 % never fades); the default is 70 %. A value you chose before carries over. A new failure or Attention sign keeps the ball opaque for 5 s. High contrast keeps it opaque, and with Windows animations off it changes without fading.
+- Windows: the card keeps one height when you switch between Today, Week and Month: the tallest of the three, at most 560 DIPs. A shorter period leaves space under its rows, and opening a source row scrolls the rows instead of stretching the card. The card hangs from the ball's top (or stands on its bottom in the lower half of the screen), so the period tabs stay put.
 
 Added:
 
