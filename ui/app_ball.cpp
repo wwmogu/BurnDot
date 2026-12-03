@@ -181,6 +181,10 @@ std::wstring ball_sentence(const burndot::PanelModel& model) {
     text += trw("updated");
     text += L" ";
     text += age_text();
+    if (const char* pace = burndot::pace_sentence_id(model.ball_pace)) {
+        text += L" · ";
+        text += trw(pace);
+    }
     return text;
 }
 

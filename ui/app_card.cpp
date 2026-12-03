@@ -39,6 +39,7 @@ burndot::PanelModelInput make_model_input() {
     input.viewed = burndot::summarize_span(g.summary.daily, span);
     input.today = g.summary.today;
     input.week = g.summary.week;
+    input.pace = g.summary.pace;
     input.scan = g.stats;
     input.warnings = g.warnings;
     input.face = burndot::ball_face_from_name(g.settings_data.ball_face);

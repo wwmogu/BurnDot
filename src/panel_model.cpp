@@ -1,5 +1,6 @@
 #include "burndot/panel_model.hpp"
 #include "burndot/ball_readout.hpp"
+#include "burndot/pace.hpp"
 #include "burndot/record.hpp"
 #include "burndot/report.hpp"
 #include "burndot/source.hpp"
@@ -119,6 +120,11 @@ PanelModel build_panel_model(const PanelModelInput& input) {
         if (warning.kind == WarningKind::Partial || warning.kind == WarningKind::Failed) attention = true;
     }
 
+    if (input.face != BallFace::WeekCost) {
+        const PaceMetric metric = input.face == BallFace::TodayTokens ? PaceMetric::Tokens : PaceMetric::Cost;
+        model.ball_pace = classify_pace(input.pace, metric, input.source_mask);
+    }
+
     if (input.scan_failed || !input.error_text.empty()) {
         model.ball = BallVisual::Failed;
         model.ball_caption_key = "capFailed";
@@ -135,6 +141,8 @@ PanelModel build_panel_model(const PanelModelInput& input) {
     } else {
         model.ball = BallVisual::Ready;
     }
+    if (model.ball == BallVisual::Failed || model.ball == BallVisual::Scanning || model.ball == BallVisual::NoLogs)
+        model.ball_pace = Pace::Unknown;
 
     if (input.scan_failed) model.notices.push_back(PanelNotice{NoticeKind::ScanFailed, 0, {}});
     if (!input.error_text.empty()) model.notices.push_back(PanelNotice{NoticeKind::BadSetting, 0, input.error_text});
