@@ -23,7 +23,6 @@ enum class PanelHit : int {
     RangeWeek = 11,
     RangeMonth = 12,
     RangeMore = 16,
-    CostMode = 17,  // opens the menu of the three cost modes
     RowBase = 20,   // RowBase + the source's index in PanelModel::rows
     Details = 30,
     NoticeBase = 31,
@@ -80,7 +79,7 @@ inline RowColumns row_columns(int row_width) {
 // line (at most three, then "+N more"), one for the DeepSeek estimate note, and 8 DIPs of air.
 inline int row_expansion_height(const PanelModelRow& row) {
     const int lines =
-        1 + static_cast<int>(row.models.size()) + (row.more_models > 0 ? 1 : 0) + (row.deepseek_line ? 1 : 0);
+        1 + static_cast<int>(row.models.size()) + (row.more_models > 0 ? 1 : 0) + (row.cost_line ? 1 : 0);
     return 8 + 14 * lines;
 }
 
@@ -185,7 +184,6 @@ inline PanelLayout layout_panel(const PanelModel& model, int expanded_row, int a
         y += 32 + 12;
 
         layout.total = DipRect{left, y, inner_w, 40};
-        push(PanelHit::CostMode, left + inner_w - 112, y + 6, 112, 28);
         y += 40;
         layout.subtotal = DipRect{left, y, inner_w, 16};
         y += 16;

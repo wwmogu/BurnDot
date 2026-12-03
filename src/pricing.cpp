@@ -211,6 +211,33 @@ std::string embedded_prices_text() {
     return std::string(reinterpret_cast<const char*>(kEmbeddedPrices), kEmbeddedPricesSize);
 }
 
+std::string builtin_price_date() {
+    const std::string text = embedded_prices_text();
+    const auto key = text.find("\"retrieved\"");
+    if (key == std::string::npos || key > 4096) return {};
+    const auto open = text.find('"', text.find(':', key) + 1);
+    if (open == std::string::npos) return {};
+    const std::string date = text.substr(open + 1, 10);
+    const bool shaped = date.size() == 10 && date[4] == '-' && date[7] == '-';
+    return shaped ? date : std::string();
+}
+
+std::string_view model_vendor(std::string_view model) {
+    std::string name;
+    for (char c : model) name.push_back(c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c);
+    // A provider prefix ("anthropic.", "openrouter/", "bedrock/") comes before the model's own name.
+    const auto has = [&](std::string_view part) { return name.find(part) != std::string::npos; };
+    if (has("deepseek")) return "DeepSeek";
+    if (has("claude") || has("anthropic")) return "Anthropic";
+    if (has("gemini") || has("gemma") || has("google")) return "Google";
+    if (has("grok") || has("xai")) return "xAI";
+    const std::size_t slash = name.find_last_of("/.:");
+    const std::string_view own = std::string_view(name).substr(slash == std::string::npos ? 0 : slash + 1);
+    if (has("gpt") || has("openai") || has("codex") || (own.size() >= 2 && own[0] == 'o' && own[1] >= '0' && own[1] <= '9'))
+        return "OpenAI";
+    return {};
+}
+
 bool PriceTable::load_embedded() {
     std::string error;
     return load_json(embedded_prices_text(), error);
@@ -236,6 +263,7 @@ CivilDate utc_date(std::int64_t epoch_ms) {
 }  // namespace
 
 int cn_holiday_last_year() { return kCnHolidayLastYear; }
+int cn_holiday_first_year() { return kCnHolidayFirstYear; }
 
 bool deepseek_is_peak(std::int64_t epoch_ms, bool exclude_cn_holidays) {
     if (epoch_ms < 0) epoch_ms = 0;

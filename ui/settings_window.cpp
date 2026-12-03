@@ -171,7 +171,8 @@ void SettingsWindow::change(int id, int value) {
     if (id == kBallFace && value >= 0 && value < 3) draft.ball_face = kFaces[value];
     if (id == kOpacity) draft.opacity_percent = value;
     if (id == kAlwaysOnTop) draft.always_on_top = value != 0;
-    if (id == kCostMode && value >= 0 && value < 3) draft.cost_mode = kCostModes[value];
+    // On: always recalculate from the price table; off: Auto (a stored "display" also turns into Auto).
+    if (id == kCostMode) draft.cost_mode = value ? "calculate" : "auto";
     if (id == kHolidays) draft.exclude_cn_holidays = value != 0;
     for (const auto& spec : burndot::source_registry()) {
         if (id != kSourceBase + static_cast<int>(spec.id)) continue;

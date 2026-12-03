@@ -58,6 +58,8 @@ private:
 bool deepseek_is_peak(std::int64_t epoch_ms, bool exclude_cn_holidays);
 // Last calendar year the built-in Chinese holiday table covers.
 int cn_holiday_last_year();
+// First calendar year the built-in Chinese holiday table covers.
+int cn_holiday_first_year();
 
 // Sorted IANA names from the shipped tz database, not including "UTC" or "local".
 std::span<const std::string> iana_zone_names();

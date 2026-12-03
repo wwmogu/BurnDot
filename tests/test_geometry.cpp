@@ -256,7 +256,7 @@ TEST(the_panel_layout_fits_and_does_not_overlap) {
         row.tokens = 1000 * (i + 1);
         model.rows.push_back(row);
     }
-    const int expected[] = {2, 3, 4, 10, 11, 12, 16, 17, 20, 21, 22, 23, 24, 25, 30};
+    const int expected[] = {2, 3, 4, 10, 11, 12, 16, 20, 21, 22, 23, 24, 25, 30};
     for (int avail = 420; avail <= 700; avail += 20) {
         for (int expanded : {-1, 0, 4}) {
             const auto layout = burndot::layout_panel(model, expanded, avail);
@@ -423,9 +423,8 @@ TEST(the_card_header_controls_and_columns_do_not_overlap) {
     CHECK_EQ(more.right(), layout.periods.right());
     CHECK_EQ(at(burndot::PanelHit::RangeWeek).x, at(burndot::PanelHit::RangeToday).right());
     CHECK_EQ(more.x, at(burndot::PanelHit::RangeMonth).right());
-    const auto mode = at(burndot::PanelHit::CostMode);
-    CHECK_EQ(mode.right(), layout.total.right());
-    CHECK(mode.y >= layout.total.y && mode.bottom() <= layout.total.bottom());
+    // The total's line has no control: the cost mode moved to Settings.
+    for (const auto& box : layout.focus) CHECK(!box.rect.overlaps(layout.total));
     CHECK(layout.periods.bottom() <= layout.total.y);
     CHECK(layout.header.bottom() <= layout.periods.y);
     const auto details = at(burndot::PanelHit::Details);
