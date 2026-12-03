@@ -9,7 +9,7 @@ namespace {
 void arm_hide(BallStep& step, const BallInput& input) {
     const BallState& s = step.state;
     const bool allowed = auto_hide_allowed(s.spot.docked, input.hovering, input.dragging, input.panel_open) &&
-                         !input.dialog_open && !s.animating;
+                         !input.dialog_open && !input.menu_open && !s.animating;
     step.effects.hide_timer = allowed ? TimerOp::Start : TimerOp::Stop;
 }
 
@@ -119,7 +119,8 @@ BallStep dwell_elapsed(const BallState& state, const BallInput& input, const Res
 BallStep hide_elapsed(const BallState& state, const BallInput& input, const BallSpot& hide_spot) {
     BallStep step{state, {}};
     step.effects.hide_timer = TimerOp::Stop;
-    if (state.hidden || !auto_hide_allowed(state.spot.docked, input.hovering, input.dragging, input.panel_open))
+    if (state.hidden || input.dialog_open || input.menu_open ||
+        !auto_hide_allowed(state.spot.docked, input.hovering, input.dragging, input.panel_open))
         return step;
     animate_to(step, input, hide_spot.x, hide_spot.y, true);
     return step;

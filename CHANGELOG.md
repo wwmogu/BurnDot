@@ -6,6 +6,7 @@ All notable changes are listed here, newest first. Costs are estimates.
 
 Fixed:
 
+- Windows: the floating ball no longer slides half out of view while its right-click menu or the Settings window is open; the hide countdown starts again after they close.
 - The problem report removed the home folder only when its spelling matched exactly. A home folder written with other letter case or other slashes (for example `c:/users/...` for `C:\Users\...`) is now also replaced with `<home>`.
 - `settings.json`, the data-folder pointer file `burndot-home.txt`, and `usage-cache.json` are now written to a temporary file and renamed into place, so a crash or power loss while saving can no longer leave a truncated file and lose the settings or the data-folder choice.
 - A plain `.jsonl` log larger than 512 MB is now skipped with a warning, like a `.jsonl.zst` log that decompresses to more than 512 MB, instead of being read whole into memory.
