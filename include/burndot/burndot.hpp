@@ -3,6 +3,7 @@
 // Public API of the BurnDot core. The Windows UI is not part of this header.
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -624,6 +625,9 @@ struct LoadOptions {
     std::function<void(const FileProgress&)> on_progress;
     // Called from the scan thread after a source batch, never from the pool.
     std::function<void(const std::vector<UsageRecord>&, const PriceTable&, const ScanStats&, ScanUpdate)> on_snapshot;
+    // Optional. Once it reads true the scan stops before the next file, writes no cache, and
+    // returns with cancelled set. The flag must outlive the call.
+    const std::atomic<bool>* cancel = nullptr;
 };
 
 struct LoadOutput {
@@ -632,6 +636,8 @@ struct LoadOutput {
     PriceTable prices;
     bool used_price_file = false;
     ScanStats scan;
+    // The scan was stopped through LoadOptions::cancel. records is empty and nothing was cached.
+    bool cancelled = false;
 };
 
 LoadOutput load_usage(const LoadOptions& options);

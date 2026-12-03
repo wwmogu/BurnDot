@@ -96,6 +96,8 @@ void start_refresh() {
     const int generation = g.refresh.generation;
     HWND window = g.ball;
     auto load = make_load_options();
+    // Quitting sets scan_stop; the scan then stops between files instead of finishing first.
+    load.cancel = &g.scan_stop;
     auto report = make_report_options();
     const auto now =
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
