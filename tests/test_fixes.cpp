@@ -913,8 +913,12 @@ TEST(a_log_that_could_not_be_read_is_retried_not_cached) {
     auto first = burndot::load_usage(options);
     CHECK_EQ(first.records.size(), 1u);
     CHECK(first.scan.wrote_cache);
-    std::ifstream cache_in(root / "data" / "usage-cache.json", std::ios::binary);
-    const std::string cache((std::istreambuf_iterator<char>(cache_in)), std::istreambuf_iterator<char>());
+    std::string cache;
+    {
+        // Closed before the next scan: Windows cannot replace or delete a file that is still open.
+        std::ifstream cache_in(root / "data" / "usage-cache.json", std::ios::binary);
+        cache.assign(std::istreambuf_iterator<char>(cache_in), std::istreambuf_iterator<char>());
+    }
     CHECK(cache.find("small.jsonl") != std::string::npos);
     CHECK(cache.find("huge.jsonl") == std::string::npos);
 
