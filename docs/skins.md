@@ -213,7 +213,7 @@ The line in Settings reads `Skin "<id>" was not loaded: <reason>`. The reasons, 
 | `<path> is not inside the data folder` | It was moved while BurnDot opened it. Press Apply again. |
 | `no data folder is selected` | Choose a data folder in Settings. |
 | `the text is not valid UTF-8` / `<field> is not valid UTF-8` | Save the file as UTF-8. |
-| `not valid JSON at byte <n>` | Byte offsets count from the start of the file. |
+| `not valid JSON at byte <n>` | Byte offsets count from the start of the file, a byte order mark included; the first byte is 0. |
 | `extra text after the JSON at byte <n>` | |
 | `comments are not allowed (byte <n>)` | |
 | `NaN, Infinity or a number too large at byte <n>` | |
