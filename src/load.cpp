@@ -204,25 +204,15 @@ struct Cache {
     Prepared prepare(const LogFile& log) {
         Prepared prepared;
         if (!enabled) return prepared;
-        const std::string key = path_to_utf8(log.path);
-        auto it = files.find(key);
-        if (it == files.end()) return prepared;
-        if (it->second.size == log.size && it->second.mtime_ns == log.mtime_ns) {
-            prepared.kind = Prepared::Kind::Hit;
-            prepared.records = it->second.records;
-            prepared.warnings = it->second.warnings;
-            return prepared;
-        }
-        const std::string name = path_to_utf8(log.path.filename());
-        const bool compressed = name.size() >= 4 && (name.compare(name.size() - 4, 4, ".zst") == 0 ||
-                                                     name.compare(name.size() - 4, 4, ".ZST") == 0);
-        if (source_spec(log.source).tail_reads && !compressed && log.size > it->second.size && it->second.size > 0) {
-            prepared.kind = Prepared::Kind::Tail;
-            prepared.offset = it->second.size;
-            prepared.records = it->second.records;
-            prepared.warnings = it->second.warnings;
-            return prepared;
-        }
+        auto it = files.find(path_to_utf8(log.path));
+        const bool cached = it != files.end();
+        const CacheUse use =
+            plan_cache_use(log, cached, cached ? it->second.size : 0, cached ? it->second.mtime_ns : 0);
+        if (use == CacheUse::Parse) return prepared;
+        prepared.kind = use == CacheUse::Reuse ? Prepared::Kind::Hit : Prepared::Kind::Tail;
+        if (use == CacheUse::Tail) prepared.offset = it->second.size;
+        prepared.records = it->second.records;
+        prepared.warnings = it->second.warnings;
         return prepared;
     }
 
@@ -286,6 +276,98 @@ struct Cache {
 
 }  // namespace
 
+ScanPlan plan_scan(const DiscoverResult& discovered, std::int64_t recent_cutoff_ms) {
+    ScanPlan plan;
+    ScanStats& scan = plan.scan;
+    scan.home = discovered.home;
+    scan.home_missing = discovered.home_missing;
+    scan.searched = discovered.searched;
+    scan.recent_cutoff_ms = recent_cutoff_ms;
+    for (int i = 0; i < kSourceCount; ++i) {
+        const Source source = static_cast<Source>(i);
+        SourceScan& entry = scan.sources[i];
+        entry.source = source;
+        entry.discover_ms = discovered.discover_ms[i];
+        entry.not_opened = discovered.not_opened[i];
+        bool any = false;
+        bool any_exists = false;
+        int files = 0;
+        for (const auto& dir : discovered.searched) {
+            if (dir.source != source) continue;
+            any = true;
+            if (dir.exists) any_exists = true;
+            files += dir.files;
+        }
+        if (files > 0)
+            entry.note = SourceNote::None;
+        else
+            entry.note = any ? SourceNote::NoLogsFound : SourceNote::NoHome;
+        if (!any)
+            entry.status = SourceStatus::NoHome;
+        else if (!any_exists)
+            entry.status = SourceStatus::FolderMissing;
+        else if (files == 0)
+            entry.status = SourceStatus::NoLogs;
+        else
+            entry.status = SourceStatus::Ok;
+    }
+    for (int index = 0; index < static_cast<int>(discovered.files.size()); ++index) {
+        const LogFile& file = discovered.files[static_cast<std::size_t>(index)];
+        const int slot = static_cast<int>(file.source);
+        SourceScan& entry = scan.sources[slot];
+        ++entry.files;
+        entry.bytes += file.size;
+        const bool is_recent =
+            recent_cutoff_ms <= 0 || file.mtime_unix_ms <= 0 || file.mtime_unix_ms >= recent_cutoff_ms;
+        if (is_recent) {
+            ++entry.recent_files;
+            plan.recent[slot].push_back(index);
+        } else {
+            ++entry.deferred_files;
+            plan.deferred[slot].push_back(index);
+        }
+    }
+    return plan;
+}
+
+CacheUse plan_cache_use(const LogFile& log, bool cached, std::uintmax_t cached_size, std::int64_t cached_mtime_ns) {
+    if (!cached) return CacheUse::Parse;
+    if (cached_size == log.size && cached_mtime_ns == log.mtime_ns) return CacheUse::Reuse;
+    const std::string name = path_to_utf8(log.path.filename());
+    const bool compressed = name.size() >= 4 && (name.compare(name.size() - 4, 4, ".zst") == 0 ||
+                                                 name.compare(name.size() - 4, 4, ".ZST") == 0);
+    if (source_spec(log.source).tail_reads && !compressed && log.size > cached_size && cached_size > 0)
+        return CacheUse::Tail;
+    return CacheUse::Parse;
+}
+
+std::vector<UsageRecord> dedup_sources(std::vector<std::vector<UsageRecord>> by_source,
+                                       std::vector<Warning>& warnings) {
+    by_source.resize(kSourceCount);
+    std::vector<UsageRecord> out;
+    for (const auto& spec : source_registry()) {
+        auto rows = spec.dedup(std::move(by_source[static_cast<std::size_t>(source_index(spec.id))]), warnings);
+        out.insert(out.end(), std::make_move_iterator(rows.begin()), std::make_move_iterator(rows.end()));
+    }
+    return out;
+}
+
+void add_row_stats(ScanStats& scan, const std::vector<UsageRecord>& records) {
+    for (const auto& record : records) {
+        auto& entry = scan.sources[static_cast<int>(record.source)];
+        ++entry.rows;
+        std::int64_t row_tokens = 0;
+        const bool row_ok =
+            checked_add(row_tokens, record.input_tokens) && checked_add(row_tokens, record.output_tokens) &&
+            checked_add(row_tokens, record.cache_creation_tokens) &&
+            checked_add(row_tokens, record.cache_read_tokens) && checked_add(row_tokens, record.unexplained_tokens);
+        if (!row_ok || !checked_add(entry.tokens, row_tokens)) {
+            if (entry.note == SourceNote::None) entry.note = SourceNote::TokenOverflow;
+        }
+        if (record.timestamp_ms > entry.latest_ms) entry.latest_ms = record.timestamp_ms;
+    }
+}
+
 LoadOutput load_usage(const LoadOptions& options) {
     const auto started = std::chrono::steady_clock::now();
     LoadOutput output;
@@ -316,66 +398,10 @@ LoadOutput load_usage(const LoadOptions& options) {
         DiscoverResult discovered = discover_logs(options.discover);
         check_cancel();
         output.warnings.insert(output.warnings.end(), discovered.warnings.begin(), discovered.warnings.end());
-        output.scan.home = discovered.home;
-        output.scan.home_missing = discovered.home_missing;
-        output.scan.searched = discovered.searched;
-        output.scan.recent_cutoff_ms = options.recent_cutoff_ms;
-        for (int i = 0; i < kSourceCount; ++i) {
-            output.scan.sources[i].source = static_cast<Source>(i);
-            output.scan.sources[i].discover_ms = discovered.discover_ms[i];
-            output.scan.sources[i].not_opened = discovered.not_opened[i];
-        }
-        auto note_for = [&](Source source) {
-            int files = 0;
-            bool any = false;
-            for (const auto& dir : discovered.searched) {
-                if (dir.source != source) continue;
-                any = true;
-                files += dir.files;
-            }
-            if (files > 0) return SourceNote::None;
-            return any ? SourceNote::NoLogsFound : SourceNote::NoHome;
-        };
-        for (int i = 0; i < kSourceCount; ++i) {
-            const Source source = static_cast<Source>(i);
-            output.scan.sources[i].note = note_for(source);
-            bool any = false;
-            bool any_exists = false;
-            int files = 0;
-            for (const auto& dir : discovered.searched) {
-                if (dir.source != source) continue;
-                any = true;
-                if (dir.exists) any_exists = true;
-                files += dir.files;
-            }
-            if (!any)
-                output.scan.sources[i].status = SourceStatus::NoHome;
-            else if (!any_exists)
-                output.scan.sources[i].status = SourceStatus::FolderMissing;
-            else if (files == 0)
-                output.scan.sources[i].status = SourceStatus::NoLogs;
-            else
-                output.scan.sources[i].status = SourceStatus::Ok;
-        }
-
-        std::vector<int> recent[kSourceCount];
-        std::vector<int> deferred[kSourceCount];
-        for (int index = 0; index < static_cast<int>(discovered.files.size()); ++index) {
-            const LogFile& file = discovered.files[static_cast<std::size_t>(index)];
-            const int slot = static_cast<int>(file.source);
-            auto& scan = output.scan.sources[slot];
-            ++scan.files;
-            scan.bytes += file.size;
-            const bool is_recent = options.recent_cutoff_ms <= 0 || file.mtime_unix_ms <= 0 ||
-                                   file.mtime_unix_ms >= options.recent_cutoff_ms;
-            if (is_recent) {
-                ++scan.recent_files;
-                recent[slot].push_back(index);
-            } else {
-                ++scan.deferred_files;
-                deferred[slot].push_back(index);
-            }
-        }
+        ScanPlan plan = plan_scan(discovered, options.recent_cutoff_ms);
+        output.scan = std::move(plan.scan);
+        const auto& recent = plan.recent;
+        const auto& deferred = plan.deferred;
 
         Cache cache(options.data_dir, options.use_cache, options.write_cache);
         struct Piece {
@@ -492,7 +518,7 @@ LoadOutput load_usage(const LoadOptions& options) {
             }
         };
 
-        std::vector<UsageRecord> raw[kSourceCount];
+        std::vector<std::vector<UsageRecord>> raw(kSourceCount);
         auto absorb = [&](const std::vector<int>& indexes, int slot) {
             for (int index : indexes) {
                 Piece& piece = pieces[static_cast<std::size_t>(index)];
@@ -510,11 +536,7 @@ LoadOutput load_usage(const LoadOptions& options) {
         auto publish = [&](bool recent_done, bool done) {
             if (!options.on_snapshot) return;
             std::vector<Warning> ignored;
-            std::vector<UsageRecord> view;
-            for (const auto& spec : source_registry()) {
-                auto rows = spec.dedup(raw[source_index(spec.id)], ignored);
-                view.insert(view.end(), std::make_move_iterator(rows.begin()), std::make_move_iterator(rows.end()));
-            }
+            const std::vector<UsageRecord> view = dedup_sources(raw, ignored);
             ScanUpdate update;
             update.recent_complete = recent_done;
             update.done = done;
@@ -549,25 +571,9 @@ LoadOutput load_usage(const LoadOptions& options) {
             }
         }
 
-        for (const auto& spec : source_registry()) {
-            auto rows = spec.dedup(std::move(raw[source_index(spec.id)]), output.warnings);
-            output.records.insert(output.records.end(), std::make_move_iterator(rows.begin()),
-                                  std::make_move_iterator(rows.end()));
-        }
+        output.records = dedup_sources(std::move(raw), output.warnings);
         output.scan.unpriced_models = collect_unpriced_models(output.records, output.prices);
-        for (const auto& record : output.records) {
-            auto& scan = output.scan.sources[static_cast<int>(record.source)];
-            ++scan.rows;
-            std::int64_t row_tokens = 0;
-            const bool row_ok =
-                checked_add(row_tokens, record.input_tokens) && checked_add(row_tokens, record.output_tokens) &&
-                checked_add(row_tokens, record.cache_creation_tokens) &&
-                checked_add(row_tokens, record.cache_read_tokens) && checked_add(row_tokens, record.unexplained_tokens);
-            if (!row_ok || !checked_add(scan.tokens, row_tokens)) {
-                if (scan.note == SourceNote::None) scan.note = SourceNote::TokenOverflow;
-            }
-            if (record.timestamp_ms > scan.latest_ms) scan.latest_ms = record.timestamp_ms;
-        }
+        add_row_stats(output.scan, output.records);
         check_cancel();
         cache.retain(discovered.files);
         output.scan.wrote_cache = cache.enabled && cache.dirty;
