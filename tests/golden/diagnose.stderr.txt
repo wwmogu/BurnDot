@@ -9,4 +9,6 @@ discover pi
 discover pi files 1 not_opened 0
 discover dsh
 discover dsh files 1 not_opened 0
-parsing 5/5
+discover antigravity
+discover antigravity files 1 not_opened 0
+parsing 6/6

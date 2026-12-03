@@ -44,6 +44,18 @@ DeepSeek
   Searched <HOME>/.dsh/sessions  exists  files 1
   status ok
 
+Antigravity
+  files 1  not opened 0  recent 1  older 0  bytes 401
+  discover <time> ms  parse <time> ms
+  rows 1  tokens 2050
+  latest 2026-12-01T10:00:02.000Z
+  Searched <HOME>/.gemini/antigravity/brain  exists  files 1
+  Searched <HOME>/.gemini/antigravity-cli/brain  (missing)  files 0
+  Searched <HOME>/.gemini/antigravity-ide/brain  (missing)  files 0
+  Searched <HOME>/.gemini/antigravity-insiders/brain  (missing)  files 0
+  Searched <HOME>/.gemini/antigravity-backup/brain  (missing)  files 0
+  status ok
+
 Unpriced models
   acme-unpriced
 

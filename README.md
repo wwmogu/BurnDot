@@ -25,10 +25,11 @@ Supported sources:
 | Grok Build | `GROK_HOME`, otherwise `~/.grok` (`sessions/**/updates.jsonl`) |
 | Pi | `PI_CODING_AGENT_SESSION_DIR`, `PI_CODING_AGENT_DIR/sessions`, `PI_AGENT_DIR/sessions`, otherwise `~/.pi/agent/sessions` |
 | DeepSeek Harness | `DSH_HOME`, otherwise `~/.dsh` (`sessions/`) |
+| Google Antigravity (app, IDE, `agy` CLI) | `ANTIGRAVITY_DATA_DIR` (comma-separated), otherwise `~/.gemini/antigravity`, `antigravity-cli`, `antigravity-ide`, `antigravity-insiders` and `antigravity-backup` (only `brain/*/.system_generated/logs/transcript_full.jsonl`) |
 
 `~` is `USERPROFILE` on Windows and `HOME` on Linux. Costs are estimates and may differ from your bill. A model with no known price is flagged by name instead of being counted as free.
 
-> BurnDot is an independent project. It is not affiliated with, endorsed by, or sponsored by Anthropic, OpenAI, xAI, DeepSeek, or the authors of any other tool it reads. Claude, Claude Code, Codex, Grok, Grok Build, Pi, DeepSeek, and other names are trademarks of their respective owners and are used only to say which logs BurnDot can read.
+> BurnDot is an independent project. It is not affiliated with, endorsed by, or sponsored by Anthropic, OpenAI, xAI, DeepSeek, Google, or the authors of any other tool it reads. Claude, Claude Code, Codex, Grok, Grok Build, Pi, DeepSeek, Antigravity, Gemini, and other names are trademarks of their respective owners and are used only to say which logs BurnDot can read.
 
 ## Quick start with an AI agent
 
@@ -80,7 +81,7 @@ burndot-cli --data-dir C:\path\to\folder --update-prices
 | --- | --- |
 | `--json`, `-j` | Stable JSON (`schemaVersion` 1) instead of text |
 | `--report all\|daily\|weekly\|monthly\|session` | Which section to print |
-| `--mode auto\|calculate\|display` | `auto`: Claude, Grok, and Pi use a cost recorded in the log (a logged cost of exactly 0 with tokens and a priced model uses the table); Codex uses the price table; DeepSeek Harness uses its own table. `calculate` always uses the table. `display` uses only recorded costs |
+| `--mode auto\|calculate\|display` | `auto`: Claude, Grok, and Pi use a cost recorded in the log (a logged cost of exactly 0 with tokens and a priced model uses the table); Codex and Antigravity use the price table; DeepSeek Harness uses its own table. `calculate` always uses the table. `display` uses only recorded costs |
 | `--timezone` | `local`, `UTC`, `UTC+8`, `UTC+09:30`, or an IANA name such as `Australia/Adelaide`. An unknown name is an error |
 | `--start-of-week` | `monday` (default) through `sunday` |
 | `--since`, `--until` | Inclusive dates, `YYYYMMDD` or `YYYY-MM-DD` |
@@ -89,7 +90,7 @@ burndot-cli --data-dir C:\path\to\folder --update-prices
 | `--exclude-cn-holidays` | Treat Chinese public holidays as off-peak for DeepSeek |
 | `--language en\|zh` | Language of the text summary |
 | `--data-dir`, `--portable`, `--remember-data-dir`, `--no-cache` | Where the cache and `prices.json` live, and whether to use the cache. Without `--data-dir` or `--portable`, the `BURNDOT_DATA_DIR` environment variable is used if set, then the folder saved beside the program. Only `burndot-cli` reads `BURNDOT_DATA_DIR`; the window uses the folder chosen in Settings |
-| `--claude`, `--codex`, `--grok`, `--pi`, `--dsh` | Read these directories instead of the defaults (repeatable) |
+| `--claude`, `--codex`, `--grok`, `--pi`, `--dsh`, `--antigravity` | Read these directories instead of the defaults (repeatable) |
 | `--diagnose` | Show the home directory, each searched folder, file counts, unopened logs, and per-source timing. No writes, no network |
 | `--update-prices`, `--price-url` | Download a public price list (see Privacy) |
 
@@ -164,6 +165,7 @@ The unit tests use synthetic logs only. On Windows run them with `ctest --test-d
 - JSON daily rows use `period` (ccusage uses `date`) and always carry `schemaVersion`.
 - Codex `config.toml` is never read, so a service tier set only there is treated as standard unless the log records it.
 - Pi's `cacheWrite1h` is not priced separately.
+- Antigravity: only the plain-text transcripts are read, not the conversation databases or the encrypted `.pb` files of older versions. The transcript has no cache-write count, and its output tokens include thinking tokens (both are billed at the output rate, so the cost is unaffected). A model's thinking level (`gemini-3.8-flash-high`) is priced at its base model. Older `agy` builds wrote transcripts without token counts; those steps are not counted. Antigravity plans are usually a subscription, so the cost is what the same tokens would cost on the Gemini API.
 - Large Codex logs: a `.jsonl.zst` file that decompresses to more than 512 MB is skipped with a warning, so its usage is not counted. This is a known issue.
 - Windows: BurnDot loads DLLs only from System32, so a DLL planted next to the program is never loaded. A third-party input method that runs inside BurnDot (for example Sogou, QQ, WeChat or Baidu input) may then miss its own helper DLLs, and typing into the Settings window may not work with it. Microsoft Pinyin was checked and works. This is a known issue; please report it if it affects you.
 

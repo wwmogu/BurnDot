@@ -48,6 +48,18 @@ static void write_golden_fixture(const std::filesystem::path& home) {
                      R"({"type":"assistant/message","seq":2,"time":1795996800000,"data":{"turn":1,"step":1,)"
                      R"("usage":{"inputTokens":700,"cacheReadTokens":200,"outputTokens":75,"reasoningTokens":25}}})"
                      "\n");
+
+    // The user line and the running copy of step 1 are not counted; the finished copy is.
+    test::write_file(
+        home / ".gemini/antigravity/brain/alice/.system_generated/logs/transcript_full.jsonl",
+        R"({"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","created_at":"2026-12-01T10:00:00Z"})"
+        "\n"
+        R"({"step_index":1,"source":"MODEL","created_at":"2026-12-01T10:00:02Z",)"
+        R"("model":"gemini-3.8-flash-high","input_tokens":10,"output_tokens":0})"
+        "\n"
+        R"({"step_index":1,"source":"MODEL","created_at":"2026-12-01T10:00:02Z",)"
+        R"("model":"gemini-3.8-flash-high","input_tokens":400,"cache_read_tokens":1600,"output_tokens":50})"
+        "\n");
 }
 
 int main(int argc, char** argv) {

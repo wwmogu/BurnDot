@@ -56,11 +56,13 @@ struct Args {
     std::vector<std::filesystem::path> grok;
     std::vector<std::filesystem::path> pi;
     std::vector<std::filesystem::path> dsh;
+    std::vector<std::filesystem::path> antigravity;
     bool claude_set = false;
     bool codex_set = false;
     bool grok_set = false;
     bool pi_set = false;
     bool dsh_set = false;
+    bool antigravity_set = false;
     bool exclude_cn_holidays = false;
 };
 
@@ -105,6 +107,8 @@ void print_help() {
                  "  --grok PATH                Read this Grok home (repeatable)\n"
                  "  --pi PATH                  Read this Pi sessions directory (repeatable)\n"
                  "  --dsh PATH                 Read this DeepSeek Harness home (repeatable)\n"
+                 "  --antigravity PATH         Read this Antigravity store or brain directory\n"
+                 "                             (repeatable)\n"
                  "  --diagnose                 Print the home directory, each log folder, whether it\n"
                  "                             exists, file counts, and per-source scan time.\n"
                  "                             Does not write and does not use the network.\n"
@@ -115,7 +119,8 @@ void print_help() {
                  "\n"
                  "With no path flags, logs are read from CLAUDE_CONFIG_DIR or the default Claude\n"
                  "projects directories, CODEX_HOME or ~/.codex, GROK_HOME or ~/.grok,\n"
-                 "PI_CODING_AGENT_SESSION_DIR or ~/.pi/agent/sessions, and DSH_HOME or ~/.dsh.\n"
+                 "PI_CODING_AGENT_SESSION_DIR or ~/.pi/agent/sessions, DSH_HOME or ~/.dsh, and\n"
+                 "ANTIGRAVITY_DATA_DIR or ~/.gemini/antigravity*.\n"
                  "Credential, cookie, and auth files are never opened.\n"
                  "\n"
                  "With no --data-dir or --portable, the data folder is BURNDOT_DATA_DIR if set,\n"
@@ -243,6 +248,11 @@ int burndot_main(int argc, char** argv, std::optional<std::int64_t> now_ms, int 
             if (!take_value(argc, argv, i, path, "--dsh")) return 1;
             args.dsh.push_back(burndot::path_from_utf8(path));
             args.dsh_set = true;
+        } else if (flag == "--antigravity") {
+            std::string path;
+            if (!take_value(argc, argv, i, path, "--antigravity")) return 1;
+            args.antigravity.push_back(burndot::path_from_utf8(path));
+            args.antigravity_set = true;
         } else if (flag == "--exclude-cn-holidays") {
             args.exclude_cn_holidays = true;
         } else {
@@ -288,12 +298,15 @@ int burndot_main(int argc, char** argv, std::optional<std::int64_t> now_ms, int 
         load.discover.roots_of(burndot::Source::Grok) = args.grok;
         load.discover.roots_of(burndot::Source::Pi) = args.pi;
         load.discover.roots_of(burndot::Source::Dsh) = args.dsh;
-        const bool named_source = args.claude_set || args.codex_set || args.grok_set || args.pi_set || args.dsh_set;
+        load.discover.roots_of(burndot::Source::Antigravity) = args.antigravity;
+        const bool named_source =
+            args.claude_set || args.codex_set || args.grok_set || args.pi_set || args.dsh_set || args.antigravity_set;
         load.discover.set_loaded(burndot::Source::Claude, !named_source || args.claude_set);
         load.discover.set_loaded(burndot::Source::Codex, !named_source || args.codex_set);
         load.discover.set_loaded(burndot::Source::Grok, !named_source || args.grok_set);
         load.discover.set_loaded(burndot::Source::Pi, !named_source || args.pi_set);
         load.discover.set_loaded(burndot::Source::Dsh, !named_source || args.dsh_set);
+        load.discover.set_loaded(burndot::Source::Antigravity, !named_source || args.antigravity_set);
         load.data_dir = data_dir;
         load.use_cache = !args.no_cache && !data_dir.empty();
         load.write_cache = false;
@@ -378,12 +391,15 @@ int burndot_main(int argc, char** argv, std::optional<std::int64_t> now_ms, int 
     load.discover.roots_of(burndot::Source::Grok) = args.grok;
     load.discover.roots_of(burndot::Source::Pi) = args.pi;
     load.discover.roots_of(burndot::Source::Dsh) = args.dsh;
-    const bool named_source = args.claude_set || args.codex_set || args.grok_set || args.pi_set || args.dsh_set;
+    load.discover.roots_of(burndot::Source::Antigravity) = args.antigravity;
+    const bool named_source =
+        args.claude_set || args.codex_set || args.grok_set || args.pi_set || args.dsh_set || args.antigravity_set;
     load.discover.set_loaded(burndot::Source::Claude, !named_source || args.claude_set);
     load.discover.set_loaded(burndot::Source::Codex, !named_source || args.codex_set);
     load.discover.set_loaded(burndot::Source::Grok, !named_source || args.grok_set);
     load.discover.set_loaded(burndot::Source::Pi, !named_source || args.pi_set);
     load.discover.set_loaded(burndot::Source::Dsh, !named_source || args.dsh_set);
+    load.discover.set_loaded(burndot::Source::Antigravity, !named_source || args.antigravity_set);
     load.data_dir = data_dir;
     load.use_cache = !args.no_cache && !data_dir.empty();
 
