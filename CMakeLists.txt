@@ -216,6 +216,10 @@ if(BURNDOT_WITH_NET)
     # The console program has no resource script, so it keeps the linker's default manifest.
     if(MSVC)
       target_link_options(burndot PRIVATE "/MANIFEST:NO")
+      # 0x800 = LOAD_LIBRARY_SEARCH_SYSTEM32: the loader resolves the programs' DLL imports from
+      # System32 only, so a DLL planted next to an extracted zip (e.g. in Downloads) is never loaded.
+      target_link_options(burndot PRIVATE "/DEPENDENTLOADFLAG:0x800")
+      target_link_options(burndot-cli PRIVATE "/DEPENDENTLOADFLAG:0x800")
       target_compile_options(burndot PRIVATE /W4)
       target_compile_options(burndot-cli PRIVATE /W4)
     endif()
