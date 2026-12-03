@@ -31,6 +31,56 @@ bool disc_run(int diameter, int grid, int y, int& x0, int& x1) {
     return true;
 }
 
+// fit_columns with every width in [lo, hi]: the layout with the least total imbalance (how far each
+// column is from the middle of its room), found column by column over every start in each room. Empty
+// when none fits.
+std::vector<PixelSpan> fit_columns_within(const std::vector<PixelSpan>& rooms, int gap, int lo, int hi) {
+    const std::size_t n = rooms.size();
+    // reach[i][x - rooms[i].x0]: the least imbalance of columns 0 .. i - 1 when column i starts at x
+    // (-1: unreachable), and where column i - 1 starts.
+    struct Reach {
+        long long cost = -1;
+        int from = 0;
+    };
+    std::vector<std::vector<Reach>> reach(n);
+    for (std::size_t i = 0; i < n; ++i)
+        reach[i].resize(static_cast<std::size_t>(std::max(0, rooms[i].x1 - rooms[i].x0)));
+    for (auto& start : reach[0]) start.cost = 0;
+    long long best = -1;
+    int last_x0 = 0, last_x1 = 0;
+    for (std::size_t i = 0; i < n; ++i) {
+        const PixelSpan room = rooms[i];
+        for (int x0 = room.x0; x0 < room.x1; ++x0) {
+            const Reach here = reach[i][static_cast<std::size_t>(x0 - room.x0)];
+            if (here.cost < 0) continue;
+            for (int w = lo; w <= hi && x0 + w <= room.x1; ++w) {
+                const int x1 = x0 + w;
+                const long long cost = here.cost + std::abs((x0 - room.x0) - (room.x1 - x1));
+                if (i + 1 == n) {
+                    if (best < 0 || cost < best) {
+                        best = cost;
+                        last_x0 = x0;
+                        last_x1 = x1;
+                    }
+                    continue;
+                }
+                const int next = x1 + gap - rooms[i + 1].x0;
+                if (next < 0 || next >= static_cast<int>(reach[i + 1].size())) continue;
+                Reach& there = reach[i + 1][static_cast<std::size_t>(next)];
+                if (there.cost < 0 || cost < there.cost) there = {cost, x0};
+            }
+        }
+    }
+    if (best < 0) return {};
+    std::vector<PixelSpan> out(n);
+    out[n - 1] = {last_x0, last_x1};
+    for (std::size_t i = n - 1; i > 0; --i) {
+        const int from = reach[i][static_cast<std::size_t>(out[i].x0 - rooms[i].x0)].from;
+        out[i - 1] = {from, out[i].x0 - gap};
+    }
+    return out;
+}
+
 }  // namespace
 
 std::vector<PixelRun> stepped_disc(int diameter) {
@@ -126,6 +176,37 @@ std::vector<PixelSpan> snap_bar_segments(const std::vector<int>& widths, double 
         x += widths[i] + gap;
     }
     return out;
+}
+
+std::vector<PixelSpan> fit_columns(const std::vector<PixelSpan>& rooms, int gap) {
+    if (rooms.empty()) return {};
+    gap = std::max(0, gap);
+    int narrowest = rooms[0].x1 - rooms[0].x0, widest = narrowest;
+    for (const auto& room : rooms) {
+        narrowest = std::min(narrowest, room.x1 - room.x0);
+        widest = std::max(widest, room.x1 - room.x0);
+    }
+    // Allowing more widths only adds layouts, so whether some layout fits grows as the narrowest width
+    // falls and as the widest rises: search each bound by halving.
+    const auto fits = [&](int lo, int hi) { return !fit_columns_within(rooms, gap, lo, hi).empty(); };
+    if (narrowest < 1 || !fits(1, widest)) return {};
+    int lo = 1;  // fits with the narrowest width lo; the answer is in [lo, narrowest]
+    for (int top = narrowest; lo < top;) {
+        const int mid = lo + (top - lo + 1) / 2;
+        if (fits(mid, widest))
+            lo = mid;
+        else
+            top = mid - 1;
+    }
+    int hi = widest;  // fits with the widest width hi; the answer is in [lo, hi]
+    for (int bottom = lo; bottom < hi;) {
+        const int mid = bottom + (hi - bottom) / 2;
+        if (fits(lo, mid))
+            hi = mid;
+        else
+            bottom = mid + 1;
+    }
+    return fit_columns_within(rooms, gap, lo, hi);
 }
 
 PixelMask pixel_chevron(PixelChevron direction, int arm, int run) {

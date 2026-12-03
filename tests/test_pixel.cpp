@@ -1,6 +1,7 @@
 #include "test_runner.hpp"
 
 #include "burndot/geometry.hpp"
+#include "burndot/panel_layout.hpp"
 #include "burndot/pixel_font.hpp"
 #include "burndot/pixel_shapes.hpp"
 #include "burndot/skin.hpp"
@@ -364,6 +365,96 @@ TEST(token_share_segments_snap_to_whole_pixels_with_equal_gaps) {
     const auto tiny = burndot::snap_bar_segments({1, 1, 1}, 0, 2, 0.5);
     for (const auto& s : tiny) CHECK(s.x1 - s.x0 >= 1);
     CHECK(burndot::snap_bar_segments({}, 0, 2, 1).empty());
+}
+
+TEST(chart_columns_fit_with_one_gap_inside_their_hover_rings) {
+    // The real 14-day chart: its slots, and each slot's hover ring as the window draws it (control_ring,
+    // shifted by the card's 14-DIP shadow margin and snapped, the stroke whole pixels thick). The painter
+    // gives each column the inside of the ring less a pixel of air.
+    burndot::PanelModel model;
+    burndot::PanelModelRow row;
+    row.status = burndot::SourceStatus::Ok;
+    row.show_numbers = true;
+    row.tokens = 5;
+    model.rows.push_back(row);
+    const auto layout = burndot::layout_panel(model, -1, 900);
+    CHECK(layout.show_chart);
+    CHECK_EQ(layout.bars.size(), 14u);
+    constexpr int kShadow = 14;
+    const auto px = [](int dips, double scale) { return burndot::snap_px(dips + kShadow, scale); };
+    for (const double line_dips : {1.0, 2.0}) {  // the ring's stroke: 1 DIP, 2 in high contrast
+        for (const double scale : {1.0, 1.25, 1.5, 1.75, 2.0}) {
+            const int line = std::max(1, burndot::snap_px(line_dips, scale));
+            std::vector<burndot::PixelSpan> rooms;
+            std::vector<int> widths;
+            for (const auto& bar : layout.bars) {
+                const auto ring = burndot::control_ring(layout, bar.id, bar.rect);
+                rooms.push_back({px(ring.x, scale) + line + 1, px(ring.right(), scale) - line - 1});
+                widths.push_back(bar.rect.w - 6);
+            }
+            const int gap = std::max(1, burndot::snap_px(6, scale));
+            auto columns = burndot::fit_columns(rooms, gap);
+            const bool fitted = !columns.empty();
+            // Only the thicker high-contrast ring leaves too little room; the painter then lines the
+            // columns up from their smooth right edges with the same gap.
+            CHECK(fitted || line_dips == 2.0);
+            if (!fitted) columns = burndot::snap_bar_segments(widths, layout.bars[0].rect.x + kShadow + 3, 6, scale);
+            CHECK_EQ(columns.size(), layout.bars.size());
+            if (columns.size() != layout.bars.size()) continue;
+            int narrow = columns[0].x1 - columns[0].x0, wide = narrow;
+            for (std::size_t i = 0; i < columns.size(); ++i) {
+                const auto& col = columns[i];
+                const auto& slot = layout.bars[i].rect;
+                narrow = std::min(narrow, col.x1 - col.x0);
+                wide = std::max(wide, col.x1 - col.x0);
+                CHECK(col.x1 - col.x0 >= 1);
+                // Inside its ring with a pixel of air on both sides when fitted; always inside its slot and the chart.
+                if (fitted) CHECK(col.x0 >= rooms[i].x0 && col.x1 <= rooms[i].x1);
+                CHECK(col.x0 >= px(slot.x, scale) && col.x1 <= px(slot.right(), scale));
+                CHECK(col.x0 >= px(layout.chart.x, scale) && col.x1 <= px(layout.chart.right(), scale));
+                // Within a pixel of the smooth column (3 DIPs inside the slot).
+                CHECK(std::abs(col.x0 - burndot::snap_px(slot.x + kShadow + 3, scale)) <= 1);
+                CHECK(std::abs(col.x1 - burndot::snap_px(slot.right() + kShadow - 3, scale)) <= 1);
+                if (i > 0) CHECK_EQ(col.x0 - columns[i - 1].x1, gap);  // every gap the same, never an overlap
+            }
+            // The slots are 26 or 27 DIPs wide, so the widths may differ, but by at most a pixel where the
+            // rooms allow; at 150% every column already touches its room's edges.
+            if (line_dips == 1.0) {
+                CHECK(fitted);
+                CHECK(wide - narrow <= (scale == 1.5 ? 2 : 1));
+                if (scale == 1.75) CHECK_EQ(wide, narrow);
+            }
+        }
+    }
+}
+
+TEST(fit_columns_prefers_wide_then_equal_columns) {
+    // Rooms that hold three 10-pixel columns 2 pixels apart get exactly those.
+    const auto even = burndot::fit_columns({{0, 10}, {12, 22}, {24, 34}}, 2);
+    CHECK_EQ(even.size(), 3u);
+    for (std::size_t i = 0; i < even.size(); ++i) {
+        CHECK_EQ(even[i].x0, static_cast<int>(i) * 12);
+        CHECK_EQ(even[i].x1, static_cast<int>(i) * 12 + 10);
+    }
+    // Uneven rooms: the narrowest column as wide as possible, then the widths as close as possible.
+    const auto uneven = burndot::fit_columns({{0, 10}, {12, 23}, {25, 35}}, 2);
+    CHECK_EQ(uneven.size(), 3u);
+    int narrow = 100, wide = 0;
+    for (const auto& c : uneven) {
+        narrow = std::min(narrow, c.x1 - c.x0);
+        wide = std::max(wide, c.x1 - c.x0);
+    }
+    CHECK_EQ(narrow, 10);
+    CHECK_EQ(wide, 11);
+    // One column centres in its room only when its width leaves room: here it fills it.
+    const auto single = burndot::fit_columns({{3, 9}}, 2);
+    CHECK_EQ(single.size(), 1u);
+    CHECK_EQ(single[0].x0, 3);
+    CHECK_EQ(single[0].x1, 9);
+    // No layout: the second room starts too early for the gap. No rooms: nothing.
+    CHECK(burndot::fit_columns({{0, 1}, {1, 2}}, 1).empty());
+    CHECK(burndot::fit_columns({}, 2).empty());
+    CHECK(burndot::fit_columns({{3, 3}}, 2).empty());
 }
 
 TEST(pixel_chevrons_fit_their_box_and_differ) {

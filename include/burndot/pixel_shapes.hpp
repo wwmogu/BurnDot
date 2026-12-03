@@ -59,6 +59,14 @@ std::vector<PixelRun> notched_frame(int width, int height, int steps, int step, 
 // at least 1 pixel wide. One span per entry of `widths`; an empty span (x0 == x1) for no segment.
 std::vector<PixelSpan> snap_bar_segments(const std::vector<int>& widths, double left, int gap, double scale);
 
+// A row of columns on whole pixels with one gap between them (the daily chart). Column i lies within
+// rooms[i], in device pixels, and column i + 1 starts exactly `gap` pixels after column i ends. Of the
+// layouts that fit, the one whose narrowest column is widest; then the one whose widths differ least (all
+// equal where the rooms allow); then the one whose columns sit nearest the middle of their rooms (summed
+// over the columns), a tie going to the earlier start. Empty when no layout of columns at least 1 pixel
+// wide fits, or when `rooms` is empty.
+std::vector<PixelSpan> fit_columns(const std::vector<PixelSpan>& rooms, int gap);
+
 // A chevron drawn as a one-pixel staircase, the pixel version of the card's stroked chevrons.
 enum class PixelChevron { Right, Down, Up };
 
