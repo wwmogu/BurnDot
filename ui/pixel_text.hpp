@@ -37,6 +37,9 @@ public:
     static constexpr std::size_t kMaxRuns = 256;
 
     PixelText() = default;
+    // Probes `face` instead of SimSun: for ui/card_shots.cpp, which names a face that does not exist to check
+    // the fallback to the smooth text path.
+    explicit PixelText(std::wstring face) : face_(std::move(face)) {}
     ~PixelText() { release(); }
     PixelText(const PixelText&) = delete;
     PixelText& operator=(const PixelText&) = delete;
@@ -46,6 +49,9 @@ public:
 
     // SimSun's sizes with hand-made bitmaps (its EBLC table), ascending; empty without SimSun.
     std::span<const int> strikes();
+    // Whether Chinese can be rasterised: SimSun itself (not a substitute) with at least one strike. Probed
+    // once; a failed probe stays failed until release(), and Chinese then uses the smooth text path.
+    bool ready();
 
     // A line ready to draw: its style, the laid out pieces, and its height around the baseline.
     struct Line {
@@ -108,12 +114,13 @@ private:
         int ascent = 0;
         int descent = 0;
     };
-    bool ready();
+    bool give_up();
     const Strike* strike(int ppem);
     // The run rasterised at `ppem`, or nullptr when SimSun lacks a character of it.
     const Mask* mask(std::u32string_view run, int ppem);
     std::optional<Line> finish(std::u32string_view text, const burndot::PixelTextStyle& style);
 
+    std::wstring face_ = L"SimSun";
     bool probed_ = false;
     HDC dc_ = nullptr;
     HBITMAP bitmap_ = nullptr;
