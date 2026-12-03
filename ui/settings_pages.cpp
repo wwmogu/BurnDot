@@ -1,0 +1,357 @@
+// What each page of the Settings window shows: the kit controls and captions built from the settings in
+// use. No network and no window of its own, so burndot_card_shots draws the pages too (preview).
+#include "settings_layout.hpp"
+#include "settings_window.hpp"
+#include "ui_strings.hpp"
+#include "utf.hpp"
+#include "burndot/ball_readout.hpp"
+#include "burndot/scan.hpp"
+#include "burndot/settings.hpp"
+#include "burndot/skin.hpp"
+#include "burndot/skin_store.hpp"
+#include "burndot/source.hpp"
+#include "burndot/time.hpp"
+#include "burndot/version.hpp"
+
+#include <algorithm>
+
+namespace ui {
+using namespace settings_detail;
+using burndot::KitKind;
+namespace {
+// A folder path short enough for one line of the About page: Windows separators, and the middle
+// replaced by an ellipsis so that the drive and the folder's own name stay visible.
+std::wstring shorten_path(std::filesystem::path path) {
+    constexpr std::size_t kMax = 52;  // fits the line in Segoe UI and in Microsoft YaHei UI, which is wider
+    std::wstring text = path.make_preferred().wstring();
+    if (text.size() <= kMax) return text;
+    const std::size_t head = 16, tail = kMax - head - 1;
+    return text.substr(0, head) + L"\u2026" + text.substr(text.size() - tail);
+}
+}  // namespace
+
+std::wstring SettingsWindow::label(const char* key) const { return widen(ui_string(settings->language, key)); }
+
+// ---- Building the pages ----
+
+void SettingsWindow::build() {
+    const int focus = page.focus();
+    page.controls.clear();
+    page.captions.clear();
+    page.viewport = {kNavWidth + 1, 0, kWidth - kNavWidth - 1, kHeight - kBarHeight};
+    const auto add = [&](KitKind kind, int id, DipRect rect, std::wstring text, bool scrolls = false) -> kit::Control& {
+        kit::Control c;
+        c.kind = kind;
+        c.id = id;
+        c.rect = rect;
+        c.text = std::move(text);
+        c.scrolls = scrolls;
+        page.controls.push_back(std::move(c));
+        return page.controls.back();
+    };
+    const char* names[] = {"groupGeneral", "pageBall", "pageSources", "pagePricing", "pageAbout"};
+    for (int i = 0; i < 5; ++i) {
+        auto& nav = add(KitKind::NavItem, kPageBase + i, {12, 16 + i * 38, kNavWidth - 24, 34}, label(names[i]));
+        nav.group = 1;
+        nav.value = static_cast<int>(tab) == i ? 1 : 0;
+    }
+    // The page's own controls scroll; the page title is their first row.
+    const std::size_t first = page.controls.size();
+    int y = 16;
+    add(KitKind::Header, kHeader, {kLeft, y, kRight - kLeft, 28}, label(names[static_cast<int>(tab)]));
+    y += 40;
+    switch (tab) {
+        case Tab::General:
+            build_general(y);
+            break;
+        case Tab::Ball:
+            build_ball(y);
+            break;
+        case Tab::Sources:
+            build_sources(y);
+            break;
+        case Tab::Pricing:
+            build_pricing(y);
+            break;
+        case Tab::About:
+            build_about(y);
+            break;
+    }
+    for (std::size_t i = first; i < page.controls.size(); ++i) page.controls[i].scrolls = true;
+    for (auto& caption : page.captions) caption.scrolls = true;
+    page.captions.push_back({{kLeft, kHeight - kBarHeight + 12, kRight - kLeft - 124, kRow}, status, true, false});
+    add(KitKind::Button, kClose, {kRight - 108, kHeight - kBarHeight + 12, 108, kRow}, label("close"));
+    page.relayout();
+    if (focus) page.set_focus(focus);
+    place_zone_box();
+}
+
+void SettingsWindow::build_general(int& y) {
+    const auto row = [&](const char* key) {
+        page.captions.push_back({{kLeft, y, kFieldX - kLeft - 12, kRow}, label(key)});
+    };
+    row("language");
+    kit::Control language;
+    language.kind = KitKind::Segmented;
+    language.id = kLanguage;
+    language.rect = {kFieldX, y, kFieldW, kRow};
+    language.name = label("language");
+    // Each language names itself, so a person who cannot read the current one finds theirs.
+    language.options = {L"English", L"中文"};
+    language.value = settings->language == "zh" ? 1 : 0;
+    page.controls.push_back(language);
+    y += kStep;
+    // The native time zone box sits here (place_zone_box); its error line below it.
+    row("timezone");
+    y += kStep;
+    // Only an unknown zone pushes the rows below down, to make room for its error line.
+    if (zone_error) {
+        page.captions.push_back({{kFieldX, y - kStep + kRow + 2, kFieldW, 20}, label("unknownZone"), false, true, true});
+        y += 22;
+    }
+    row("weekStarts");
+    kit::Control week;
+    week.kind = KitKind::Segmented;
+    week.id = kWeekStart;
+    week.rect = {kFieldX, y, kFieldW, kRow};
+    week.name = label("weekStarts");
+    week.options = {label("monday"), label("sunday")};
+    week.value = settings->start_of_week == "sunday" ? 1 : 0;
+    page.controls.push_back(week);
+    y += kStep;
+    row("theme");
+    kit::Control theme;
+    theme.kind = KitKind::MenuButton;
+    theme.id = kTheme;
+    theme.rect = {kFieldX, y, kFieldW, kRow};
+    theme.name = label("theme");
+    theme.options = {label("themeSystem"), label("themeDark"), label("themeLight")};
+    theme.value = choice_of(burndot::theme_choice_name(burndot::theme_choice_from_name(settings->theme)),
+                            {kThemes[0], kThemes[1], kThemes[2]});
+    page.controls.push_back(theme);
+    y += kStep;
+}
+
+void SettingsWindow::build_ball(int& y) {
+    const auto row = [&](const char* key) {
+        page.captions.push_back({{kLeft, y, kFieldX - kLeft - 12, kRow}, label(key)});
+    };
+    fill_skins();
+    row("skin");
+    kit::Control skin;
+    skin.kind = KitKind::MenuButton;
+    skin.id = kSkin;
+    skin.rect = {kFieldX, y, kFieldW, kRow};
+    skin.name = label("skin");
+    const std::string wanted = burndot::normalize_skin_setting(settings->skin);
+    for (std::size_t i = 0; i < skins.size(); ++i) {
+        skin.options.push_back(skins[i].label);
+        if (skins[i].setting == wanted) skin.value = static_cast<int>(i);
+    }
+    const std::wstring skin_error = skins.empty() ? std::wstring() : skins[static_cast<std::size_t>(skin.value)].error;
+    page.controls.push_back(skin);
+    y += kRow + 4;
+    // Why the chosen skin does not load (BITE is drawn instead).
+    if (!skin_error.empty()) {
+        page.captions.push_back({{kLeft, y, kRight - kLeft, 20}, skin_error, false, true, true});
+        y += 24;
+    }
+    y += kStep - kRow - 4;
+    row("ballFace");
+    kit::Control face;
+    face.kind = KitKind::MenuButton;
+    face.id = kBallFace;
+    face.rect = {kFieldX, y, kFieldW, kRow};
+    face.name = label("ballFace");
+    face.options = {label("faceTodayCost"), label("faceTodayTokens"), label("faceWeekCost")};
+    face.value = choice_of(burndot::ball_face_name(burndot::ball_face_from_name(settings->ball_face)),
+                           {kFaces[0], kFaces[1], kFaces[2]});
+    page.controls.push_back(face);
+    y += kStep;
+    row("opacity");
+    kit::Control opacity;
+    opacity.kind = KitKind::Slider;
+    opacity.id = kOpacity;
+    opacity.rect = {kFieldX, y, kFieldW, kRow};
+    opacity.name = label("opacity");
+    opacity.range = {40, 100, 5};
+    opacity.value = burndot::kit_snap(opacity.range, settings->opacity_percent);
+    opacity.value_text = std::to_wstring(opacity.value) + L" %";
+    page.controls.push_back(opacity);
+    y += kStep;
+    kit::Control top;
+    top.kind = KitKind::Toggle;
+    top.id = kAlwaysOnTop;
+    top.rect = {kLeft, y, kRight - kLeft, kRow};
+    top.text = label("alwaysOnTop");
+    top.value = settings->always_on_top ? 1 : 0;
+    page.controls.push_back(top);
+    y += kStep;
+}
+
+void SettingsWindow::build_sources(int& y) {
+    page.captions.push_back({{kLeft, y, kRight - kLeft, kRow}, label("sourcesOnBall"), true});
+    y += kStep;
+    for (const auto& spec : burndot::source_registry()) {
+        const int slot = static_cast<int>(spec.id);
+        const auto& row = scan->sources[slot];
+        std::wstring state = label("folderMissing");
+        if (row.status == burndot::SourceStatus::Ok)
+            state = fill(label("filesCount"), L"{n}", std::to_wstring(row.files));
+        else if (row.status == burndot::SourceStatus::NoLogs)
+            state = label("noLogsYet");
+        else if (row.status == burndot::SourceStatus::NoHome)
+            state = label("noAgentLogs");
+        page.captions.push_back({{kLeft, y, 170, kRow}, label(spec.label_key)});
+        page.captions.push_back({{kLeft + 180, y, kRight - kLeft - 260, kRow}, state, true});
+        kit::Control on;
+        on.kind = KitKind::Toggle;
+        on.id = kSourceBase + slot;
+        on.rect = {kRight - 64, y, 64, kRow};
+        on.name = label(spec.label_key) + L", " + label("onBall");
+        on.value = (settings->ball_sources & spec.mask_bit) != 0 ? 1 : 0;
+        page.controls.push_back(on);
+        y += kStep;
+    }
+}
+
+void SettingsWindow::build_pricing(int& y) {
+    page.captions.push_back({{kLeft, y, kFieldX - kLeft - 12, kRow}, label("costMode")});
+    kit::Control mode;
+    mode.kind = KitKind::MenuButton;
+    mode.id = kCostMode;
+    mode.rect = {kFieldX, y, kFieldW, kRow};
+    mode.name = label("costMode");
+    mode.options = {label("modeAuto"), label("modeCalculate"), label("modeDisplay")};
+    mode.value = choice_of(settings->cost_mode, {kCostModes[0], kCostModes[1], kCostModes[2]});
+    page.controls.push_back(mode);
+    y += kStep;
+    kit::Control holidays;
+    holidays.kind = KitKind::Toggle;
+    holidays.id = kHolidays;
+    holidays.rect = {kLeft, y, kRight - kLeft, kRow};
+    holidays.text = label("holidayLong");
+    holidays.value = settings->exclude_cn_holidays ? 1 : 0;
+    SYSTEMTIME now{};
+    GetLocalTime(&now);
+    const bool ended = now.wYear > burndot::cn_holiday_last_year();
+    holidays.enabled = !ended;
+    page.controls.push_back(holidays);
+    y += kRow + 4;
+    if (ended) {
+        page.captions.push_back({{kLeft, y, kRight - kLeft, 20},
+                                 fill(label("holidayEnded"), L"{n}", std::to_wstring(burndot::cn_holiday_last_year())),
+                                 true});
+        y += 24;
+    }
+    y += kStep - kRow - 4;
+    const bool file = !active_dir.empty() && std::filesystem::is_regular_file(active_dir / "prices.json");
+    page.captions.push_back({{kLeft, y, kRight - kLeft, kRow}, label(file ? "priceFile" : "priceBuiltin"), true});
+    y += kStep - 8;
+    kit::Control update;
+    update.kind = KitKind::Button;
+    update.id = kUpdatePrices;
+    update.rect = {kFieldX, y, kFieldW, kRow};
+    update.text = label(updating ? "updating" : "updatePrices");
+    update.enabled = !updating && !active_dir.empty();
+    page.controls.push_back(update);
+    y += kStep;
+}
+
+void SettingsWindow::build_about(int& y) {
+    page.captions.push_back({{kLeft, y, kRight - kLeft, kRow}, widen(std::string("BurnDot ") + burndot::kVersion)});
+    y += kStep;
+    page.captions.push_back({{kLeft, y, kFieldX - kLeft - 12, kRow}, label("dataFolder")});
+    kit::Control browse;
+    browse.kind = KitKind::Button;
+    browse.id = kBrowse;
+    browse.rect = {kFieldX, y, kFieldW, kRow};
+    browse.text = label("browse");
+    page.controls.push_back(browse);
+    y += kStep;
+    page.captions.push_back(
+        {{kLeft, y, kRight - kLeft, kRow}, active_dir.empty() ? label("notSaving") : shorten_path(active_dir), true});
+    y += kStep;
+}
+
+// The Skin list: BITE, Pixel, then each local skin in <data folder>/skins. Every local skin is read
+// and checked here, when the Ball page is built: at most 128 folders of at most 32 KiB each, so the
+// list can show each skin's name and say at once why one does not load. A local skin's row shows its
+// folder, so a skin named "Pixel" cannot pass for the built-in one.
+void SettingsWindow::fill_skins() {
+    skins.clear();
+    static_assert(burndot::kBuiltinSkins.size() == 2, "add each built-in skin to the Skin list");
+    skins.push_back({burndot::skin_id(burndot::SkinChoice::Bite), label("skinBite"), {}});
+    skins.push_back({burndot::skin_id(burndot::SkinChoice::Pixel), label("skinPixel"), {}});
+    auto ids = burndot::list_local_skins(active_dir);
+    // The chosen skin stays in the list even when its folder is gone or beyond the first 128 entries,
+    // so that opening Settings never changes the choice by itself.
+    const std::string chosen(burndot::local_skin_id(settings->skin));
+    if (!chosen.empty() && std::find(ids.begin(), ids.end(), chosen) == ids.end()) ids.push_back(chosen);
+    for (const auto& id : ids) {
+        const std::wstring folder = L"skins/" + widen(id);
+        SkinEntry entry{burndot::local_skin_setting(id), folder, {}};
+        const auto loaded = burndot::load_local_skin(active_dir, id);
+        if (loaded.ok()) {
+            if (!loaded.skin->name.empty()) entry.label = widen(loaded.skin->name) + L"  (" + folder + L")";
+        } else {
+            entry.error = widen(burndot::skin_load_error_text(settings->language, id, loaded.error));
+            const bool folder_gone = loaded.error.store == burndot::SkinStoreError::NotFound &&
+                                     loaded.error.path != narrow(folder) + "/skin.json";
+            if (folder_gone || loaded.error.store == burndot::SkinStoreError::NoDataFolder)
+                entry.label += L"  (" + label("folderMissing") + L")";
+        }
+        skins.push_back(std::move(entry));
+    }
+}
+
+// ---- The time zone box: the one native control, for typed text ----
+
+void SettingsWindow::make_zone_font() {
+    const UINT dpi = window_dpi(hwnd);
+    HFONT next = CreateFontW(-pixels(13, dpi), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH,
+                             theme::family(settings->language == "zh"));
+    if (zone_box) {
+        SendMessageW(zone_box, WM_SETFONT, reinterpret_cast<WPARAM>(next), TRUE);
+        // As tall as the kit's fields (kRow, less the box's 3 px frame) and with the same text inset.
+        SendMessageW(zone_box, CB_SETITEMHEIGHT, static_cast<WPARAM>(-1), pixels(kRow, dpi) - 6);
+        COMBOBOXINFO info{};
+        info.cbSize = sizeof(info);
+        if (GetComboBoxInfo(zone_box, &info) && info.hwndItem)
+            SendMessageW(info.hwndItem, EM_SETMARGINS, EC_LEFTMARGIN, MAKELPARAM(pixels(7, dpi), 0));
+    }
+    if (zone_font) DeleteObject(zone_font);
+    zone_font = next;
+}
+
+void SettingsWindow::place_zone_box() {
+    if (!zone_box) return;
+    const bool here = tab == Tab::General;
+    if (!here) {
+        if (GetFocus() == zone_box || IsChild(zone_box, GetFocus())) SetFocus(hwnd);
+        ShowWindow(zone_box, SW_HIDE);
+        return;
+    }
+    // Under the Language row, in the field column, scrolled with the page.
+    const UINT dpi = window_dpi(hwnd);
+    const int top = 16 + 40 + kStep - page.scroll.offset;
+    SetWindowPos(zone_box, nullptr, pixels(kFieldX, dpi), pixels(top, dpi), pixels(kFieldW, dpi), pixels(260, dpi),
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+    const bool visible = top >= page.viewport.y && top + kRow <= page.viewport.bottom();
+    ShowWindow(zone_box, visible ? SW_SHOWNA : SW_HIDE);
+}
+
+const kit::Page& SettingsWindow::preview(int page_index, const burndot::Settings& data, const burndot::ScanStats& usage,
+                                         const Path& dir) {
+    settings = &data;
+    scan = &usage;
+    active_dir = dir;
+    tab = static_cast<Tab>(std::clamp(page_index, 0, 4));
+    status = dir.empty() ? label("sessionOnly") : std::wstring();
+    page = {};
+    build();
+    return page;
+}
+
+}  // namespace ui

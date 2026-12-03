@@ -161,6 +161,20 @@ inline Placement place_panel(WorkArea work, int ball_x, int ball_y, int ball_siz
     return placed;
 }
 
+// A window `w` x `h` beside `anchor` (the ball, or the ball and its open card), `gap` away, on whichever
+// side has more room; on the other side when only that one fits; its top level with the anchor's top,
+// clamped to the work area. Centred in the work area when it fits on neither side. Used by Settings, so
+// that it never covers the card.
+inline Placement place_beside(WorkArea work, PxRect anchor, int w, int h, int gap) {
+    const int room_left = anchor.x - work.left - gap;
+    const int room_right = work.right - (anchor.x + anchor.w) - gap;
+    const bool left_fits = room_left >= w, right_fits = room_right >= w;
+    if (!left_fits && !right_fits) return center_in_work(work, w, h);
+    const bool left = left_fits && (!right_fits || room_left > room_right);
+    const int x = left ? anchor.x - gap - w : anchor.x + anchor.w + gap;
+    return clamp_outer(work, x, anchor.y, w, h);
+}
+
 // Gap from the ball's outer side to a work-area edge. Negative means it crosses that edge.
 inline bool near_side_edge(WorkArea work, int x, int size, int threshold_px, ScreenEdge& edge) {
     if (size < 1) size = 1;

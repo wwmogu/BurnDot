@@ -62,6 +62,7 @@ struct Caption {
     std::wstring text;
     bool muted = false;
     bool scrolls = true;
+    bool error = false;  // in the Error role, e.g. a time zone that was not accepted
 };
 
 // None: nothing changed. Redraw: only what the page shows changed (hover, focus, scrolling).

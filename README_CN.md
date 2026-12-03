@@ -65,7 +65,7 @@ Read https://raw.githubusercontent.com/wwmogu/BurnDot/main/AGENTS.md and help me
 
 **主题：** 小球、卡片和 BurnDot 的窗口有浅色和深色两种外观。“设置 → 主题”可选跟随系统（Windows 的应用模式，默认）、深色或浅色。“设置 → 皮肤”可选 BITE（默认）或像素：暖色纸墨配色、方角，每种皮肤都有浅色和深色版本。Windows 高对比度模式下始终使用系统颜色。
 
-**自定义皮肤：** 把 `skin.json` 放进 `<数据文件夹>/skins/<名称>/`（文件夹名为 1 到 32 个字符，只能是小写 `a`-`z`、`0`-`9`、`-` 和 `_`），然后在“设置 → 皮肤”中选择。皮肤只是数据：颜色、三个尺寸和一个像素标志，不含代码、图片或网址。BurnDot 只从这个文件夹读取，且只在启动、打开设置和点“应用”时读取；不会下载皮肤，也不会往 `skins` 里写任何东西。没通过检查的皮肤（例如文字颜色对比度不足）不会被使用：显示 BITE，并在设置里说明原因。格式见英文文档 [docs/skins.md](docs/skins.md)，[docs/examples/skins/pixel/skin.json](docs/examples/skins/pixel/skin.json) 是写成文件的像素皮肤，可以从它改起。
+**自定义皮肤：** 把 `skin.json` 放进 `<数据文件夹>/skins/<名称>/`（文件夹名为 1 到 32 个字符，只能是小写 `a`-`z`、`0`-`9`、`-` 和 `_`），然后在“设置 → 皮肤”中选择。皮肤只是数据：颜色、三个尺寸和一个像素标志，不含代码、图片或网址。BurnDot 只从这个文件夹读取，且只在启动、打开设置和在设置里选择皮肤时读取；不会下载皮肤，也不会往 `skins` 里写任何东西。没通过检查的皮肤（例如文字颜色对比度不足）不会被使用：显示 BITE，并在设置里说明原因。格式见英文文档 [docs/skins.md](docs/skins.md)，[docs/examples/skins/pixel/skin.json](docs/examples/skins/pixel/skin.json) 是写成文件的像素皮肤，可以从它改起。
 
 **命令行：** Windows 用 `burndot-cli.exe`，Linux 用 `burndot`。常用示例：
 

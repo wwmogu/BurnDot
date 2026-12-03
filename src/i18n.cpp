@@ -63,8 +63,6 @@ const Line kLines[] = {
     {"reading", "Reading local logs...", "正在读取本机日志…"},
     {"readError", "Could not read logs.", "无法读取日志。"},
     {"notSaving", "Not saving settings or cache.", "不保存设置和缓存。"},
-    {"applyFolderFirst", "Apply the new data folder first. Prices are saved in the folder BurnDot is using.",
-     "请先应用新的数据文件夹。价格会保存到 BurnDot 正在使用的文件夹。"},
     {"close", "Close", "关闭"},
     {"dragHandle", "Card header: drag to move the ball and the card", "卡片标题栏：拖动可同时移动小球和卡片"},
     {"weekStarts", "Week starts", "一周开始于"},
@@ -163,8 +161,6 @@ const Line kLines[] = {
      "报告太长，无法放进链接。已复制正文，将打开空白议题页。"},
     {"scanStillRunning", "A scan is still running. Counts below may be incomplete.",
      "扫描仍在进行。下面的计数可能不完整。"},
-    {"applied", "Applied.", "已应用。"},
-    {"appliedSession", "Applied for this run. Nothing was written.", "已在本次运行中生效。没有写入文件。"},
     {"details", "Details", "详情"},
     {"skippedLogs", "logs were skipped", "条日志被跳过"},
     {"noWord", "No", "没有"},
@@ -257,6 +253,13 @@ const Line kLines[] = {
     {"inactiveCount", "Inactive ({n})", "未使用 ({n})"},
     {"holidayEnded", "The built-in holiday list ends with {n}. Update BurnDot for later years.",
      "内置节假日表只到 {n} 年，更新 BurnDot 可获得之后年份。"},
+    {"pageBall", "Ball & appearance", "悬浮球与外观"},
+    {"pageSources", "Sources", "来源"},
+    {"pagePricing", "Pricing", "计费"},
+    {"pageAbout", "About", "关于"},
+    {"folderConfirm", "Use this folder for BurnDot's settings, cache and prices?\n\n{path}",
+     "将这个文件夹用于 BurnDot 的设置、缓存和价格表吗？\n\n{path}"},
+    {"sessionOnly", "No data folder: changes apply to this run only.", "未选择数据文件夹：更改只在本次运行中生效。"},
 };
 
 }  // namespace
@@ -366,7 +369,6 @@ std::span<const char* const> settings_string_ids() {
                                 "browse",
                                 "updatePrices",
                                 "updateConfirm",
-                                "applyFolderFirst",
                                 "updating",
                                 "priceOk",
                                 "priceFail",
@@ -381,10 +383,13 @@ std::span<const char* const> settings_string_ids() {
                                 "groupBall",
                                 "groupData",
                                 "hideDiagnostics",
-                                "apply",
                                 "close",
-                                "applied",
-                                "appliedSession"};
+                                "pageBall",
+                                "pageSources",
+                                "pagePricing",
+                                "pageAbout",
+                                "folderConfirm",
+                                "sessionOnly"};
     return ids;
 }
 
