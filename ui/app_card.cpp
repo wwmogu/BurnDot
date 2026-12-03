@@ -188,6 +188,7 @@ void paint_panel() {
     RECT box{0, 0, width, height};
     if (FAILED(g.panel_target->BindDC(g.panel_surface.dc, &box))) {
         g.panel_colors.clear();
+        g.pixel_text.release();
         g.panel_surface.reset();
         return;
     }
@@ -199,12 +200,14 @@ void paint_panel() {
                         g.settings_data,        g.view,              age_text(),
                         g.card.scroll_offset(), g.refresh.loading,   g.refresh.failed || g.refresh.scan_failed};
     ui::paint_card(*g.panel_target, g.dwrite, g.card, g.panel_colors, scene,
-                   {{g.body_font, g.small_font, g.tag_font}, g.title_font, g.hero_font, g.strong_font, g.icon_font});
+                   {{g.body_font, g.small_font, g.tag_font}, g.title_font, g.hero_font, g.strong_font, g.icon_font},
+                   &g.pixel_text);
 
     HRESULT end = g.panel_target->EndDraw();
 
     if (FAILED(end)) {
         g.panel_colors.clear();
+        g.pixel_text.release();
         g.panel_surface.reset();
         return;
     }

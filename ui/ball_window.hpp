@@ -16,8 +16,11 @@ public:
     WNDPROC app_proc = nullptr;
     static LRESULT CALLBACK proc(HWND, UINT, WPARAM, LPARAM);
     static bool contains(int x, int y, int extent);
+    // `text`: the pixel text the pixel style draws the value and caption with; `chinese`: the interface
+    // language is Chinese.
     static void paint(ID2D1RenderTarget&, const burndot::PanelModel&, IDWriteTextFormat* value_font,
-                      IDWriteTextFormat* caption_font, std::wstring_view value, std::wstring_view caption);
+                      IDWriteTextFormat* caption_font, std::wstring_view value, std::wstring_view caption,
+                      PixelText& text, bool chinese);
     static void present(HWND, HDC screen, HDC surface, int extent, int opacity_percent);
     // During a drag, measure further moves from where the pointer and the window are now (after the
     // window was resized for a new DPI), so the grabbed point stays under the pointer.

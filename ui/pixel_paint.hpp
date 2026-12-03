@@ -1,11 +1,10 @@
 #pragma once
 // Drawing helpers for the pixel style (SkinStyle::Pixel): square cells on whole device pixels, with
-// anti-aliasing off. The shapes come from the pure core (burndot/pixel_shapes.hpp, pixel_font.hpp,
-// pixel_icons.hpp and the skin's mark); these functions only place them on device pixels. Shared by the
+// anti-aliasing off. The shapes come from the pure core (burndot/pixel_shapes.hpp, pixel_icons.hpp and
+// the skin's mark); these functions only place them on device pixels. Shared by the
 // ball, the card and the widgets they draw. The card and the ball draw on the style's 2 DIP cell
 // (burndot::kPixelCellDips); the Details and Settings windows keep 1 DIP square outlines (frame).
 
-#include "burndot/pixel_font.hpp"
 #include "burndot/pixel_icons.hpp"
 #include "burndot/pixel_shapes.hpp"
 #include "burndot/skin.hpp"
@@ -88,29 +87,6 @@ inline void draw_mark(ID2D1RenderTarget& rt, ID2D1Brush* brush, const burndot::S
             while (end < mark.size && mark.on(end, y)) ++end;
             fill_px(rt, brush, left + x * cell, top + y * cell, (end - x) * cell, cell, scale);
             x = end;
-        }
-    }
-}
-
-// The glyphs of a pixel text layout whose box has its top-left corner at device pixel (left, top).
-inline void draw_glyphs(ID2D1RenderTarget& rt, ID2D1Brush* brush, const burndot::PixelTextLayout& layout, int left,
-                        int top, float scale) {
-    if (!brush || !layout.fits) return;
-    const int cell = layout.cell;
-    for (const auto& placed : layout.glyphs) {
-        const burndot::PixelGlyph& g = *placed.glyph;
-        for (int y = 0; y < burndot::kPixelGlyphHeight; ++y) {
-            for (int x = 0; x < g.width;) {
-                if (!g.on(x, y)) {
-                    ++x;
-                    continue;
-                }
-                int end = x;
-                while (end < g.width && g.on(end, y)) ++end;
-                fill_px(rt, brush, left + placed.x + x * cell, top + placed.y + y * cell, (end - x) * cell, cell,
-                        scale);
-                x = end;
-            }
         }
     }
 }
@@ -199,11 +175,9 @@ inline PxRect hairline(ID2D1RenderTarget& rt, ID2D1Brush* brush, float left, flo
 // A chevron as a staircase of cells centred on `center` (DIPs), on the card's cell: arms 2 cells long and
 // a stroke 1 cell along the long axis, so Right is 3 x 5 cells (6 x 10 DIPs at 100%). Right keeps its tip
 // where the smooth chevron's tip is, 1.75 DIPs right of `center`, so that it stays as clear of the row's
-// ring as the smooth one; it grows to the left, towards the cost column's free space.
-inline void draw_chevron(ID2D1RenderTarget& rt, ID2D1Brush* brush, burndot::PixelChevron direction,
-                         D2D1_POINT_2F center) {
-    if (!brush) return;
-    const Aliased aliased(rt);
+// ring as the smooth one; it grows to the left, towards the cost column's free space. chevron_box is the
+// device-pixel box it fills.
+inline PxRect chevron_box(ID2D1RenderTarget& rt, burndot::PixelChevron direction, D2D1_POINT_2F center) {
     const float scale = scale_of(rt);
     const int cell = cell_px(scale);
     const auto mask = burndot::pixel_chevron(direction, 2, 1);
@@ -212,7 +186,16 @@ inline void draw_chevron(ID2D1RenderTarget& rt, ID2D1Brush* brush, burndot::Pixe
                                                       ? right_tip - static_cast<float>(mask.width * cell)
                                                       : center.x * scale - static_cast<float>(mask.width * cell) / 2));
     const int top = static_cast<int>(std::lround(center.y * scale - static_cast<float>(mask.height * cell) / 2));
-    fill_runs(rt, brush, mask.runs, left, top, cell, scale);
+    return {left, top, left + mask.width * cell, top + mask.height * cell};
+}
+
+inline void draw_chevron(ID2D1RenderTarget& rt, ID2D1Brush* brush, burndot::PixelChevron direction,
+                         D2D1_POINT_2F center) {
+    if (!brush) return;
+    const Aliased aliased(rt);
+    const float scale = scale_of(rt);
+    const auto box = chevron_box(rt, direction, center);
+    fill_runs(rt, brush, burndot::pixel_chevron(direction, 2, 1).runs, box.x0, box.y0, cell_px(scale), scale);
 }
 
 // An icon (burndot/pixel_icons.hpp) where the smooth style centres a font glyph about `glyph_dips` DIPs

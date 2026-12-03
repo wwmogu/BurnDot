@@ -387,6 +387,28 @@ TEST(saved_icon_face_loads_as_today_cost) {
     std::filesystem::remove_all(root);
 }
 
+TEST(idle_opacity_defaults_to_70_and_carries_over_a_chosen_opacity) {
+    auto root = scratch("idle");
+    write_file(root / "settings.json", "{\"language\":\"en\"}\n");
+    CHECK_EQ(burndot::load_settings(root).opacity_percent, 70);
+    // The old key: 100 was its default, so it takes the new default; a lower choice carries over.
+    write_file(root / "settings.json", "{\"opacity\":100}\n");
+    CHECK_EQ(burndot::load_settings(root).opacity_percent, 70);
+    write_file(root / "settings.json", "{\"opacity\":60}\n");
+    CHECK_EQ(burndot::load_settings(root).opacity_percent, 60);
+    write_file(root / "settings.json", "{\"opacity\":10}\n");
+    CHECK_EQ(burndot::load_settings(root).opacity_percent, 40);
+    // The new key wins and keeps 100 (never fade).
+    write_file(root / "settings.json", "{\"opacity\":60,\"idleOpacity\":100}\n");
+    CHECK_EQ(burndot::load_settings(root).opacity_percent, 100);
+    burndot::Settings settings;
+    settings.opacity_percent = 55;
+    std::string error;
+    CHECK(burndot::save_settings(root, settings, error));
+    CHECK_EQ(burndot::load_settings(root).opacity_percent, 55);
+    std::filesystem::remove_all(root);
+}
+
 TEST(theme_setting_round_trips_and_defaults_to_system) {
     auto root = scratch("theme");
     write_file(root / "settings.json", "{\"language\":\"en\"}\n");
