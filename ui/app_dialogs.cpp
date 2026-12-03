@@ -253,6 +253,7 @@ bool ask_custom_dates(int& from, int& until) {
     g.choice_ui.hwnd = CreateWindowExW(g.choice_ui.exstyle, L"BurnDotChoice", trw("customRange").c_str(),
                                        g.choice_ui.style, 0, 0, 100, 100, g.panel, nullptr, g.instance, nullptr);
     ui::themed_caption(g.choice_ui.hwnd);
+    ui::set_app_icons(g.choice_ui.hwnd);
     place_dialog(g.choice_ui, 420, 220);
     g.choice_ui.font =
         CreateFontW(-scale_at(15, g.choice_ui.dpi), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,

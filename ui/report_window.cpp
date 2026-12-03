@@ -35,6 +35,7 @@ void ReportWindow::show(HWND owner, HINSTANCE instance, const std::wstring& text
                                owner, nullptr, instance, this);
         if (!hwnd) return;
         themed_caption(hwnd);
+        set_app_icons(hwnd);
         place(hwnd, flags, ex);
         // Read-only: what is shown is exactly what Copy and Save put out. Still selectable, for copying a part.
         edit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
@@ -91,6 +92,7 @@ LRESULT CALLBACK ReportWindow::proc(HWND window, UINT msg, WPARAM wp, LPARAM lp)
             }
             case WM_DPICHANGED: {
                 suggested_rect(window, lp);
+                set_app_icons(window);
                 if (self->font) DeleteObject(self->font);
                 self->font = make_font(window);
                 if (self->edit) {
