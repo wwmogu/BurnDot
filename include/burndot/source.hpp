@@ -1,0 +1,67 @@
+#pragma once
+
+// Log sources: the registry of supported agents, and cost-mode and speed-tier names.
+
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace burndot {
+
+// Stable order. Mask bit 1 << index is what settings.json has stored since 0.2.2
+// for Claude, Codex, and Grok. Pi and DeepSeek Harness use the next bits.
+enum class Source { Claude = 0, Codex = 1, Grok = 2, Pi = 3, Dsh = 4 };
+inline constexpr int kSourceCount = 5;
+inline constexpr int kAllSourceMask = (1 << kSourceCount) - 1;
+
+// Logged: auto and display use a cost recorded in the log. Table: the price snapshot.
+// DeepSeek: the dated peak/off-peak table, never a cost from the log.
+enum class SourceCost { Logged, Table, DeepSeek };
+
+struct LogFile;
+struct ParseResult;
+struct UsageRecord;
+struct Warning;
+
+// Parses one log's text. file carries the project and session id found by discovery; path is the
+// path shown in warnings and stored on each row.
+using SourceParseFn = ParseResult (*)(std::string_view text, const LogFile& file, std::string path);
+// Removes rows that one source writes more than once. May add warnings.
+using SourceDedupFn = std::vector<UsageRecord> (*)(std::vector<UsageRecord> records, std::vector<Warning>& warnings);
+
+struct SourceSpec {
+    Source id = Source::Claude;
+    const char* key = "";
+    const char* label_key = "";
+    int mask_bit = 0;
+    SourceCost cost = SourceCost::Table;
+    // Environment variables consulted for the default directory, highest priority first.
+    const char* env0 = "";
+    const char* env1 = "";
+    const char* env2 = "";
+    SourceParseFn parse = nullptr;
+    SourceDedupFn dedup = nullptr;
+    // True when every row is self-contained, so a grown log can be read from where the cache stopped.
+    // Pi and DeepSeek Harness carry session state on earlier lines and are always read whole.
+    bool tail_reads = false;
+};
+
+std::span<const SourceSpec> source_registry();
+const SourceSpec& source_spec(Source source);
+int source_index(Source source);
+
+const char* source_name(Source source);
+bool source_from_name(std::string_view name, Source& out);
+
+enum class CostMode { Auto, Calculate, Display };
+
+bool cost_mode_from_name(std::string_view name, CostMode& out);
+const char* cost_mode_name(CostMode mode);
+
+// Codex service-tier override. Auto uses the tier recorded on each event.
+enum class SpeedTier { Auto, Standard, Flex, Fast, Ultrafast };
+
+bool speed_from_name(std::string_view name, SpeedTier& out);
+
+}  // namespace burndot

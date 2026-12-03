@@ -136,6 +136,23 @@ if(MSVC)
   set_source_files_properties(third_party/yyjson/yyjson.c PROPERTIES COMPILE_OPTIONS "/W0")
 endif()
 
+# Every public header compiles on its own: one translation unit per header, built with the core.
+file(GLOB BURNDOT_PUBLIC_HEADERS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/include/burndot/*.hpp)
+set(BURNDOT_HEADER_CHECKS)
+foreach(header ${BURNDOT_PUBLIC_HEADERS})
+  get_filename_component(header_name ${header} NAME)
+  set(header_check ${CMAKE_CURRENT_BINARY_DIR}/header_check/${header_name}.cpp)
+  file(CONFIGURE OUTPUT ${header_check} CONTENT "#include \"burndot/${header_name}\"\n")
+  list(APPEND BURNDOT_HEADER_CHECKS ${header_check})
+endforeach()
+add_library(burndot_header_check OBJECT ${BURNDOT_HEADER_CHECKS})
+target_include_directories(burndot_header_check PRIVATE include)
+if(MSVC)
+  target_compile_options(burndot_header_check PRIVATE /W4)
+else()
+  target_compile_options(burndot_header_check PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 # File IO on top of the core: log discovery and reading, paths and settings files, the usage
 # cache and the scan driver with its thread pool. Depends on burndot_core, never the reverse.
 add_library(burndot_platform STATIC

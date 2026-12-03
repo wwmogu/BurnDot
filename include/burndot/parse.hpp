@@ -1,0 +1,44 @@
+#pragma once
+
+// Parsing logs: the per-source parsers and dedup functions, zstd, and reading one log file.
+
+#include "burndot/discover.hpp"
+#include "burndot/record.hpp"
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace burndot {
+
+ParseResult parse_claude_jsonl(std::string_view text, std::string project, std::string path, std::int64_t fallback_ms);
+ParseResult parse_codex_jsonl(std::string_view text, std::string path, std::int64_t fallback_ms);
+ParseResult parse_grok_jsonl(std::string_view text, std::string session_id, std::string path, std::int64_t fallback_ms);
+ParseResult parse_pi_jsonl(std::string_view text, std::string project, std::string path, std::int64_t fallback_ms);
+ParseResult parse_dsh_jsonl(std::string_view text, std::string project, std::string session_id, std::string path,
+                            std::int64_t fallback_ms);
+std::vector<UsageRecord> dedup_pi(std::vector<UsageRecord> records);
+// Same dedup key: keep the copy with more billable tokens, then more output tokens.
+std::vector<UsageRecord> dedup_dsh(std::vector<UsageRecord> records);
+
+struct ZstdResult {
+    std::string text;
+    bool ok = false;
+    // Compressed bytes left unread after a complete prefix. Zero when ok and the frame was whole.
+    std::uint64_t dropped_bytes = 0;
+    std::string error;
+};
+// A torn frame after at least one decoded byte keeps that prefix and sets dropped_bytes.
+// A buffer that never yields a byte fails with ok == false.
+ZstdResult decompress_zstd(std::string_view compressed);
+
+// offset 0 reads the whole file. A positive offset reads only the appended tail
+// and sets rejected_tail when that offset is not a line boundary.
+ParseResult parse_log_file(const LogFile& file, std::uintmax_t offset = 0);
+
+std::vector<UsageRecord> dedup_claude(std::vector<UsageRecord> records);
+std::vector<UsageRecord> dedup_codex(std::vector<UsageRecord> records, std::vector<Warning>& warnings);
+std::vector<UsageRecord> dedup_grok(std::vector<UsageRecord> records);
+
+}  // namespace burndot

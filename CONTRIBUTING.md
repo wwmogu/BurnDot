@@ -201,7 +201,7 @@ BurnDot follows [Semantic Versioning 2.0.0](https://semver.org/): `MAJOR.MINOR.P
 The version is written in two places and they must match:
 
 - `CMakeLists.txt`: `project(burndot VERSION X.Y.Z ...)`. This feeds the Windows version resources and the application manifest (`ui/app.manifest.in`) of the executables.
-- `include/burndot/burndot.hpp`: `kVersion = "X.Y.Z"`. This feeds `--version`, the report header, the Linux price-download User-Agent, and the text summary.
+- `include/burndot/version.hpp`: `kVersion = "X.Y.Z"`. This feeds `--version`, the report header, the Linux price-download User-Agent, and the text summary.
 
 `scripts/package_windows.ps1` refuses to package when the two differ.
 
