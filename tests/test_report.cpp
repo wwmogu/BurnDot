@@ -572,6 +572,33 @@ TEST(problem_report_scrubs_the_home_in_any_case_and_slash_direction) {
     CHECK(report.find("\r\r") == std::string::npos);
 }
 
+TEST(details_diagnose_text_is_scrubbed_like_the_problem_report) {
+    // The Details window shows and copies this text; it must not carry the home folder or the user name.
+    for (const std::string home : {std::string("C:\\Users\\alice"), std::string("/home/alice")}) {
+        const char sep = home[0] == '/' ? '/' : '\\';
+        burndot::ScanStats scan;
+        scan.home = home;
+        scan.sources[0].source = burndot::Source::Claude;
+        scan.sources[0].files = 2;
+        scan.searched.push_back({burndot::Source::Claude, home + sep + ".claude" + sep + "projects", true, 2});
+        scan.searched.push_back({burndot::Source::Codex, std::string(sep == '/' ? "/srv/logs/alice" : "D:\\logs\\alice"), false, 0});
+        burndot::Warning warning{home + sep + ".claude" + sep + "projects" + sep + "a.jsonl", "cannot read",
+                                 burndot::WarningKind::Partial};
+        const std::string raw = burndot::format_diagnose(scan, {warning}, "en");
+        CHECK(raw.find("alice") != std::string::npos);  // the unscrubbed text does hold it
+        for (const char* language : {"en", "zh"}) {
+            const std::string text = burndot::format_diagnose_scrubbed(scan, {warning}, language);
+            std::string lower = text;
+            for (char& c : lower) c = (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+            CHECK(lower.find("alice") == std::string::npos);
+            CHECK(lower.find("users") == std::string::npos);
+            CHECK(text.find("/home") == std::string::npos);
+            CHECK(text.find("<home>") != std::string::npos);
+            CHECK(text.find("cannot read") != std::string::npos);
+        }
+    }
+}
+
 TEST(problem_report_scrubs_a_posix_home_in_other_case) {
     const std::string report = burndot::scrub_problem_report("cache /HOME/Alice/data and /home/alice\n", "/home/alice");
     CHECK(report.find("lice") == std::string::npos);
