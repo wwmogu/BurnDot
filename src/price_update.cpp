@@ -139,6 +139,9 @@ PriceUpdateResult update_prices(const std::filesystem::path& data_dir, std::stri
         result.message = "Could not open WinHTTP.";
         return result;
     }
+    // WinHTTP waits forever for name resolution by default; a stuck DNS lookup must fail instead.
+    // Resolve, connect, send, receive, in milliseconds.
+    WinHttpSetTimeouts(session, 15000, 15000, 30000, 30000);
     HINTERNET connect = WinHttpConnect(session, host, parts.nPort, 0);
     HINTERNET request = connect ? WinHttpOpenRequest(connect, L"GET", path, nullptr, WINHTTP_NO_REFERER,
                                                      WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE)

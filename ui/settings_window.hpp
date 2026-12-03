@@ -49,7 +49,6 @@ private:
     ScrollArea scroll{0};
     HFONT font{};
     int content_dip = 860;
-    std::thread price_thread;
     void run_modal(HWND window, HWND owner, HWND panel);
     void layout();
     void apply();
