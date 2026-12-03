@@ -327,24 +327,14 @@ LoadOutput load_usage(const LoadOptions& options) {
         }
         auto note_for = [&](Source source) {
             int files = 0;
-            std::string where;
             bool any = false;
             for (const auto& dir : discovered.searched) {
                 if (dir.source != source) continue;
                 any = true;
                 files += dir.files;
-                if (!where.empty()) where += ", ";
-                where += dir.path;
-                if (!dir.exists) {
-                    where += " ";
-                    where += tr(options.language, "missingDir");
-                }
             }
-            if (files > 0) return std::string();
-            const std::string name = tr(options.language, source_name(source));
-            if (!any) return std::string(tr(options.language, "noHome"));
-            return std::string(tr(options.language, "noWord")) + " " + name + " " +
-                   tr(options.language, "logsFoundAt") + " " + where;
+            if (files > 0) return SourceNote::None;
+            return any ? SourceNote::NoLogsFound : SourceNote::NoHome;
         };
         for (int i = 0; i < kSourceCount; ++i) {
             const Source source = static_cast<Source>(i);
@@ -574,7 +564,7 @@ LoadOutput load_usage(const LoadOptions& options) {
                 checked_add(row_tokens, record.cache_creation_tokens) &&
                 checked_add(row_tokens, record.cache_read_tokens) && checked_add(row_tokens, record.unexplained_tokens);
             if (!row_ok || !checked_add(scan.tokens, row_tokens)) {
-                if (scan.note.empty()) scan.note = "A token total overflowed";
+                if (scan.note == SourceNote::None) scan.note = SourceNote::TokenOverflow;
             }
             if (record.timestamp_ms > scan.latest_ms) scan.latest_ms = record.timestamp_ms;
         }

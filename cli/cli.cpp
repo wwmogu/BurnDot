@@ -289,7 +289,6 @@ int burndot_main(int argc, char** argv, std::optional<std::int64_t> now_ms, int 
         load.data_dir = data_dir;
         load.use_cache = !args.no_cache && !data_dir.empty();
         load.write_cache = false;
-        load.language = args.language;
         std::mutex status_mu;
         auto say = [&](std::string_view line) {
             std::lock_guard<std::mutex> lock(status_mu);

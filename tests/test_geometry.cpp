@@ -175,7 +175,12 @@ TEST(missing_home_does_not_search_and_missing_folders_are_listed) {
     auto loaded = burndot::load_usage(load);
     CHECK(loaded.records.empty());
     CHECK(loaded.scan.sources[0].files == 0);
-    CHECK(loaded.scan.sources[0].note.find(".claude") != std::string::npos);
+    CHECK(loaded.scan.sources[0].note == burndot::SourceNote::NoLogsFound);
+    const std::string diagnose = burndot::format_diagnose(loaded.scan, loaded.warnings, "en");
+    CHECK(diagnose.find("No Claude logs found at ") != std::string::npos);
+    // The note is made in the language the text is shown in, not the one the scan ran with.
+    const std::string zh = burndot::format_diagnose(loaded.scan, loaded.warnings, "zh");
+    CHECK(zh.find(std::string(burndot::tr("zh", "noWord")) + " " + burndot::tr("zh", "claude")) != std::string::npos);
     CHECK(!loaded.scan.wrote_cache);
 }
 
