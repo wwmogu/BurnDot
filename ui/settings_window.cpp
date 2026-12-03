@@ -12,8 +12,11 @@
 #include "burndot/scan.hpp"
 #include "burndot/settings.hpp"
 #include "burndot/skin.hpp"
+#include "burndot/skin_store.hpp"
 #include "burndot/source.hpp"
 #include "burndot/time.hpp"
+
+#include <algorithm>
 
 namespace ui {
 namespace {
@@ -40,6 +43,7 @@ constexpr int kSkin = 24;
 constexpr int kSourceCheck = 30;  // one per source, in Source order
 constexpr int kZoneError = 40;
 constexpr int kPriceStatus = 41;
+constexpr int kSkinError = 42;
 constexpr int kSourceStatus = 50;  // one per source, in Source order
 static_assert(kSourceCheck + burndot::kSourceCount <= kZoneError, "source checkbox ids overlap the next id");
 // True while a price download thread runs. The thread clears it when it ends, which may be after
@@ -137,7 +141,9 @@ void SettingsWindow::apply() {
     draft.start_of_week = selection(week_box) == 1 ? "sunday" : "monday";
     const auto theme_choice = selection(theme_box);
     draft.theme = theme_choice == 1 ? "dark" : theme_choice == 2 ? "light" : "system";
-    draft.skin = burndot::skin_id(selection(skin_box) == 1 ? burndot::SkinChoice::Pixel : burndot::SkinChoice::Bite);
+    const auto skin_row = selection(skin_box);
+    if (skin_row >= 0 && static_cast<std::size_t>(skin_row) < skin_entries.size())
+        draft.skin = skin_entries[static_cast<std::size_t>(skin_row)].setting;
     const auto opacity = selection(opacity_box);
     draft.opacity_percent = opacity == 2 ? 60 : opacity == 1 ? 80 : 100;
     draft.always_on_top = checked(top_box);
@@ -158,6 +164,9 @@ void SettingsWindow::apply() {
         populate(*settings);
         path_caption();
         source_captions();
+    } else {
+        // The data folder may have changed, and a fixed skin file loads now: list the skins again.
+        fill_skins(settings->skin);
     }
     SetWindowTextW(status_label, label(pending_dir.empty() ? "appliedSession" : "applied").c_str());
 }
@@ -336,8 +345,7 @@ void SettingsWindow::populate(const burndot::Settings& s) {
             theme_choice == burndot::ThemeChoice::Dark    ? 1
             : theme_choice == burndot::ThemeChoice::Light ? 2
                                                           : 0);
-    static_assert(burndot::kBuiltinSkins.size() == 2, "add each built-in skin to the Skin list and to apply()");
-    choices(skin_box, {"skinBite", "skinPixel"}, burndot::skin_from_id(s.skin) == burndot::SkinChoice::Pixel ? 1 : 0);
+    fill_skins(s.skin);
     SendMessageW(opacity_box, CB_RESETCONTENT, 0, 0);
     for (auto percent : {L"100%", L"80%", L"60%"})
         SendMessageW(opacity_box, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(percent));
@@ -362,6 +370,55 @@ void SettingsWindow::populate(const burndot::Settings& s) {
         check(source_checks[static_cast<int>(spec.id)], (s.ball_sources & spec.mask_bit) != 0);
     source_captions();
     filter_zones(s.timezone.empty() || s.timezone == "local" ? label("systemZoneLong") : widen(s.timezone));
+}
+// The Skin list: BITE, Pixel, then each local skin in <data folder>/skins. Every local skin is read
+// and checked here, when the list is filled (Settings opens or is applied): at most 128 folders of at
+// most 32 KiB each, so the list can show each skin's name and say at once why one does not load.
+// A local skin's row shows its folder, so a skin named "Pixel" cannot pass for the built-in one.
+void SettingsWindow::fill_skins(const std::string& selected) {
+    skin_entries.clear();
+    static_assert(burndot::kBuiltinSkins.size() == 2, "add each built-in skin to the Skin list");
+    skin_entries.push_back({burndot::skin_id(burndot::SkinChoice::Bite), label("skinBite"), {}});
+    skin_entries.push_back({burndot::skin_id(burndot::SkinChoice::Pixel), label("skinPixel"), {}});
+    auto ids = burndot::list_local_skins(active_dir);
+    // The chosen skin stays in the list even when its folder is gone or beyond the first 128 entries,
+    // so that opening Settings never changes the choice by itself.
+    const std::string chosen(burndot::local_skin_id(selected));
+    if (!chosen.empty() && std::find(ids.begin(), ids.end(), chosen) == ids.end()) ids.push_back(chosen);
+    for (const auto& id : ids) {
+        const std::wstring folder = L"skins/" + widen(id);
+        SkinEntry entry{burndot::local_skin_setting(id), folder, {}};
+        const auto loaded = burndot::load_local_skin(active_dir, id);
+        if (loaded.ok()) {
+            if (!loaded.skin->name.empty()) entry.label = widen(loaded.skin->name) + L"  (" + folder + L")";
+        } else {
+            entry.error = widen(burndot::skin_load_error_text(settings->language, id, loaded.error));
+            const bool folder_gone = loaded.error.store == burndot::SkinStoreError::NotFound &&
+                                     loaded.error.path != narrow(folder) + "/skin.json";
+            if (folder_gone || loaded.error.store == burndot::SkinStoreError::NoDataFolder)
+                entry.label += L"  (" + label("folderMissing") + L")";
+        }
+        skin_entries.push_back(std::move(entry));
+    }
+    SendMessageW(skin_box, CB_RESETCONTENT, 0, 0);
+    int selection = 0;
+    const std::string wanted = burndot::normalize_skin_setting(selected);
+    for (std::size_t i = 0; i < skin_entries.size(); ++i) {
+        SendMessageW(skin_box, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(skin_entries[i].label.c_str()));
+        if (skin_entries[i].setting == wanted) selection = static_cast<int>(i);
+    }
+    SendMessageW(skin_box, CB_SETCURSEL, selection, 0);
+    note_skin();
+}
+// One line under the Skin list when the selected skin does not load: BITE is shown instead.
+void SettingsWindow::note_skin() {
+    if (!skin_error) return;
+    const auto row = SendMessageW(skin_box, CB_GETCURSEL, 0, 0);
+    std::wstring text;
+    if (row >= 0 && static_cast<std::size_t>(row) < skin_entries.size())
+        text = skin_entries[static_cast<std::size_t>(row)].error;
+    SetWindowTextW(skin_error, text.c_str());
+    ShowWindow(skin_error, text.empty() ? SW_HIDE : SW_SHOW);
 }
 void SettingsWindow::run_modal(HWND window, HWND owner, HWND panel) {
     EnableWindow(owner, FALSE);
@@ -400,7 +457,8 @@ LRESULT CALLBACK SettingsWindow::proc(HWND window, UINT msg, WPARAM wp, LPARAM l
     auto& area = self->scroll;
     switch (msg) {
         case WM_CTLCOLORSTATIC:
-            if (reinterpret_cast<HWND>(lp) == self->zone_error) return themed_field(wp, Role::Error);
+            if (reinterpret_cast<HWND>(lp) == self->zone_error || reinterpret_cast<HWND>(lp) == self->skin_error)
+                return themed_field(wp, Role::Error);
             return themed_field(wp);
         case WM_CTLCOLORLISTBOX:
         case WM_CTLCOLOREDIT:
@@ -447,6 +505,10 @@ LRESULT CALLBACK SettingsWindow::proc(HWND window, UINT msg, WPARAM wp, LPARAM l
                 wchar_t text[160]{};
                 GetWindowTextW(self->zone_box, text, 160);
                 self->filter_zones(text);
+                return 0;
+            }
+            if (HIWORD(wp) == CBN_SELCHANGE && LOWORD(wp) == kSkin) {
+                self->note_skin();
                 return 0;
             }
             if (HIWORD(wp) == CBN_DROPDOWN || HIWORD(wp) == CBN_CLOSEUP) {
@@ -497,30 +559,32 @@ void SettingsWindow::create_fields(const Add& add, const DialogStyle& style) {
     week_box = combo("weekStarts", 118, 160, kWeekStart);
     theme_box = combo("theme", 154, 160, kTheme);
     skin_box = combo("skin", 190, 160, kSkin);
-    group("groupCost", 228);
-    mode_box = combo("costMode", 252, 200, kCostMode);
+    // Why the selected skin does not load; hidden when it does. Two lines, the width of the window.
+    skin_error = add(L"STATIC", L"", 0, 16, 220, 460, 36, kSkinError);
+    group("groupCost", 268);
+    mode_box = combo("costMode", 292, 200, kCostMode);
     constexpr DWORD check = BS_AUTOCHECKBOX | WS_TABSTOP;
-    holiday_box = caption(true, "holidayLong", check, 16, 288, 460, 36, kHolidays);
-    price_label = add(L"STATIC", L"", 0, 16, 330, 460, 22, kPriceStatus);
-    update_button = caption(true, "updatePrices", WS_TABSTOP, 16, 356, 220, 28, kUpdatePrices);
-    group("groupBall", 400);
-    face_box = combo("ballFace", 424, 160, kBallFace);
-    top_box = caption(true, "alwaysOnTop", check, 16, 460, 220, 24, kAlwaysOnTop);
-    opacity_box = combo("opacity", 490, 160, kOpacity);
-    caption(false, "onBall", 0, 16, 526, 200, 22, kNoId);
+    holiday_box = caption(true, "holidayLong", check, 16, 328, 460, 36, kHolidays);
+    price_label = add(L"STATIC", L"", 0, 16, 370, 460, 22, kPriceStatus);
+    update_button = caption(true, "updatePrices", WS_TABSTOP, 16, 396, 220, 28, kUpdatePrices);
+    group("groupBall", 440);
+    face_box = combo("ballFace", 464, 160, kBallFace);
+    top_box = caption(true, "alwaysOnTop", check, 16, 500, 220, 24, kAlwaysOnTop);
+    opacity_box = combo("opacity", 530, 160, kOpacity);
+    caption(false, "onBall", 0, 16, 566, 200, 22, kNoId);
     for (int i = 0; i < burndot::kSourceCount; ++i) {
-        const int y = 552 + i * 28;
+        const int y = 592 + i * 28;
         source_checks[i] = add(L"BUTTON", L"", check, 16, y, 240, 24, kSourceCheck + i);
         style_control(source_checks[i], style, true);
         source_status[i] = add(L"STATIC", L"", 0, 270, y, 200, 24, kSourceStatus + i);
     }
-    group("groupData", 728);
-    caption(false, "dataFolder", 0, 16, 752, 180, 22, kNoId);
-    path_label = add(L"STATIC", L"", 0, 16, 776, 460, 36, kDataPath);
-    caption(true, "browse", WS_TABSTOP, 16, 818, 140, 28, kBrowse);
-    status_label = add(L"STATIC", L"", 0, 16, 856, 460, 36, kStatus);
-    caption(true, "apply", WS_TABSTOP | BS_DEFPUSHBUTTON, 260, 904, 100, 30, kApply);
-    caption(true, "close", WS_TABSTOP, 370, 904, 100, 30, kClose);
-    content_dip = 948;
+    group("groupData", 768);
+    caption(false, "dataFolder", 0, 16, 792, 180, 22, kNoId);
+    path_label = add(L"STATIC", L"", 0, 16, 816, 460, 36, kDataPath);
+    caption(true, "browse", WS_TABSTOP, 16, 858, 140, 28, kBrowse);
+    status_label = add(L"STATIC", L"", 0, 16, 896, 460, 36, kStatus);
+    caption(true, "apply", WS_TABSTOP | BS_DEFPUSHBUTTON, 260, 944, 100, 30, kApply);
+    caption(true, "close", WS_TABSTOP, 370, 944, 100, 30, kClose);
+    content_dip = 988;
 }
 }  // namespace ui

@@ -28,7 +28,15 @@ public:
 private:
     HWND language_box{}, mode_box{}, zone_box{}, week_box{}, opacity_box{}, top_box{}, path_label{}, status_label{},
         face_box{}, holiday_box{}, theme_box{}, skin_box{};
-    HWND zone_error{}, price_label{}, update_button{};
+    HWND zone_error{}, price_label{}, update_button{}, skin_error{};
+    // One per row of the Skin list: the setting it stores, its label, and why it does not load (empty
+    // when it loads).
+    struct SkinEntry {
+        std::string setting;
+        std::wstring label;
+        std::wstring error;
+    };
+    std::vector<SkinEntry> skin_entries;
     HWND source_checks[burndot::kSourceCount]{};
     HWND source_status[burndot::kSourceCount]{};
     bool zone_guard = false;
@@ -67,6 +75,8 @@ private:
     void note_zone(const std::wstring& current);
     bool zone_accepted(std::string& stored) const;
     void populate(const burndot::Settings& settings);
+    void fill_skins(const std::string& selected);
+    void note_skin();
     void rebuild_font();
     std::wstring label(const char* key) const;
     std::vector<std::string> zone_catalog() const;

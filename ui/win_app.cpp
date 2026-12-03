@@ -1,6 +1,8 @@
 #include "app.hpp"
 #include "burndot/paths.hpp"
 #include "burndot/settings.hpp"
+#include "burndot/skin.hpp"
+#include "burndot/skin_store.hpp"
 #include "burndot/version.hpp"
 
 #include <cwchar>
@@ -75,13 +77,23 @@ void repaint_colors() {
 
 }  // namespace
 
+void load_skin_setting() {
+    const auto id = burndot::local_skin_id(g.settings_data.skin);
+    if (id.empty()) {
+        g.skin = burndot::builtin_skin(burndot::skin_from_id(g.settings_data.skin));
+        return;
+    }
+    // On any failure BITE is shown. Settings reads the file again when it opens and names the reason.
+    auto loaded = burndot::load_local_skin(g.data_dir, id);
+    g.skin = loaded.ok() ? loaded.skin->skin : burndot::builtin_skin();
+}
+
 // The Theme or Skin setting changed, or Windows announced a change of the light or dark app mode.
 // The skin's sizes are read per paint like its colours, so the repaint also re-measures.
 void apply_theme() {
     const bool light = theme_wanted_light();
-    const auto skin = burndot::skin_from_id(g.settings_data.skin);
-    if (light == ui::theme::light() && skin == ui::theme::skin_choice) return;
-    ui::theme::use_skin(skin);
+    if (light == ui::theme::light() && g.skin == ui::theme::skin) return;
+    ui::theme::use_skin(g.skin);
     ui::theme::use_light(light);
     theme_menus();
     repaint_colors();
@@ -315,7 +327,8 @@ int run_ui(HINSTANCE instance) {
     InitCommonControlsEx(&controls);
     register_classes();
     choose_data_dir();
-    ui::theme::use_skin(burndot::skin_from_id(g.settings_data.skin));
+    load_skin_setting();
+    ui::theme::use_skin(g.skin);
     ui::theme::use_light(theme_wanted_light());
     theme_menus();
     if (FAILED(

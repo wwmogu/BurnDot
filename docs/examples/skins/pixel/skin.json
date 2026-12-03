@@ -1,0 +1,62 @@
+{
+  "skinFormat": 1,
+  "name": "Pixel",
+  "style": "pixel",
+  "dark": {
+    "surface": "#1B1D22",
+    "surfaceRaised": "#262932",
+    "border": "#4A4F5C",
+    "ink": "#F2EFE6",
+    "inkMuted": "#A9A79F",
+    "accent": "#FF9B54",
+    "focus": "#F2EFE6",
+    "chartBar": "#5B606D",
+    "success": "#70C59A",
+    "warning": "#EDBD65",
+    "error": "#FF938C",
+    "ballRim": "#9AA0AE",
+    "source": {
+      "claude": "#DB9875",
+      "codex": "#65BBA4",
+      "grok": "#A49CDD",
+      "pi": "#75B9D9",
+      "dsh": "#D397B5",
+      "antigravity": "#A9C46C"
+    }
+  },
+  "light": {
+    "surface": "#F3EFE3",
+    "surfaceRaised": "#FFFDF6",
+    "border": "#C9C2AE",
+    "ink": "#23221E",
+    "inkMuted": "#5A574E",
+    "accent": "#9A4212",
+    "focus": "#23221E",
+    "chartBar": "#BDB6A2",
+    "success": "#236644",
+    "warning": "#805500",
+    "error": "#A32F31",
+    "ballRim": "#8C8778",
+    "source": {
+      "claude": "#A45431",
+      "codex": "#297864",
+      "grok": "#6858A3",
+      "pi": "#35718C",
+      "dsh": "#965476",
+      "antigravity": "#56702A"
+    }
+  },
+  "metrics": { "cardRadius": 2, "controlRadius": 0, "ballRimWidth": 2 },
+  "mark": {
+    "mask": [
+      "..###...",
+      ".####...",
+      "#####..#",
+      "########",
+      "########",
+      "########",
+      ".######.",
+      "..####.."
+    ]
+  }
+}

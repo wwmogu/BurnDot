@@ -27,6 +27,9 @@
 // docked-right-failed, docked-right-loading and docked-right-empty. A docked ball is parked half outside that screen
 // edge; its picture is the whole 64 DIP window, of which only the half away from the edge is on screen. Windows high
 // contrast mode changes the colours, exactly as it does in the app.
+// Last, a few scenes are drawn with the example skin file (docs/examples/skins/pixel/skin.json) loaded through the
+// local skin store, and the run fails unless each picture is byte-identical to the built-in Pixel one (see
+// example_skin_pass).
 
 #include "ball_window.hpp"
 #include "brush_cache.hpp"
@@ -40,12 +43,14 @@
 #include "burndot/record.hpp"
 #include "burndot/report.hpp"
 #include "burndot/settings.hpp"
+#include "burndot/skin_store.hpp"
 #include "burndot/source.hpp"
 
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <iterator>
 #include <string>
 #include <string_view>
@@ -512,6 +517,96 @@ struct Renderer {
     }
 };
 
+std::string file_bytes(const std::filesystem::path& file) {
+    std::ifstream input(file, std::ios::binary);
+    if (!input) return {};
+    return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+}
+
+// The example skin, docs/examples/skins/pixel/skin.json, read through the same store and parser as
+// burndot.exe (docs/examples is laid out like a data folder), must draw exactly like the built-in Pixel
+// skin. A few scenes are drawn with it, in English at 100% and 150% in both palettes, as
+// <scene>-en-<percent>-example-pixel-<dark|light>-<card|ball>.png, and each picture is compared byte for
+// byte with the built-in Pixel picture of the same scene written before. Returns the failures.
+int example_skin_pass(Renderer& renderer, const std::filesystem::path& out_dir, int& written) {
+    const auto loaded =
+        burndot::load_local_skin(std::filesystem::path(BURNDOT_SOURCE_DIR) / "docs" / "examples", "pixel");
+    if (!loaded.ok()) {
+        std::fprintf(stderr, "the example skin did not load: %s\n",
+                     burndot::skin_load_error_text("en", "pixel", loaded.error).c_str());
+        return 1;
+    }
+    int failures = 0;
+    ui::theme::use_skin(loaded.skin->skin);
+    const char* language = "en";
+    auto fonts = ui::create_text_formats(renderer.dwrite.p, ui::theme::family(false));
+    for (const auto& scene : scenes()) {
+        const std::string_view name = scene.name;
+        if (name != "many-rows" && name != "row-expanded" && name != "unpriced" && name != "tokens") continue;
+        // The same set-up, in the same order, as the Pixel pass in wmain.
+        burndot::Settings settings;
+        settings.language = language;
+        settings.cost_mode = scene.cost_mode;
+        const auto days = recent_days(scene.chart);
+        auto model = burndot::build_panel_model(scene.input);
+        model.ball_tucked = scene.tucked;
+        model.ball_tucked_edge = scene.edge;
+        const auto layout = card_layout(model, scene);
+        ui::PanelWindow panel;
+        panel.layout(layout);
+        panel.input.focus = scene.focus;
+        panel.input.hover = scene.hover;
+        const std::wstring value = ui::ball_value_text(model);
+        const std::wstring caption = ui::widen(ui::ui_string(language, model.ball_caption_key));
+        const std::wstring age = L"12" + ui::widen(ui::ui_string(language, "secondsAgo"));
+        for (const UINT dpi : kBaseDpis) {
+            // Pixel draws every card at 100% and the review scenes' cards at 150%; every ball at both.
+            const bool card = !scene.ball_only && (dpi == 96u || review_scene(scene.name));
+            for (const bool light : {false, true}) {
+                ui::theme::use_light(light);
+                const std::string percent = std::to_string(dpi * 100 / 96);
+                const std::string palette = light ? "-light" : "-dark";
+                const std::string builtin = std::string(scene.name) + "-en-" + percent + "-pixel" + palette;
+                const std::string example = std::string(scene.name) + "-en-" + percent + "-example-pixel" + palette;
+                ui::BrushCache colors;
+                const auto compare = [&](bool ok, const std::string& suffix) {
+                    const auto mine = file_bytes(out_dir / (example + suffix));
+                    if (ok && !mine.empty() && mine == file_bytes(out_dir / (builtin + suffix))) {
+                        ++written;
+                        return;
+                    }
+                    ++failures;
+                    std::fprintf(stderr, "failed: %s%s %s\n", example.c_str(), suffix.c_str(),
+                                 ok ? "differs from the built-in Pixel picture" : "could not be drawn");
+                };
+                if (card)
+                    compare(renderer.shoot(out_dir / (example + "-card.png"), layout.width + 2 * ui::theme::shadow,
+                                           layout.height + 2 * ui::theme::shadow, dpi,
+                                           [&](ID2D1RenderTarget& target) {
+                                               ui::CardScene shot{model,    layout,        days,
+                                                                  settings, scene.period,  age,
+                                                                  0,        scene.loading, scene.failed};
+                                               ui::paint_card(target, renderer.dwrite.p, panel, colors, shot,
+                                                              {{fonts.body, fonts.detail, fonts.tag},
+                                                               fonts.title,
+                                                               fonts.hero,
+                                                               fonts.strong,
+                                                               fonts.icon});
+                                           }),
+                            "-card.png");
+                compare(renderer.shoot(out_dir / (example + "-ball.png"), ui::theme::ball_dip, ui::theme::ball_dip, dpi,
+                                       [&](ID2D1RenderTarget& target) {
+                                           ui::BallWindow::paint(target, model, fonts.ball, fonts.ball_caption, value,
+                                                                 caption);
+                                       }),
+                        "-ball.png");
+            }
+        }
+    }
+    ui::release_text_formats(fonts);
+    return failures;
+}
+
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
@@ -617,6 +712,7 @@ int wmain(int argc, wchar_t** argv) {
             }
             ui::release_text_formats(fonts);
         }
+        failures += example_skin_pass(renderer, out_dir, written);
     }
     CoUninitialize();
     std::printf("%d PNG files written, %d failed\n", written, failures);
