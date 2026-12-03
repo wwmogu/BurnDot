@@ -3,7 +3,7 @@
 // anti-aliasing off. The shapes come from the pure core (burndot/pixel_shapes.hpp, pixel_icons.hpp and
 // the skin's mark); these functions only place them on device pixels. Shared by the
 // ball, the card and the widgets they draw. The card and the ball draw on the style's 2 DIP cell
-// (burndot::kPixelCellDips); the Details and Settings windows keep 1 DIP square outlines (frame).
+// (burndot::kPixelCellDips); the Settings window keeps 1 DIP square outlines (frame).
 
 #include "burndot/pixel_icons.hpp"
 #include "burndot/pixel_shapes.hpp"
@@ -128,7 +128,7 @@ inline void frame(ID2D1RenderTarget& rt, ID2D1Brush* brush, D2D1_RECT_F r, float
     fill_px(rt, brush, p.x1 - t, p.y0 + t, t, h - 2 * t, scale);
 }
 
-// The outline width of the Details and Settings windows' controls and rings: 1 DIP, 2 in high contrast,
+// The outline width of the Settings window's controls and rings: 1 DIP, 2 in high contrast,
 // as in the smooth style.
 inline float line_width() { return theme::high_contrast() ? 2.f : 1.f; }
 

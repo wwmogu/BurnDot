@@ -81,10 +81,7 @@ void capture_card_offset() {
 }
 }  // namespace
 
-void press_ball() {
-    apply_ball(burndot::drag_started(g.ball_state, ball_input()));
-    capture_card_offset();
-}
+void press_ball() { apply_ball(burndot::drag_started(g.ball_state, ball_input())); }
 
 void begin_pair_drag() {
     if (!g.ball) return;
@@ -109,7 +106,7 @@ void end_pair_drag() {
 }
 
 void card_dpi_changed() {
-    if (dragging_now())
+    if (g.pair_dragging)
         capture_card_offset();
     else if (g.panel_open)
         place_panel_window();
@@ -131,8 +128,12 @@ void ball_dpi_changed(UINT dpi) {
         const int y = cursor.y - MulDiv(cursor.y - window.top, size, old_size);
         SetWindowPos(g.ball, nullptr, x, y, size, size, SWP_NOACTIVATE | SWP_NOZORDER);
         if (g.ball_ui.dragging) g.ball_ui.rebase_drag(g.ball);
-        if (g.pair_dragging) g.pair_ball_origin = {x - g.pair_last.x, y - g.pair_last.y};
-        capture_card_offset();
+        if (g.pair_dragging) {
+            g.pair_ball_origin = {x - g.pair_last.x, y - g.pair_last.y};
+            capture_card_offset();
+        } else if (g.panel_open) {
+            place_panel_window();
+        }
         paint_ball();
         return;
     }
@@ -183,8 +184,10 @@ void move_ball(int x, int y, bool paint_after) {
     SetWindowPos(g.ball, z_order(), x, y, size, size, SWP_NOACTIVATE);
     if (paint_after) paint_ball();
     if (!g.panel_open) return;
-    // During a drag the card keeps its side and offset; on drop it is placed again.
-    if (dragging_now())
+    // Dragged by the ball, the card is placed again at every step (it may change sides). Dragged by its
+    // own header, it keeps its side and offset, so it does not jump from under the pointer; on drop it
+    // is placed again.
+    if (g.pair_dragging)
         SetWindowPos(g.panel, nullptr, x + g.card_offset.x, y + g.card_offset.y, 0, 0,
                      SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER);
     else

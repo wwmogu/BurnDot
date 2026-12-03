@@ -273,6 +273,7 @@ Event Page::pointer_up(float x, float y) {
     if (!c || hover_ != pressed_id || c->kind == KitKind::Slider) return {EventType::Redraw};
     switch (c->kind) {
         case KitKind::Toggle:
+        case KitKind::Expander:
             c->value = c->value ? 0 : 1;
             return {EventType::Changed, c->id, c->value};
         case KitKind::Segmented: {
@@ -415,7 +416,10 @@ void paint_segmented(Canvas& c, const Control& ctl, DipRect at, const Fonts& fon
         box.left += 4;
         box.right -= 4;
         const Role ink = !look.enabled ? Role::InkMuted : chosen ? Role::Surface : Role::Ink;
-        text(c, ctl.options[i], chosen ? fonts.strong : fonts.body, box, ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+        // The accent fill marks the choice; the pixel style keeps it in the regular weight, where small bold
+        // Chinese strikes run together.
+        text(c, ctl.options[i], chosen && !pixel::active() ? fonts.strong : fonts.body, box, ink,
+             DWRITE_TEXT_ALIGNMENT_CENTER);
     }
     stroke(c, r, edge(look), radius(), line());
 }
@@ -495,6 +499,28 @@ void paint_button(Canvas& c, const Control& ctl, D2D1_RECT_F r, const Fonts& fon
     text(c, ctl.text, fonts.body, label, look.enabled ? Role::Ink : Role::InkMuted, DWRITE_TEXT_ALIGNMENT_CENTER);
 }
 
+// A disclosure row: a chevron (right when closed, down when open) and the text after it.
+void paint_expander(Canvas& c, const Control& ctl, D2D1_RECT_F r, const Fonts& fonts, const Look& look) {
+    if (look.hover || look.press) fill(c, r, Role::SurfaceRaised, radius());
+    const D2D1_POINT_2F at{r.left + 12, (r.top + r.bottom) / 2};
+    const Role mark = look.enabled ? Role::InkMuted : Role::Border;
+    if (pixel::active()) {
+        pixel::draw_chevron(*c.target(), c.brush(mark),
+                            ctl.value ? burndot::PixelChevron::Down : burndot::PixelChevron::Right, at);
+    } else if (ctl.value) {
+        chevron_down(c, at, mark);
+    } else {
+        auto* brush = c.brush(mark);
+        const float w = 1.5f * (theme::high_contrast() ? 1.4f : 1.f);
+        c.target()->DrawLine({at.x - 2, at.y - 4}, {at.x + 2, at.y}, brush, w);
+        c.target()->DrawLine({at.x + 2, at.y}, {at.x - 2, at.y + 4}, brush, w);
+    }
+    auto label = r;
+    label.left += 26;
+    label.right -= 4;
+    text(c, ctl.text, fonts.body, label, look.enabled ? Role::Ink : Role::InkMuted);
+}
+
 void paint_header(Canvas& c, const Control& ctl, D2D1_RECT_F r, const Fonts& fonts) {
     auto label = r;
     label.bottom -= 2;
@@ -539,6 +565,9 @@ void Page::paint(ID2D1RenderTarget& rt, const Fonts& fonts, PixelText* pixel_tex
             case KitKind::Button:
                 paint_button(c, ctl, r, fonts, look);
                 break;
+            case KitKind::Expander:
+                paint_expander(c, ctl, r, fonts, look);
+                break;
             case KitKind::Header:
                 paint_header(c, ctl, r, fonts);
                 break;
@@ -548,7 +577,8 @@ void Page::paint(ID2D1RenderTarget& rt, const Fonts& fonts, PixelText* pixel_tex
     const auto caption = [&](const Caption& cap) {
         DipRect at = cap.rect;
         if (cap.scrolls) at.y -= scroll.offset;
-        text(c, cap.text, fonts.body, rf(at), cap.muted ? Role::InkMuted : Role::Ink);
+        text(c, cap.text, fonts.body, rf(at), cap.error ? Role::Error : cap.muted ? Role::InkMuted : cap.role,
+             cap.right ? DWRITE_TEXT_ALIGNMENT_TRAILING : DWRITE_TEXT_ALIGNMENT_LEADING);
     };
     // The scrolling part, clipped to the viewport (with room for focus rings at the sides).
     rt.PushAxisAlignedClip(rf(viewport), D2D1_ANTIALIAS_MODE_ALIASED);
@@ -612,6 +642,10 @@ std::vector<AccessItem> Page::access() const {
             case KitKind::Button:
                 item.role = ROLE_SYSTEM_PUSHBUTTON;
                 break;
+            case KitKind::Expander:
+                item.role = ROLE_SYSTEM_OUTLINEBUTTON;
+                item.state |= ctl.value ? STATE_SYSTEM_EXPANDED : STATE_SYSTEM_COLLAPSED;
+                break;
             case KitKind::Header:
                 item.role = ROLE_SYSTEM_STATICTEXT;
                 break;
@@ -658,7 +692,8 @@ void publish(HWND hwnd, std::wstring window_name, const Page& page, bool focus_c
         access_notify(hwnd, EVENT_OBJECT_FOCUS, focused);
     if (changed < page.controls.size()) {
         const auto kind = page.controls[changed].kind;
-        const bool state = kind == KitKind::Toggle || kind == KitKind::Tile || kind == KitKind::NavItem;
+        const bool state = kind == KitKind::Toggle || kind == KitKind::Tile || kind == KitKind::NavItem ||
+                           kind == KitKind::Expander;
         access_notify(hwnd, state ? EVENT_OBJECT_STATECHANGE : EVENT_OBJECT_VALUECHANGE, changed);
     }
 }

@@ -32,12 +32,15 @@
 // contrast mode changes the colours, exactly as it does in the app.
 // Last, a few scenes are drawn with the example skin file (docs/examples/skins/pixel/skin.json) loaded through the
 // local skin store, and the run fails unless each picture is byte-identical to the built-in Pixel one (see
-// example_skin_pass). Then the Settings control kit draws a sample page (see kit_pass).
+// example_skin_pass). Then the Settings control kit draws a sample page (see kit_pass), and the Settings
+// window draws each of its pages (see settings_pass).
 
 #include "ball_window.hpp"
 #include "brush_cache.hpp"
 #include "control_kit.hpp"
+#include "draw.hpp"
 #include "panel_paint.hpp"
+#include "settings_window.hpp"
 #include "text_formats.hpp"
 #include "theme.hpp"
 #include "ui_strings.hpp"
@@ -673,6 +676,49 @@ int pixel_text_release_pass() {
     return 1;
 }
 
+// Pixel text whose face is missing (the font mapper substitutes another) is not ready, stays not ready on
+// the next call, and a Chinese string then measures and draws with the smooth font while Latin keeps its
+// pixel glyphs. Draws into a bitmap that is not saved. Returns the failures.
+int pixel_text_missing_face_pass(Renderer& renderer) {
+    int failures = 0;
+    const auto fail = [&failures](const char* what) {
+        std::fprintf(stderr, "failed: pixel text without its face: %s\n", what);
+        ++failures;
+    };
+    ui::PixelText text(L"BurnDot Missing Face");
+    if (text.ready()) fail("first probe is ready");
+    if (text.ready()) fail("second probe is ready");
+    if (!text.strikes().empty()) fail("strikes listed");
+    Com<IWICBitmap> bitmap;
+    Com<ID2D1RenderTarget> target;
+    Com<IDWriteTextFormat> font;
+    const auto props = D2D1::RenderTargetProperties(
+        D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
+        144.f, 144.f);
+    if (FAILED(
+            renderer.wic->CreateBitmap(240, 60, GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad, bitmap.put())) ||
+        FAILED(renderer.d2d->CreateWicBitmapRenderTarget(bitmap.p, &props, target.put())) ||
+        FAILED(renderer.dwrite->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_NORMAL,
+                                                 DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 12.f, L"en-us",
+                                                 font.put()))) {
+        fail("no render target");
+        return failures;
+    }
+    const std::wstring_view chinese = L"\x4ECA\x5929 Today";
+    target->BeginDraw();
+    {
+        ui::Canvas canvas(target.p, &text, true);
+        if (text.width(*target.p, font.p, chinese, true)) fail("Chinese measured as pixel text");
+        if (!text.width(*target.p, font.p, L"Today", true)) fail("Latin not measured as pixel text");
+        if (canvas.measure(renderer.dwrite.p, font.p, chinese) <= 0) fail("smooth width of Chinese is zero");
+        canvas.text(chinese, font.p, {0, 0, 160, 40}, ui::Role::Ink);
+        if (text.ready()) fail("ready after drawing");
+    }
+    if (FAILED(target->EndDraw())) fail("drawing failed");
+    text.release();
+    return failures;
+}
+
 // ---- The Settings control kit (ui/control_kit.*) ----
 //
 // A sample Settings page with every control of the kit, drawn through the kit's own painter, as
@@ -827,6 +873,8 @@ const char* access_role_name(long role) {
             return "button";
         case ROLE_SYSTEM_STATICTEXT:
             return "text";
+        case ROLE_SYSTEM_OUTLINEBUTTON:
+            return "expander";
         default:
             return "other";
     }
@@ -887,6 +935,92 @@ int kit_pass(Renderer& renderer, const std::filesystem::path& out_dir, int& writ
                                                            paint_kit(target, page, fonts, renderer.pixel_text,
                                                                      std::string_view(language) == "zh");
                                                        });
+                        ok ? ++written : ++failures;
+                        if (!ok) std::fprintf(stderr, "failed: %s\n", stem.c_str());
+                    }
+                }
+            }
+        }
+        ui::release_text_formats(formats);
+    }
+    ui::theme::use_skin(burndot::SkinChoice::Bite);
+    return failures;
+}
+
+// ---- The Settings window's pages (ui/settings_pages.cpp) ----
+//
+// Each page as the window builds it, with the keyboard focus on its entry in the page list, as
+// settings-<page>-<language>-<percent>[-pixel]-<dark|light>.png at 100% and 150%. The time zone box on the
+// General page is a native control that is not drawn here; a plain box with its text marks its place. The
+// Sources page uses synthetic scan counts and warnings, with the first source opened.
+
+int settings_pass(Renderer& renderer, const std::filesystem::path& out_dir, int& written) {
+    int failures = 0;
+    burndot::ScanStats scan;
+    const int files[] = {42, 7, 0, 0, 0, 3};
+    for (int i = 0; i < burndot::kSourceCount; ++i) {
+        scan.sources[i].files = files[i];
+        scan.sources[i].status = files[i] ? burndot::SourceStatus::Ok
+                                 : i == 2 ? burndot::SourceStatus::NoLogs
+                                 : i == 3 ? burndot::SourceStatus::NoHome
+                                          : burndot::SourceStatus::FolderMissing;
+        scan.sources[i].rows = files[i] * 31;
+        scan.sources[i].tokens = files[i] * 1234567LL;
+        scan.sources[i].latest_ms = files[i] ? 1796292300000LL - i * 3600000LL : 0;  // 2026-12-03, UTC
+    }
+    scan.home = "/home/alice";
+    scan.searched.push_back({burndot::Source::Claude, "/home/alice/.claude/projects", true, 40});
+    scan.searched.push_back({burndot::Source::Claude, "/home/alice/.config/claude/projects", true, 2});
+    scan.searched.push_back({burndot::Source::Pi, "/home/alice/.pi/agent/sessions", false, 0});
+    // Codex: one log read only in part.
+    std::vector<burndot::Warning> warnings;
+    burndot::Warning partial("/home/alice/.codex/sessions/rollout.jsonl", "truncated line",
+                             burndot::WarningKind::Partial);
+    partial.source = burndot::Source::Codex;
+    partial.source_set = true;
+    warnings.push_back(partial);
+    const char* pages[] = {"general", "ball", "sources", "pricing", "about"};
+    for (const char* language : {"en", "zh"}) {
+        const bool chinese = std::string_view(language) == "zh";
+        auto formats = ui::create_text_formats(renderer.dwrite.p, ui::theme::family(chinese));
+        const ui::kit::Fonts fonts{formats.body, formats.strong, formats.detail};
+        burndot::Settings settings;
+        settings.language = language;
+        settings.timezone = "UTC";  // the same latest-usage times on every machine
+        for (const auto skin : burndot::kBuiltinSkins) {
+            ui::theme::use_skin(skin);
+            const std::string skin_part =
+                skin == burndot::SkinChoice::Bite ? "" : std::string("-") + burndot::skin_id(skin);
+            for (int index = 0; index < 5; ++index) {
+                ui::SettingsWindow window;
+                // A data folder that does not exist: the pages show it and read no skin from it.
+                const std::filesystem::path dir = out_dir / "no-such-data-folder";
+                // Sources: Claude opened.
+                auto page = window.preview(index, settings, scan, warnings, dir, 1u);
+                page.set_focus(1 + index);
+                for (const UINT dpi : kBaseDpis) {
+                    for (const bool light : {false, true}) {
+                        ui::theme::use_light(light);
+                        const std::string stem = std::string("settings-") + pages[index] + "-" + language + "-" +
+                                                 std::to_string(dpi * 100 / 96) + skin_part +
+                                                 (light ? "-light" : "-dark");
+                        const bool ok = renderer.shoot(
+                            out_dir / (stem + ".png"), 640, 480, dpi, [&](ID2D1RenderTarget& target) {
+                                ui::Canvas c(&target);
+                                c.fill(D2D1::RectF(0, 0, 640, 480), ui::Role::Surface);
+                                c.fill(D2D1::RectF(180, 0, 181, 480), ui::Role::Border);
+                                c.fill(D2D1::RectF(181, 424, 640, 425), ui::Role::Border);
+                                if (index == 0) {
+                                    // Where the native time zone box is.
+                                    const auto box = D2D1::RectF(384, 100, 616, 132);
+                                    c.fill(box, ui::Role::SurfaceRaised);
+                                    c.round(box, 0, ui::Role::Border, true);
+                                    c.aligned(kit_text(language, "systemZoneLong"), formats.body,
+                                              D2D1::RectF(394, 100, 610, 132), ui::Role::Ink,
+                                              DWRITE_TEXT_ALIGNMENT_LEADING);
+                                }
+                                page.paint(target, fonts, &renderer.pixel_text, chinese);
+                            });
                         ok ? ++written : ++failures;
                         if (!ok) std::fprintf(stderr, "failed: %s\n", stem.c_str());
                     }
@@ -1013,6 +1147,8 @@ int wmain(int argc, wchar_t** argv) {
         }
         failures += example_skin_pass(renderer, out_dir, written);
         failures += kit_pass(renderer, out_dir, written);
+        failures += settings_pass(renderer, out_dir, written);
+        failures += pixel_text_missing_face_pass(renderer);
     }
     failures += pixel_text_release_pass();
     CoUninitialize();

@@ -110,7 +110,7 @@ The example skin, the built-in Pixel skin written as a file, is
 | --- | --- | --- |
 | `skinFormat` | yes | The JSON integer `1`. `2`, `"1"` and `1.0` are not format 1. |
 | `name` | no | The name shown in Settings. Leading and trailing spaces are trimmed; at most 40 characters; no control characters, line or paragraph separators, or bidirectional controls. Empty or missing: the list shows the folder only. |
-| `style` | no | `"smooth"` (the default) or `"pixel"`. Pixel draws the ball and the card's shapes from square cells of 2 DIPs on whole screen pixels, without smoothing: notched outlines one cell thick, stepped corners, a hard shadow without blur and chunky icons. The Details and Settings windows keep thin square outlines. The card's and the ball's text is drawn in pixel letters on whole screen pixels: Latin letters, digits and signs from BurnDot's own glyphs, Chinese from the bitmaps built into SimSun. A text with a character neither has, or any text when SimSun is missing, is drawn in the system font whole. The Details and Settings windows keep the system font. |
+| `style` | no | `"smooth"` (the default) or `"pixel"`. Pixel draws the ball and the card's shapes from square cells of 2 DIPs on whole screen pixels, without smoothing: notched outlines one cell thick, stepped corners, a hard shadow without blur and chunky icons. The Settings window keeps thin square outlines. The card's and the ball's text is drawn in pixel letters on whole screen pixels: Latin letters, digits and signs from BurnDot's own glyphs, Chinese from the bitmaps built into SimSun. A text with a character neither has, or any text when SimSun is missing, is drawn in the system font whole. The Settings window draws its text in pixel letters too, the same way. |
 | `dark` | no | The colours used with the dark theme: an object with the colour keys below. |
 | `light` | no | The colours used with the light theme: the same keys. |
 | `metrics` | no | An object with the sizes below. |
@@ -213,7 +213,7 @@ The line in Settings reads `Skin "<id>" was not loaded: <reason>`. The reasons, 
 | `<path> is not inside the data folder` | It was moved while BurnDot opened it. Press Apply again. |
 | `no data folder is selected` | Choose a data folder in Settings. |
 | `the text is not valid UTF-8` / `<field> is not valid UTF-8` | Save the file as UTF-8. |
-| `not valid JSON at byte <n>` | Byte offsets count from the start of the file. |
+| `not valid JSON at byte <n>` | Byte offsets count from the start of the file, a byte order mark included; the first byte is 0. |
 | `extra text after the JSON at byte <n>` | |
 | `comments are not allowed (byte <n>)` | |
 | `NaN, Infinity or a number too large at byte <n>` | |

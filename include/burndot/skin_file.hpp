@@ -100,8 +100,10 @@ struct SkinParseError {
     // "mark.mask[3]". Empty for errors about the whole text. Keys outside the format are shown cut to
     // 40 bytes, with control characters replaced by '?'.
     std::string field;
-    std::size_t offset = 0;  // byte offset in the text, for Syntax, TrailingContent, Comment, NonFiniteNumber
-    std::int64_t min = 0;    // OutOfRange: the allowed bounds
+    // Byte offset from the start of the text, a skipped byte order mark included (0 is the first byte),
+    // for Syntax, TrailingContent, Comment, NonFiniteNumber.
+    std::size_t offset = 0;
+    std::int64_t min = 0;  // OutOfRange: the allowed bounds
     std::int64_t max = 0;
     // LowContrast: the other colour of the pair ("dark.surface", or "#FFFFFF" for a white desktop),
     // the ratio required and the ratio measured.

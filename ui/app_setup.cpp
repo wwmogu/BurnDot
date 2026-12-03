@@ -36,6 +36,8 @@ std::optional<std::filesystem::path> pick_folder(HWND owner) {
 
 bool persist_settings(HWND owner, const burndot::Settings& draft, const std::filesystem::path& directory) {
     const std::string language_before = g.settings_data.language;
+    // A change that alters what the scan reports, or a new data folder, scans again; the rest repaints.
+    const bool rescan = burndot::settings_need_rescan(g.settings_data, draft) || directory != g.data_dir;
     burndot::TimeZone parsed;
     std::string error;
     if (!burndot::TimeZone::parse(draft.timezone, parsed, error)) {
@@ -62,7 +64,7 @@ bool persist_settings(HWND owner, const burndot::Settings& draft, const std::fil
     if (g.panel) SetWindowPos(g.panel, z_order(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     paint_ball();
     if (g.panel_open) paint_panel();
-    start_refresh();
+    if (rescan) start_refresh();
     return true;
 }
 
@@ -152,11 +154,28 @@ void choose_data_dir() {
         g.settings_data.opacity_percent = burndot::Settings{}.opacity_percent;
 }
 
-void edit_settings() {
-    g.settings_ui.show(g.ball, g.panel, monitor_for_ball(), dialog_style(), g.settings_data, g.data_dir, g.stats,
-                       {persist_settings, pick_folder, prices_changed});
+ui::kit::Fonts settings_fonts() { return {g.body_font, g.strong_font, g.small_font}; }
+
+void settings_closed() {
+    if (!g.ball || !IsWindow(g.ball)) return;  // closing with the app
     apply_ball(burndot::dialog_closed(g.ball_state, ball_input()));
     if (g.panel_open) paint_panel();
+}
+
+// Settings is modeless: the ball and the card stay usable while it is open. It opens beside the ball and
+// the open card, so that it never covers them.
+void settings_rescan() { start_refresh(); }
+
+void edit_settings(std::optional<ui::SettingsWindow::Tab> start) {
+    RECT anchor{};
+    GetWindowRect(g.ball, &anchor);
+    RECT card{};
+    if (g.panel_open && g.panel && GetWindowRect(g.panel, &card)) UnionRect(&anchor, &anchor, &card);
+    g.settings_ui.show(g.ball, anchor, monitor_for_ball(), dialog_style(), g.settings_data, g.data_dir, g.stats,
+                       g.warnings,
+                       {persist_settings, pick_folder, prices_changed, settings_fonts, settings_closed, settings_rescan,
+                        age_text},
+                       start);
 }
 
 }  // namespace app

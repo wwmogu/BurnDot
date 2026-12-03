@@ -64,6 +64,16 @@ struct Settings {
     std::string skin = "bite";
 };
 
+// Whether going from `before` to `after` changes what a scan reports (cost mode, time zone, week start,
+// language, the holiday rule), so that Settings starts a new scan. The look of the ball and the card (theme,
+// skin, face, sources on the ball, opacity, always on top) only needs a repaint. The data folder is not a
+// Settings field; changing it always rescans.
+inline bool settings_need_rescan(const Settings& before, const Settings& after) {
+    return before.cost_mode != after.cost_mode || before.timezone != after.timezone ||
+           before.start_of_week != after.start_of_week || before.language != after.language ||
+           before.exclude_cn_holidays != after.exclude_cn_holidays;
+}
+
 // Missing file yields defaults and writes nothing.
 // default_language is used when settings.json is missing or has no valid language.
 Settings load_settings(const std::filesystem::path& data_dir, std::string_view default_language = "en");

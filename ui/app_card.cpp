@@ -373,7 +373,7 @@ void activate_panel(HWND hwnd, int hit) {
         g.expanded = g.expanded == row ? 0 : row;
         place_panel_window();
     } else if (hit == 30 || hit == 31 || hit == 32 || hit == 33) {
-        open_details();
+        edit_settings(ui::SettingsWindow::Tab::Sources);
     }
 }
 

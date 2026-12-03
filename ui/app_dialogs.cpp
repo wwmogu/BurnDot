@@ -1,4 +1,4 @@
-// Scrollable dialogs, the details and report windows, and the custom date range dialog.
+// Scrollable dialogs, the report window, and the custom date range dialog.
 
 #include "app.hpp"
 #include "burndot/diagnose.hpp"
@@ -124,67 +124,6 @@ void copy_wide(HWND owner, const std::wstring& text) {
     CloseClipboard();
 }
 
-std::wstring detail_text() {
-    std::string text;
-    if (g.refresh.loading) {
-        text += burndot::tr(g.settings_data.language, "scanStillRunning");
-        text += "\r\n\r\n";
-    }
-    // Scrubbed like a problem report: this text is shown and copied, and a copy is often pasted in public.
-    text += burndot::format_diagnose_scrubbed(g.stats, g.warnings, g.settings_data.language);
-    if (text.empty()) {
-        text = std::string(burndot::tr(g.settings_data.language, "scanStillRunning")) + "\r\n";
-    }
-    return widen(text);
-}
-
-void layout_editor(HWND hwnd, HWND edit) {
-    if (!hwnd || !edit) return;
-    RECT client{};
-    GetClientRect(hwnd, &client);
-    const UINT dpi = ui::window_dpi(hwnd);
-    const int button_h = std::max(scale_at(36, dpi), 28);
-    const int edit_h = std::max(0, static_cast<int>(client.bottom) - button_h - scale_at(12, dpi));
-    SetWindowPos(edit, nullptr, 0, 0, std::max<int>(client.right, 1), std::max(edit_h, 1), SWP_NOZORDER);
-    MoveWindow(GetDlgItem(hwnd, ui::ActionStrip::control_id), scale_at(12, dpi), edit_h,
-               std::max<int>(1, client.right - scale_at(24, dpi)), button_h, TRUE);
-}
-
-void fill_detail() {
-    if (!g.detail_edit) return;
-    ui::DetailsWindow::update(g.detail_edit,
-                              ui::detail_sections(g.stats, g.warnings, g.settings_data.language, g.have_stats),
-                              detail_text(), g.settings_data.language,
-                              g.refresh.loading       ? trw("scanStillRunning")
-                              : g.refresh.scan_failed ? trw(g.have_stats ? "scanFailedKeep" : "scanFailed")
-                                                      : L"");
-}
-
-void open_details() {
-    if (g.detail && IsWindow(g.detail)) {
-        if (!IsWindowVisible(g.detail)) ui::DetailsWindow::collapse(g.detail_edit);
-        fill_detail();
-        ShowWindow(g.detail, SW_SHOW);
-        SetForegroundWindow(g.detail);
-        return;
-    }
-    const DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU;
-    const DWORD exstyle = WS_EX_TOPMOST | WS_EX_DLGMODALFRAME;
-    g.detail = CreateWindowExW(exstyle, L"BurnDotDetail", trw("details").c_str(), style, 0, 0, 100, 100, g.ball,
-                               nullptr, g.instance, nullptr);
-    ui::themed_caption(g.detail);
-    ScrollDialog placed;
-    placed.hwnd = g.detail;
-    placed.style = style;
-    placed.exstyle = exstyle;
-    place_dialog(placed, 520, 420);
-    g.detail_edit = ui::DetailsWindow::create(g.detail, g.instance, dialog_style());
-    ui::ActionStrip::create(g.detail, dialog_style(), 2, {trw("copy"), trw("reportProblem"), trw("close")});
-    fill_detail();
-    layout_editor(g.detail, g.detail_edit);
-    ShowWindow(g.detail, SW_SHOW);
-}
-
 void open_report() {
     const std::string body = burndot::build_problem_report(g.stats, g.warnings, g.settings_data.language, "Windows");
     const std::wstring text =
@@ -222,13 +161,6 @@ void set_button_caption(HWND parent, int id, const char* key) {
 }
 
 void relabel_documents() {
-    if (g.detail) {
-        SetWindowTextW(g.detail, trw("details").c_str());
-        set_button_caption(g.detail, 2, "copy");
-        set_button_caption(g.detail, 3, "reportProblem");
-        set_button_caption(g.detail, 4, "close");
-        fill_detail();
-    }
     if (g.report_window) {
         SetWindowTextW(g.report_window, trw("reportProblem").c_str());
         set_button_caption(g.report_window, 2, "copy");
@@ -273,49 +205,6 @@ LRESULT CALLBACK choice_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpar
     // Destroying the owner (the card, on exit) destroys this dialog too; forget the handle so nothing
     // reaches a window that no longer exists.
     if (message == WM_DESTROY && g.choice_ui.hwnd == hwnd) g.choice_ui.hwnd = nullptr;
-    return DefWindowProcW(hwnd, message, wparam, lparam);
-}
-
-LRESULT color_edit(WPARAM wparam) {
-    SetTextColor(reinterpret_cast<HDC>(wparam), RGB(20, 24, 28));
-    SetBkColor(reinterpret_cast<HDC>(wparam), RGB(248, 246, 242));
-    if (!g.edit_brush) g.edit_brush = CreateSolidBrush(RGB(248, 246, 242));
-    return reinterpret_cast<LRESULT>(g.edit_brush);
-}
-
-LRESULT CALLBACK detail_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
-    if (message == WM_ERASEBKGND) return ui::erase_dialog(hwnd, wparam);
-    if (message == WM_SIZE) {
-        layout_editor(hwnd, g.detail_edit);
-        return 0;
-    }
-    if (message == WM_COMMAND && HIWORD(wparam) == BN_CLICKED) {
-        if (LOWORD(wparam) == 2 && g.detail_edit) {
-            copy_wide(hwnd, detail_text());
-            message_box(hwnd, trw("copied"));
-        } else if (LOWORD(wparam) == 3) {
-            open_report();
-        } else if (LOWORD(wparam) == 4) {
-            ShowWindow(hwnd, SW_HIDE);
-        }
-        return 0;
-    }
-    if (message == WM_CTLCOLOREDIT) return color_edit(wparam);
-    if (message == WM_DPICHANGED) {
-        ui::suggested_rect(hwnd, lparam);
-        layout_editor(hwnd, g.detail_edit);
-        return 0;
-    }
-    if (message == WM_CLOSE) {
-        ShowWindow(hwnd, SW_HIDE);
-        return 0;
-    }
-    if (message == WM_DESTROY) {
-        if (g.detail == hwnd) {
-            g.detail = nullptr;
-            g.detail_edit = nullptr;
-        }
-    }
     return DefWindowProcW(hwnd, message, wparam, lparam);
 }
 
