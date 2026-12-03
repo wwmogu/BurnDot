@@ -575,3 +575,99 @@ TEST(layout_change_to_an_undocked_spot_shows_a_hidden_ball_but_keeps_the_flag) {
     CHECK(step.state.hidden);
     CHECK_EQ(step.effects.x, 500);
 }
+
+// --- idle fade ---
+
+TEST(the_ball_tucks_sooner_and_fades_after_four_seconds) {
+    CHECK_EQ(burndot::kBallHideDelayMs, 800);
+    CHECK_EQ(burndot::kBallIdleMs, 4000);
+}
+
+TEST(start_and_pointer_left_arm_the_idle_timer_even_off_an_edge) {
+    BallState state;
+    state.spot = BallSpot{600, 300, ScreenEdge::Right, false};
+    for (const auto& step :
+         {burndot::ball_started(state, idle_at(state)), burndot::pointer_left(state, idle_at(state))}) {
+        CHECK(step.effects.idle_timer == TimerOp::Start);
+        CHECK_EQ(step.effects.idle_ms, burndot::kBallIdleMs);
+    }
+}
+
+TEST(no_idle_timer_while_hovering_dragging_or_with_the_card_or_a_menu) {
+    const BallState state = docked_right();
+    BallInput input = idle_at(state);
+    input.hovering = true;
+    CHECK(burndot::pointer_left(state, input).effects.idle_timer == TimerOp::Stop);
+    input = idle_at(state);
+    input.dragging = true;
+    CHECK(burndot::pointer_left(state, input).effects.idle_timer == TimerOp::Stop);
+    input = idle_at(state);
+    input.panel_open = true;
+    CHECK(burndot::pointer_left(state, input).effects.idle_timer == TimerOp::Stop);
+    input = idle_at(state);
+    input.menu_open = true;
+    CHECK(burndot::pointer_left(state, input).effects.idle_timer == TimerOp::Stop);
+}
+
+TEST(idle_elapsed_fades_a_resting_ball_once) {
+    const BallState state = docked_right();
+    const auto step = burndot::idle_elapsed(state, idle_at(state));
+    CHECK(step.state.idle);
+    CHECK(step.effects.repaint);
+    CHECK(step.effects.idle_timer == TimerOp::Stop);
+    CHECK(!step.effects.move);
+    const auto again = burndot::idle_elapsed(step.state, idle_at(state));
+    CHECK(!again.effects.repaint);
+}
+
+TEST(idle_elapsed_waits_while_the_ball_is_in_use) {
+    const BallState state = docked_right();
+    for (int which = 0; which < 4; ++which) {
+        BallInput input = idle_at(state);
+        if (which == 0) input.hovering = true;
+        if (which == 1) input.dragging = true;
+        if (which == 2) input.panel_open = true;
+        if (which == 3) input.menu_open = true;
+        const auto step = burndot::idle_elapsed(state, input);
+        CHECK(!step.state.idle);
+        CHECK(!step.effects.repaint);
+    }
+}
+
+TEST(hover_press_and_the_card_wake_an_idle_ball_at_once) {
+    BallState idle = docked_right();
+    idle.idle = true;
+    BallInput hovering = idle_at(idle);
+    hovering.hovering = true;
+    const auto entered = burndot::pointer_entered(idle, hovering);
+    CHECK(!entered.state.idle);
+    CHECK(entered.effects.repaint);
+    CHECK(entered.effects.idle_timer == TimerOp::Stop);
+    const auto pressed = burndot::drag_started(idle, hovering);
+    CHECK(!pressed.state.idle);
+    CHECK(pressed.effects.idle_timer == TimerOp::Stop);
+    BallInput open = idle_at(idle);
+    open.panel_open = true;
+    const auto opened = burndot::panel_opened(idle, open);
+    CHECK(!opened.state.idle);
+    CHECK(opened.effects.idle_timer == TimerOp::Stop);
+    // Closing the card starts the countdown again.
+    const auto closed = burndot::panel_closed(opened.state, idle_at(idle));
+    CHECK(closed.effects.idle_timer == TimerOp::Start);
+}
+
+TEST(an_alert_wakes_the_ball_for_five_seconds) {
+    BallState idle = docked_right();
+    idle.idle = true;
+    const auto step = burndot::alert_raised(idle, idle_at(idle));
+    CHECK(!step.state.idle);
+    CHECK(step.effects.repaint);
+    CHECK(step.effects.idle_timer == TimerOp::Start);
+    CHECK_EQ(step.effects.idle_ms, burndot::kBallWakeMs);
+}
+
+TEST(a_drop_rearms_the_idle_timer) {
+    const BallState state = docked_right();
+    const RestPlan plan{RestAction::Stay, BallSpot{600, 300, ScreenEdge::Right, false}};
+    CHECK(burndot::drag_ended(state, plan).effects.idle_timer == TimerOp::Start);
+}

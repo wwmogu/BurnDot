@@ -147,9 +147,11 @@ TEST(launch_restores_a_free_position_and_docks_only_near_an_edge) {
     CHECK(!burndot::auto_hide_allowed(true, true, false, false));
     CHECK(!burndot::auto_hide_allowed(true, false, true, false));
     CHECK(!burndot::auto_hide_allowed(true, false, false, true));
-    CHECK_EQ(burndot::opacity_for_state(60, true), 100);
-    CHECK_EQ(burndot::opacity_for_state(60, false), 60);
-    CHECK_EQ(burndot::opacity_for_state(10, false), 40);
+    CHECK_EQ(burndot::ball_opacity(60, true, true), 100);
+    CHECK_EQ(burndot::ball_opacity(60, false, true), 60);
+    CHECK_EQ(burndot::ball_opacity(60, false, false), 100);
+    CHECK_EQ(burndot::ball_opacity(10, false, true), 40);
+    CHECK_EQ(burndot::ball_opacity(130, false, true), 100);
 }
 
 TEST(missing_home_does_not_search_and_missing_folders_are_listed) {

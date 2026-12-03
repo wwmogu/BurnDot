@@ -164,6 +164,10 @@ LRESULT CALLBACK ball_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
                 begin_half_hide();
             else if (wparam == kDwellTimer)
                 end_dwell();
+            else if (wparam == kIdleTimer)
+                apply_ball(burndot::idle_elapsed(g.ball_state, ball_input()));
+            else if (wparam == kFadeTimer)
+                fade_ball_tick();
             else if (wparam == kProgressTimer) {
                 if (g.refresh.loading) {
                     paint_ball();
@@ -358,13 +362,6 @@ int run_ui(HINSTANCE instance) {
     ui::accessible_property(g.ball, nullptr, ROLE_SYSTEM_PUSHBUTTON);
     g.card.activate = activate_panel;
     g.card.repaint = paint_panel;
-    g.card.keep_open = [] {
-        if (g.menu_open || g.settings_ui.hwnd) return true;
-        if (g.choice_ui.hwnd && IsWindowVisible(g.choice_ui.hwnd)) return true;
-        if (g.detail && IsWindowVisible(g.detail)) return true;
-        if (g.report.hwnd && IsWindowVisible(g.report.hwnd)) return true;
-        return GetForegroundWindow() == g.ball;
-    };
     g.card.copy_text = [] {
         prepare_card();
         std::wstring text = trw("title");
@@ -447,6 +444,7 @@ int run_ui(HINSTANCE instance) {
     release_format(g.strong_font);
     release_format(g.icon_font);
     g.panel_colors.clear();
+    g.pixel_text.release();
     g.panel_surface.reset();
     g.ball_surface.reset();
     if (g.dwrite) g.dwrite->Release();

@@ -22,5 +22,7 @@ struct CardFonts {
     IDWriteTextFormat* strong;  // the selected period
     IDWriteTextFormat* icon;    // Segoe MDL2 Assets glyphs
 };
-void paint_card(ID2D1RenderTarget&, IDWriteFactory*, PanelWindow&, BrushCache&, const CardScene&, CardFonts);
+// `text`: the pixel text the pixel style draws the card's text with; the smooth styles ignore it.
+void paint_card(ID2D1RenderTarget&, IDWriteFactory*, PanelWindow&, BrushCache&, const CardScene&, CardFonts,
+                PixelText* text);
 }  // namespace ui

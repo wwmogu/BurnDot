@@ -66,6 +66,8 @@ constexpr UINT_PTR kProgressTimer = 3;
 constexpr UINT_PTR kClockTimer = 4;
 constexpr UINT_PTR kRefreshTimer = 5;
 constexpr UINT_PTR kDwellTimer = 6;
+constexpr UINT_PTR kIdleTimer = 7;
+constexpr UINT_PTR kFadeTimer = 8;
 
 struct Snapshot {
     int generation = 0;
@@ -133,6 +135,15 @@ struct App {
     burndot::ScanStats stats;
     std::vector<burndot::Warning> warnings;
     burndot::BallState ball_state;
+    // The ball's opacity as shown, in percent, and the fade toward a lower one (kBallFadeMs).
+    int ball_alpha = 100;
+    int fade_from = 100;
+    int fade_to = 100;
+    int fade_elapsed = 0;
+    bool fading = false;
+    // The ball's look at the last paint outside a scan, to wake an idle ball when a failure or the
+    // Attention sign appears.
+    burndot::BallVisual last_ball_visual = burndot::BallVisual::Ready;
     ID2D1Factory* d2d = nullptr;
     IDWriteFactory* dwrite = nullptr;
     ui::Surface ball_surface, panel_surface;
@@ -157,6 +168,8 @@ struct App {
 
     ui::PanelWindow card;
     ui::BrushCache panel_colors;
+    // The pixel style's text for the ball and the card; its GDI objects go with the surfaces.
+    ui::PixelText pixel_text;
     bool have_stats = false;
     ui::SettingsWindow settings_ui;
     ScrollDialog choice_ui;
@@ -218,6 +231,8 @@ burndot::BallSpot place_ball_from_settings();
 void follow_monitors();
 std::wstring ball_sentence(const burndot::PanelModel& model);
 void paint_ball();
+// One step of the ball's fade; presents the surface again without redrawing it.
+void fade_ball_tick();
 
 // app_card.cpp
 int progress_done();

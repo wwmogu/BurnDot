@@ -136,7 +136,7 @@ const Line kLines[] = {
     {"resetPosition", "Reset position", "重置位置"},
     {"quit", "Quit", "退出"},
     {"alwaysOnTop", "Always on top", "总在最前"},
-    {"opacity", "Opacity when hidden", "隐藏时的不透明度"},
+    {"opacity", "Idle opacity", "空闲时不透明度"},
     {"ballFace", "Ball shows", "悬浮球显示"},
     {"faceTodayCost", "Today's cost", "今天的费用"},
     {"faceTodayTokens", "Today's tokens", "今天的令牌"},
