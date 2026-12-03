@@ -14,7 +14,9 @@
 // only), tiny-share (a source under 1%), unpriced (a model without a price, and skipped logs), long
 // (the longest labels and notices, DeepSeek expanded and the inactive sources listed) and compact (a
 // short screen: the rows scroll). cost-mode and inactive-open draw the keyboard focus ring on the
-// control they show, and row-expanded the chart's tip for the day under the mouse. Ball-only scenes, which have no card
+// control they show, and row-expanded the chart's tip for the day under the mouse. periods-today-week,
+// periods-week-month, periods-month-more, rows-hover-focus, inactive-hover-focus and compact-hover-focus
+// each show a hover ring next to a focus ring on a neighbouring control. Ball-only scenes, which have no card
 // picture: tokens (the tokens face), long-cost, attention, refreshing, and docked-left, docked-right, docked-top,
 // docked-right-failed, docked-right-loading and docked-right-empty. A docked ball is parked half outside that screen
 // edge; its picture is the whole 64 DIP window, of which only the half away from the edge is on screen. Windows high
@@ -276,6 +278,28 @@ std::vector<Scene> scenes() {
     compact.inactive_open = true;
     compact.avail_dip = 420;
     out.push_back(compact);
+
+    // Hover and focus on neighbours at once: one control under the mouse while the next one has the
+    // keyboard focus. The three period scenes cover every adjacent pair of segments.
+    using Hit = burndot::PanelHit;
+    const auto pair_scene = [&](const char* name, const Scene& from, Hit hover, Hit focus) {
+        Scene scene = from;
+        scene.name = name;
+        scene.hover = static_cast<int>(hover);
+        scene.focus = static_cast<int>(focus);
+        out.push_back(scene);
+    };
+    pair_scene("periods-today-week", many, Hit::RangeToday, Hit::RangeWeek);
+    pair_scene("periods-week-month", many, Hit::RangeMonth, Hit::RangeWeek);
+    pair_scene("periods-month-more", more, Hit::RangeMore, Hit::RangeMonth);
+    Scene rows_open = many;
+    rows_open.expanded = 0;
+    pair_scene("rows-hover-focus", rows_open, Hit::RowBase, static_cast<Hit>(static_cast<int>(Hit::RowBase) + 1));
+    pair_scene("inactive-hover-focus", inactive_open, static_cast<Hit>(static_cast<int>(Hit::RowBase) + 4),
+               Hit::Inactive);
+    // The rows scroll; the Codex row is under the mouse and the scroll bar (action 64) has the focus.
+    pair_scene("compact-hover-focus", compact, static_cast<Hit>(static_cast<int>(Hit::RowBase) + 1),
+               static_cast<Hit>(64));
 
     Scene tokens{"tokens", many.input};
     tokens.input.face = burndot::BallFace::TodayTokens;

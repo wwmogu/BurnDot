@@ -12,6 +12,7 @@ D2D1_RECT_F screen(DipRect r) {
 }
 }  // namespace
 void PanelWindow::layout(const burndot::PanelLayout& l) {
+    layout_ = l;
     widgets.clear();
     focus_order.clear();
     scroll_rows.clear();
@@ -185,17 +186,15 @@ void PanelWindow::controls(ID2D1RenderTarget* rt) const {
 void PanelWindow::overlay(ID2D1RenderTarget* rt) const {
     Canvas canvas(rt);
     for (const auto& w : widgets) {
-        auto r = screen(w->rect);
-        // Period segments and rows start their text or dot at their left edge; ring them a little
-        // wider, into the card's padding, so the hover and focus ring does not touch what they show.
-        const auto in = [&](const PillGroup& group) {
-            return std::find(group.order.begin(), group.order.end(), w->id) != group.order.end();
-        };
-        if (in(pills) || in(rows)) {
-            r.left -= 6;
-            r.right += 6;
+        // The layout places each ring so that it stays clear of its neighbours' rings and of what the
+        // control shows (burndot::control_ring). The row scroll bar, 2 DIPs right of the rows, keeps
+        // its ring 1 DIP inside its own slot.
+        auto ring = burndot::control_ring(layout_, w->id, w->rect);
+        if (w == scroll) {
+            ring.x += 1;
+            ring.w -= 2;
         }
-        w->overlay(canvas, r, input);
+        w->overlay(canvas, screen(ring), input);
     }
 }
 }  // namespace ui

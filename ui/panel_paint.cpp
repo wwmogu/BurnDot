@@ -171,7 +171,12 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
         IDWriteTextFormat* face = on ? font.strong : font.row.body;
         const auto label = tr(period.key);
         const float w = Canvas::width(dw, face, label);
-        float x = slot.left;
+        // The label keeps clear of the segment's hover and focus ring, which stays inside the slot.
+        DipRect cell{};
+        for (const auto& b : l.focus)
+            if (b.id == static_cast<int>(period.id)) cell = b.rect;
+        float x =
+            slot.left + static_cast<float>(burndot::period_label_left(l, static_cast<int>(period.id), cell) - cell.x);
         if (period.id == PanelHit::RangeMore) {
             // Right-aligned with its chevron, which says it opens a menu.
             x = slot.right - 12 - w;

@@ -29,6 +29,7 @@ private:
     PillGroup pills, rows;
     // The scrolling rows and the Inactive row, by hit id, in content coordinates.
     std::vector<burndot::PanelBox> scroll_rows;
+    burndot::PanelLayout layout_;  // the last layout, for placing the hover and focus rings
     void reveal_focus();
 };
 }  // namespace ui

@@ -427,6 +427,90 @@ TEST(the_card_header_controls_and_columns_do_not_overlap) {
     CHECK_EQ(c.chevron + 10, 368);
 }
 
+namespace {
+// Two rings whose rectangles are 2 DIPs apart touch at most, even with the 2 DIP high-contrast stroke.
+bool rings_apart(const burndot::DipRect& a, const burndot::DipRect& b) {
+    return a.right() + 2 <= b.x || b.right() + 2 <= a.x || a.bottom() + 2 <= b.y || b.bottom() + 2 <= a.y;
+}
+}  // namespace
+
+TEST(hover_and_focus_rings_of_neighbours_never_overlap) {
+    using burndot::PanelHit;
+    const int segments[] = {static_cast<int>(PanelHit::RangeToday), static_cast<int>(PanelHit::RangeWeek),
+                            static_cast<int>(PanelHit::RangeMonth), static_cast<int>(PanelHit::RangeMore)};
+    struct Variant {
+        bool some_inactive;  // Two sources without usage fold into "Inactive (2)".
+        int expanded;
+        int avail;
+        bool inactive_open;
+    };
+    // Full, expanded, the Inactive row closed and open, no chart, short rows and scrolling rows.
+    const Variant variants[] = {{false, -1, 900, false}, {false, 0, 900, false}, {true, -1, 900, false},
+                                {true, 0, 900, true},    {false, 4, 640, false}, {false, 0, 560, false},
+                                {true, 0, 300, true},    {false, 4, 420, false}};
+    int scrolling = 0;
+    for (const auto& v : variants) {
+        const auto model = v.some_inactive ? five_rows({500, 0, 0, 20, 0}) : five_rows({5, 4, 3, 2, 1});
+        const auto layout = burndot::layout_panel(model, v.expanded, v.avail, v.inactive_open);
+        // Every control's ring as it is drawn; scrolling rows shifted and clipped as the window does.
+        std::vector<burndot::PanelBox> rings;
+        for (const auto& box : layout.focus) rings.push_back({box.id, burndot::control_ring(layout, box.id, box.rect)});
+        for (const auto& bar : layout.bars) rings.push_back({bar.id, burndot::control_ring(layout, bar.id, bar.rect)});
+        if (layout.scroll_rows) {
+            ++scrolling;
+            const auto& view = layout.row_viewport;
+            for (const int offset : {0, 7, layout.row_content_height - view.h}) {
+                for (const int id : layout.row_order) {
+                    auto r = id == static_cast<int>(PanelHit::Inactive)
+                                 ? layout.inactive
+                                 : layout.rows[static_cast<std::size_t>(id - static_cast<int>(PanelHit::RowBase))];
+                    r.y += view.y - offset;
+                    const int bottom = std::min(r.bottom(), view.bottom());
+                    r.y = std::max(r.y, view.y);
+                    r.h = std::max(0, bottom - r.y);
+                    if (r.h == 0) continue;
+                    const auto ring = burndot::control_ring(layout, id, r);
+                    CHECK(ring.y >= view.y && ring.bottom() <= view.bottom());
+                    // The scroll bar's slot starts 2 DIPs right of the viewport; its ring 1 DIP inside it.
+                    CHECK(ring.right() + 2 <= view.right() + 2 + 1);
+                    if (offset == 0) rings.push_back({id, ring});
+                }
+            }
+        }
+        // Inside the card, with room for the stroke.
+        for (const auto& ring : rings) {
+            CHECK(ring.rect.w > 0 && ring.rect.h > 0);
+            CHECK(ring.rect.x >= 2 && ring.rect.y >= 2);
+            CHECK(ring.rect.right() + 2 <= layout.width && ring.rect.bottom() + 2 <= layout.height);
+        }
+        for (std::size_t i = 0; i < rings.size(); ++i)
+            for (std::size_t j = i + 1; j < rings.size(); ++j) CHECK(rings_apart(rings[i].rect, rings[j].rect));
+
+        // Each segment's ring stays in its own slot, except that the outer two reach into the padding;
+        // labels start kRingAir inside the ring.
+        for (std::size_t i = 0; i < 4; ++i) {
+            const auto slot = layout.focus[static_cast<std::size_t>(focus_index(layout, segments[i]))].rect;
+            const auto ring = burndot::control_ring(layout, segments[i], slot);
+            CHECK(ring.y > slot.y && ring.bottom() < slot.bottom());
+            CHECK(i == 0 ? ring.x == slot.x - burndot::kRingAir : ring.x > slot.x);
+            CHECK(i == 3 ? ring.right() == slot.right() + burndot::kRingAir : ring.right() < slot.right());
+            const int label = burndot::period_label_left(layout, segments[i], slot);
+            CHECK_EQ(label, ring.x + burndot::kRingAir);
+            CHECK(label >= slot.x);
+        }
+        CHECK_EQ(
+            burndot::period_label_left(layout, segments[0],
+                                       layout.focus[static_cast<std::size_t>(focus_index(layout, segments[0]))].rect),
+            layout.periods.x);
+        // Rows: the ring clears the colour dot at the row's left edge by kRingAir.
+        for (const auto& box : layout.focus) {
+            if (box.id < static_cast<int>(PanelHit::RowBase) || box.id >= static_cast<int>(PanelHit::Details)) continue;
+            CHECK_EQ(burndot::control_ring(layout, box.id, box.rect).x + burndot::kRingAir, box.rect.x);
+        }
+    }
+    CHECK(scrolling >= 2);
+}
+
 TEST(pick_monitor_uses_the_saved_point_and_filter_zones_prefers_prefixes) {
     const std::vector<burndot::WorkArea> areas{{0, 0, 1920, 1080}, {1920, 0, 3440, 1440}};
     CHECK_EQ(burndot::pick_monitor(2000, 40, areas), 1);

@@ -289,4 +289,45 @@ inline PanelLayout layout_panel(const PanelModel& model, int expanded_row, int a
     return scrolling;
 }
 
+// The air between a hover or focus ring and the text or dot it surrounds, in DIPs.
+constexpr int kRingAir = 6;
+
+// The hover and focus ring of the card control `id`, in card DIPs. `r` is the control's rectangle as
+// it is drawn (a scrolling row already shifted and clipped to the viewport). The ring's stroke, 1 DIP
+// or 2 in high contrast, is centred on the edges of the returned rectangle, so two rings 2 DIPs apart
+// touch at most.
+//
+// Period segments, rows and chart bars tile their band with no gap, so their rings sit 1 DIP inside
+// every edge they share with a neighbour, and two neighbours' rings never cross. Where a segment or
+// a row meets the card's padding instead, its ring reaches kRingAir DIPs into the padding, clear of
+// the text or dot that starts at that edge. Scrolling rows reach only 1 DIP to the right: the scroll
+// bar starts 2 DIPs right of the viewport and keeps its own ring 1 DIP inside its slot. Every other
+// control has no neighbour within 2 DIPs and is ringed on its own rectangle.
+inline DipRect control_ring(const PanelLayout& layout, int id, DipRect r) {
+    int left = r.x, top = r.y, right = r.right(), bottom = r.bottom();
+    const auto is = [&](PanelHit hit) { return id == static_cast<int>(hit); };
+    const int row_base = static_cast<int>(PanelHit::RowBase);
+    if (is(PanelHit::RangeToday) || is(PanelHit::RangeWeek) || is(PanelHit::RangeMonth) || is(PanelHit::RangeMore)) {
+        left = r.x == layout.periods.x ? left - kRingAir : left + 1;
+        right = r.right() == layout.periods.right() ? right + kRingAir : right - 1;
+        top += 1;
+        bottom -= 1;
+    } else if ((id >= row_base && id < row_base + kSourceCount) || is(PanelHit::Inactive)) {
+        left -= kRingAir;
+        right += layout.scroll_rows ? 1 : kRingAir;
+        top += 1;
+        bottom -= 1;
+    } else if (id >= static_cast<int>(PanelHit::BarBase) &&
+               id < static_cast<int>(PanelHit::BarBase) + static_cast<int>(layout.bars.size())) {
+        left += 1;
+        right -= 1;
+    }
+    return DipRect{left, top, std::max(0, right - left), std::max(0, bottom - top)};
+}
+
+// Where a period segment's label starts: kRingAir DIPs inside its ring. More is right-aligned instead.
+inline int period_label_left(const PanelLayout& layout, int id, DipRect slot) {
+    return control_ring(layout, id, slot).x + kRingAir;
+}
+
 }  // namespace burndot
