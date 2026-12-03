@@ -10,9 +10,10 @@ BurnDot reads the usage logs that coding agents already write on your own comput
 - **Linux:** a command-line build (`burndot`) exists mainly for development and the test suite.
 
 <p>
-  <img src="assets/screenshot-panel.png" alt="The BurnDot card: today's estimated cost and tokens per source, with a 14-day chart" width="300">
-  <img src="assets/screenshot-ball-cost.png" alt="The floating ball showing today's estimated cost" width="72">
-  <img src="assets/screenshot-ball-tokens.png" alt="The floating ball showing today's tokens" width="72">
+  <img src="assets/screenshot-panel.png" alt="The BurnDot card in the dark theme: this week's estimated cost, a token share bar, tokens and cost per source, and a 14-day chart" width="300">
+  <img src="assets/screenshot-panel-light.png" alt="The same card in the light theme" width="300">
+  <img src="assets/screenshot-ball-cost.png" alt="The floating ball showing today's estimated cost, with an up arrow for above the usual pace" width="72">
+  <img src="assets/screenshot-ball-tokens.png" alt="The floating ball showing today's tokens, with an up arrow for above the usual pace" width="72">
 </p>
 
 Supported sources:
@@ -57,7 +58,7 @@ On first launch BurnDot asks where to keep its cache and price snapshot: choose 
 
 **The ball.** Drag it anywhere; near the left, right, or top edge it docks and tucks half out of sight. Click for the card. Right-click for Refresh, Settings, Reset position, Report a problem, and Quit. A tray icon offers Show/Hide. On the today faces, a small arrow after the caption compares today so far with your own recent days by the same time of day: up for above usual, a level bar for near, down for below. It appears only once there are at least 5 days with usage in the last 14, and not for a cost that includes a model without a price.
 
-**The card.** Tabs for Today, This week, and This month (More: Yesterday, Last 7 days, Last 30 days, This year, All, or a custom range). The `Auto ▾` menu beside the total picks the cost mode: Auto, Price table, or Logged only. A bar and a percent on each source row show each source's share of the tokens. Click a source to expand input, output, and cache counts and the top models; sources with no usage in the period are grouped under "Inactive (N)", which opens to list them. Details shows the same text as `--diagnose`.
+**The card.** Tabs for Today, This week, and This month (More: Yesterday, Last 7 days, Last 30 days, This year, All, or a custom range). The `Auto ▾` menu beside the total picks the cost mode: Auto, Price table, or Logged only. A "Token share" bar above the source rows and a percent on each row show each source's share of the tokens. Click a source to expand input, output, and cache counts and the top models; sources with no usage in the period are grouped under "Inactive (N)", which opens to list them. Details shows the same text as `--diagnose`.
 
 **Theme.** The ball, the card and BurnDot's windows have a light and a dark look. Settings → Theme picks Follow system (the Windows app mode, the default), Dark, or Light. Windows high contrast always uses the system colours.
 

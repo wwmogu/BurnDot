@@ -12,9 +12,10 @@ BurnDot 读取各类编程 Agent 已经写在你本机上的使用日志，显�
 - **Linux：** 有一个命令行版本（`burndot`），主要用于开发和跑测试。
 
 <p>
-  <img src="assets/screenshot-panel.png" alt="BurnDot 卡片：今天按来源的估算费用和 token，以及 14 天柱状图" width="300">
-  <img src="assets/screenshot-ball-cost.png" alt="悬浮小球显示今天的估算费用" width="72">
-  <img src="assets/screenshot-ball-tokens.png" alt="悬浮小球显示今天的 token" width="72">
+  <img src="assets/screenshot-panel.png" alt="深色主题的 BurnDot 卡片：本周估算费用、令牌占比条、按来源的令牌和费用，以及 14 天柱状图" width="300">
+  <img src="assets/screenshot-panel-light.png" alt="浅色主题的同一张卡片" width="300">
+  <img src="assets/screenshot-ball-cost.png" alt="悬浮小球显示今天的估算费用，向上箭头表示高于平时" width="72">
+  <img src="assets/screenshot-ball-tokens.png" alt="悬浮小球显示今天的令牌，向上箭头表示高于平时" width="72">
 </p>
 
 支持的来源与默认读取位置：
@@ -59,7 +60,7 @@ Read https://raw.githubusercontent.com/wwmogu/BurnDot/main/AGENTS.md and help me
 
 **小球：** 可随意拖动；靠近左、右、上边缘时会吸附并半藏。点击展开卡片，右键有刷新、设置、重置位置、报告问题、退出。托盘图标提供显示/隐藏。显示今天费用或令牌时，说明文字后的小箭头把今天到目前为止的用量与你自己最近几天同一时刻的用量比较：向上表示高于平时，横线表示相近，向下表示低于平时。最近 14 天中至少有 5 天有用量时才显示；费用里含有无价格的模型时不显示。
 
-**卡片：** 今天、本周、本月标签（更多：昨天、近 7 天、近 30 天、今年、全部、自定义范围）。总额右侧的“自动 ▾”菜单用于选择费用模式：自动、价格表、仅日志。占比条和每个来源行上的百分比显示各来源所占的令牌份额。点击某个来源可展开输入、输出、缓存和主要模型；这一时段没有用量的来源归入“未使用 (N)”，点开即可列出。“详情”显示与 `--diagnose` 相同的文本。
+**卡片：** 今天、本周、本月标签（更多：昨天、近 7 天、近 30 天、今年、全部、自定义范围）。总额右侧的“自动 ▾”菜单用于选择费用模式：自动、价格表、仅日志。来源行上方的“令牌占比”条和每行的百分比显示各来源所占的令牌份额。点击某个来源可展开输入、输出、缓存和主要模型；这一时段没有用量的来源归入“未使用 (N)”，点开即可列出。“详情”显示与 `--diagnose` 相同的文本。
 
 **命令行：** Windows 用 `burndot-cli.exe`，Linux 用 `burndot`。常用示例：
 
