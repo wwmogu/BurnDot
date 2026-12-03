@@ -6,6 +6,18 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_C_STANDARD 11)
 
+option(BURNDOT_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+if(BURNDOT_SANITIZE)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux"
+     AND CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang)$"
+     AND CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined)
+    add_link_options(-fsanitize=address,undefined)
+  else()
+    message(STATUS "BURNDOT_SANITIZE=ON is unsupported: use GCC or Clang on Linux; ignoring.")
+  endif()
+endif()
+
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release)
 endif()
