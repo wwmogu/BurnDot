@@ -71,9 +71,10 @@ ParseResult parse_pi_jsonl(std::string_view text, std::string project, std::stri
         YyDoc doc = parse_json(row);
         yyjson_val* root = doc.root();
         if (!root || !yyjson_is_obj(root)) {
-            const char* why =
-                (!closed && line == last_line) ? "Torn last line was skipped" : "Line is not a JSON object";
-            result.warnings.push_back({path, "Line " + std::to_string(line) + ": " + why});
+            const bool torn = !closed && line == last_line;
+            const char* why = torn ? "Torn last line was skipped" : "Line is not a JSON object";
+            result.warnings.push_back(
+                {path, "Line " + std::to_string(line) + ": " + why, torn ? WarningKind::Skipped : WarningKind::Info});
             return;
         }
         const char* type = jstr(root, "type");
@@ -105,7 +106,8 @@ ParseResult parse_pi_jsonl(std::string_view text, std::string project, std::stri
         if (const char* id = jstr(root, "id")) record.dedup_key = id;
         const int filled = fill_pi_usage(record, usage, message, root);
         if (filled < 0) {
-            result.warnings.push_back({path, "Line " + std::to_string(line) + ": unsupported token count"});
+            result.warnings.push_back(
+                {path, "Line " + std::to_string(line) + ": unsupported token count", WarningKind::Skipped});
             return;
         }
         if (filled == 0) return;

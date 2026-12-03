@@ -422,3 +422,88 @@ TEST(pi_and_dsh_discovery_follow_env_and_skip_an_empty_home) {
     CHECK_EQ(parsed.records[0].project, "--proj--");
     std::filesystem::remove_all(root);
 }
+
+namespace {
+
+// The kind of the first warning whose message contains needle; Info with found = false if none.
+burndot::WarningKind kind_of(const std::vector<burndot::Warning>& warnings, const char* needle, bool& found) {
+    for (const auto& warning : warnings) {
+        if (warning.message.find(needle) != std::string::npos) {
+            found = true;
+            return warning.kind;
+        }
+    }
+    found = false;
+    return burndot::WarningKind::Info;
+}
+
+}  // namespace
+
+TEST(each_warning_gets_its_kind_where_it_is_made) {
+    using burndot::WarningKind;
+    auto root = scratch("warning-kinds");
+    bool found = false;
+    auto parse = [&](const char* name, const std::string& body, burndot::Source source) {
+        burndot::LogFile file;
+        file.path = root / name;
+        file.source = source;
+        write_file(file.path, body);
+        return burndot::parse_log_file(file, 0);
+    };
+    const std::string claude =
+        "{\"type\":\"assistant\",\"timestamp\":\"2026-03-11T02:40:21Z\",\"requestId\":\"req_a\","
+        "\"sessionId\":\"sess_a\",\"message\":{\"id\":\"msg_a\",\"model\":\"claude-sonnet-4-20250514\","
+        "\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}}\n";
+
+    // A torn zstd log keeps its complete prefix: Partial.
+    const std::string frame = compress_frame(claude);
+    auto torn = parse("torn.jsonl.zst", frame + frame.substr(0, frame.size() / 2), burndot::Source::Claude);
+    CHECK(kind_of(torn.warnings, "dropped", found) == WarningKind::Partial);
+    CHECK(found);
+    // A zstd log with nothing usable is left out: Skipped, also when the only frame is cut short.
+    auto garbage = parse("garbage.jsonl.zst", "not zstd", burndot::Source::Claude);
+    CHECK(kind_of(garbage.warnings, "Could not decompress", found) == WarningKind::Skipped);
+    CHECK(found);
+    auto cut = parse("cut.jsonl.zst", frame.substr(0, frame.size() / 2), burndot::Source::Claude);
+    CHECK(kind_of(cut.warnings, "Could not decompress", found) == WarningKind::Skipped);
+    CHECK(found);
+    // Lines that are not JSON are left out: Skipped.
+    auto bad_lines = parse("bad.jsonl", "not json\n" + claude, burndot::Source::Claude);
+    CHECK(kind_of(bad_lines.warnings, "unreadable JSON lines", found) == WarningKind::Skipped);
+    CHECK(found);
+    // Pi: a torn last line is Skipped, a non-JSON line in the middle stays Info.
+    auto pi = parse("pi.jsonl", "not json\n{\"type\":\"session\",\"id\":\"s\"}\n{\"type\":", burndot::Source::Pi);
+    CHECK(kind_of(pi.warnings, "Line 1: Line is not a JSON object", found) == WarningKind::Info);
+    CHECK(found);
+    CHECK(kind_of(pi.warnings, "Torn last line", found) == WarningKind::Skipped);
+    CHECK(found);
+    // Every warning from parse_log_file is tagged with the log's source.
+    for (const auto& warning : pi.warnings) CHECK(warning.source_set && warning.source == burndot::Source::Pi);
+
+    // A cache folder that cannot be made is a Cache warning.
+    const auto base = root / "home";
+    write_file(base / ".claude" / "projects" / "p" / "s.jsonl", "not json\n" + claude);
+    write_file(root / "not-a-folder", "x");
+    burndot::LoadOptions options;
+    options.discover.claude_roots = {base / ".claude"};
+    options.discover.load_codex = false;
+    options.discover.load_grok = false;
+    options.discover.load_pi = false;
+    options.discover.load_dsh = false;
+    options.data_dir = root / "not-a-folder" / "data";
+    options.use_cache = true;
+    options.write_cache = true;
+    auto blocked = burndot::load_usage(options);
+    CHECK(kind_of(blocked.warnings, "cache folder", found) == WarningKind::Cache);
+    CHECK(found);
+
+    // Kinds survive the usage cache: the second scan reads the log from the cache.
+    options.data_dir = root / "data";
+    auto first = burndot::load_usage(options);
+    CHECK(first.scan.wrote_cache);
+    auto second = burndot::load_usage(options);
+    CHECK_EQ(second.records.size(), 1u);
+    CHECK(kind_of(second.warnings, "unreadable JSON lines", found) == WarningKind::Skipped);
+    CHECK(found);
+    std::filesystem::remove_all(root);
+}

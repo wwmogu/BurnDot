@@ -20,7 +20,25 @@ struct ScanCancelled {};
 
 constexpr int kCacheSchema = 1;
 // 7: earlier caches could store a log whose read failed as a read file with no rows.
-constexpr int kParserVersion = 7;
+// 8: cached warnings carry their kind ({"message", "kind"}) instead of a bare message.
+constexpr int kParserVersion = 8;
+
+constexpr std::pair<WarningKind, const char*> kWarningKindNames[] = {
+    {WarningKind::Skipped, "skipped"}, {WarningKind::Partial, "partial"}, {WarningKind::Failed, "failed"},
+    {WarningKind::Cache, "cache"},     {WarningKind::Info, "info"},
+};
+
+const char* warning_kind_name(WarningKind kind) {
+    for (const auto& [value, name] : kWarningKindNames)
+        if (value == kind) return name;
+    return "info";
+}
+
+WarningKind warning_kind_from_name(std::string_view name) {
+    for (const auto& [value, text] : kWarningKindNames)
+        if (name == text) return value;
+    return WarningKind::Info;
+}
 
 yyjson_mut_val* record_json(yyjson_mut_doc* doc, const UsageRecord& record) {
     yyjson_mut_val* object = yyjson_mut_obj(doc);
@@ -121,7 +139,9 @@ struct Cache {
                 yyjson_arr_iter_init(warnings, &warnings_iter);
                 yyjson_val* warning = nullptr;
                 while ((warning = yyjson_arr_iter_next(&warnings_iter))) {
-                    if (yyjson_is_str(warning)) cached.warnings.push_back({path, yyjson_get_str(warning)});
+                    const char* message = jstr(warning, "message");
+                    const char* kind = jstr(warning, "kind");
+                    if (message && kind) cached.warnings.push_back({path, message, warning_kind_from_name(kind)});
                 }
             }
             if (yyjson_val* records = jobj(item, "records"); records && yyjson_is_arr(records)) {
@@ -224,7 +244,7 @@ struct Cache {
         std::error_code error;
         std::filesystem::create_directories(file.parent_path(), error);
         if (error) {
-            warnings.push_back({path_to_utf8(file), "Could not create the cache folder"});
+            warnings.push_back({path_to_utf8(file), "Could not create the cache folder", WarningKind::Cache});
             return;
         }
         yyjson_mut_doc* doc = yyjson_mut_doc_new(nullptr);
@@ -241,7 +261,10 @@ struct Cache {
             yyjson_mut_obj_add_sint(doc, item, "mtimeNs", cached.mtime_ns);
             yyjson_mut_val* warning_list = yyjson_mut_arr(doc);
             for (const auto& warning : cached.warnings) {
-                yyjson_mut_arr_add_strcpy(doc, warning_list, warning.message.c_str());
+                yyjson_mut_val* entry = yyjson_mut_obj(doc);
+                yyjson_mut_obj_add_strcpy(doc, entry, "message", warning.message.c_str());
+                yyjson_mut_obj_add_str(doc, entry, "kind", warning_kind_name(warning.kind));
+                yyjson_mut_arr_add_val(warning_list, entry);
             }
             yyjson_mut_obj_add_val(doc, item, "warnings", warning_list);
             yyjson_mut_val* records = yyjson_mut_arr(doc);
@@ -253,13 +276,13 @@ struct Cache {
         char* written = yyjson_mut_write(doc, 0, &length);
         yyjson_mut_doc_free(doc);
         if (!written) {
-            warnings.push_back({path_to_utf8(file), "Could not encode the usage cache"});
+            warnings.push_back({path_to_utf8(file), "Could not encode the usage cache", WarningKind::Cache});
             return;
         }
         std::string write_error;
         const bool saved = write_file_atomic(file, std::string_view(written, length), write_error);
         std::free(written);
-        if (!saved) warnings.push_back({path_to_utf8(file), "Could not write the usage cache"});
+        if (!saved) warnings.push_back({path_to_utf8(file), "Could not write the usage cache", WarningKind::Cache});
     }
 };
 
@@ -278,11 +301,12 @@ LoadOutput load_usage(const LoadOptions& options) {
             if (loaded_prices)
                 output.used_price_file = true;
             else
-                output.warnings.push_back({path_to_utf8(prices), "Ignoring price snapshot: " + price_error});
+                output.warnings.push_back(
+                    {path_to_utf8(prices), "Ignoring price snapshot: " + price_error, WarningKind::Info});
         }
     }
     if (!loaded_prices && !output.prices.load_embedded()) {
-        output.warnings.push_back({"", "Embedded price snapshot could not be read"});
+        output.warnings.push_back({"", "Embedded price snapshot could not be read", WarningKind::Info});
     }
 
     const auto stop_requested = [&] { return options.cancel && options.cancel->load(std::memory_order_relaxed); };
@@ -447,7 +471,6 @@ LoadOutput load_usage(const LoadOptions& options) {
                             warning.path = path_to_utf8(file.path);
                             warning.message = ex.what();
                             warning.kind = WarningKind::Failed;
-                            warning.kind_set = true;
                             warning.source = file.source;
                             warning.source_set = true;
                             piece.unread = true;
@@ -488,7 +511,6 @@ LoadOutput load_usage(const LoadOptions& options) {
                 raw[slot].insert(raw[slot].end(), std::make_move_iterator(piece.records.begin()),
                                  std::make_move_iterator(piece.records.end()));
                 for (auto& warning : piece.warnings) {
-                    classify_warning(warning);
                     if (!warning.source_set) {
                         warning.source = discovered.files[static_cast<std::size_t>(index)].source;
                         warning.source_set = true;
@@ -515,7 +537,7 @@ LoadOutput load_usage(const LoadOptions& options) {
             try {
                 options.on_snapshot(view, output.prices, output.scan, update);
             } catch (const std::exception& ex) {
-                output.warnings.push_back({"", ex.what()});
+                output.warnings.push_back({"", ex.what(), WarningKind::Info});
             }
         };
 
@@ -581,7 +603,6 @@ LoadOutput load_usage(const LoadOptions& options) {
     } catch (const std::exception& ex) {
         note_scan_exception(output.scan, output.warnings, ex.what());
     }
-    for (auto& warning : output.warnings) classify_warning(warning);
     output.scan.total_ms =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
     return output;

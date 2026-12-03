@@ -102,32 +102,19 @@ std::int64_t prompt_tokens(const UsageRecord& record);
 // Failed: the scan itself threw. Cache: a cache read or write problem. Info: anything else.
 enum class WarningKind { Skipped, Partial, Failed, Cache, Info };
 
-inline WarningKind infer_warning_kind(std::string_view message) {
-    auto has = [&](const char* needle) { return message.find(needle) != std::string_view::npos; };
-    if (has("dropped ") || has("ended early") || has("truncated zstd")) return WarningKind::Partial;
-    if (has("usage cache") || has("cache folder")) return WarningKind::Cache;
-    if (has("Skipped") || has("skipped") || has("Could not open") || has("Could not read file") ||
-        has("Could not decompress") || has("unreadable") || has("unsupported") || has("overflowed")) {
-        return WarningKind::Skipped;
-    }
-    return WarningKind::Info;
-}
-
+// The code that creates a warning sets its kind; nothing reads the message text to decide behavior.
+// There is no two-argument constructor, so {path, message} without a kind does not compile.
 struct Warning {
+    Warning() = default;
+    Warning(std::string path_in, std::string message_in, WarningKind kind_in)
+        : path(std::move(path_in)), message(std::move(message_in)), kind(kind_in) {}
+
     std::string path;
     std::string message;
     WarningKind kind = WarningKind::Info;
-    bool kind_set = false;
     Source source = Source::Claude;
     bool source_set = false;
 };
-
-inline void classify_warning(Warning& warning) {
-    if (!warning.kind_set) {
-        warning.kind = infer_warning_kind(warning.message);
-        warning.kind_set = true;
-    }
-}
 
 enum class SourceStatus { NoHome, FolderMissing, NoLogs, Ok };
 
@@ -597,7 +584,6 @@ inline void note_scan_exception(ScanStats& scan, std::vector<Warning>& warnings,
     Warning warning;
     warning.message = std::string(what);
     warning.kind = WarningKind::Failed;
-    warning.kind_set = true;
     warnings.push_back(std::move(warning));
     scan.failed = true;
 }
