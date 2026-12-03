@@ -68,6 +68,14 @@ python3 scripts/check_privacy.py  # prints "privacy scan ok"
 python3 scripts/check_layers.py   # prints "layer check ok"
 ```
 
+Linux, sanitizer build (GCC or Clang; includes vendored yyjson and zstd; UBSan errors are fatal):
+
+```sh
+cmake -S . -B build-sanitize -G Ninja -DBURNDOT_SANITIZE=ON
+cmake --build build-sanitize
+ctest --test-dir build-sanitize --output-on-failure
+```
+
 Linux, core library and the tests that do not call the price client, on a machine without libcurl:
 
 ```sh
