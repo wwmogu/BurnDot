@@ -222,6 +222,25 @@ TEST(hide_slide_ends_exactly_on_the_target_and_hides) {
     CHECK(step.effects.hide_timer == TimerOp::Keep);
 }
 
+TEST(the_tucked_face_shows_from_the_start_of_a_hide_slide_until_the_reveal) {
+    const auto shown = docked_right();
+    CHECK(!burndot::ball_tucked(shown));
+    const auto sliding = burndot::hide_elapsed(shown, idle_at(shown), hide_spot(shown)).state;
+    CHECK(burndot::ball_tucked(sliding));
+    const auto hidden = run_slide(sliding, idle_at(shown)).state;
+    CHECK(burndot::ball_tucked(hidden));
+    // The reveal repaints at once, before its slide moves the window, and shows the full face.
+    const auto reveal = burndot::pointer_entered(hidden, idle_at(hidden));
+    CHECK(reveal.effects.repaint);
+    CHECK(!burndot::ball_tucked(reveal.state));
+    // A hover during the hide slide turns it round, with the full face.
+    CHECK(!burndot::ball_tucked(burndot::pointer_entered(sliding, idle_at(shown)).state));
+    // Without animation the ball jumps and is tucked at once.
+    auto still = idle_at(shown);
+    still.animate = false;
+    CHECK(burndot::ball_tucked(burndot::hide_elapsed(shown, still, hide_spot(shown)).state));
+}
+
 TEST(show_slide_end_saves_the_position_and_rearms_hiding) {
     const auto hidden = hidden_right();
     const auto start = burndot::show_requested(hidden, idle_at(hidden));

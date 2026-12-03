@@ -24,7 +24,7 @@ inline TextFormats create_text_formats(IDWriteFactory* factory, const wchar_t* f
         if (*format) (*format)->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
     };
     make(15.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, &out.ball);
-    make(9.0f, DWRITE_FONT_WEIGHT_NORMAL, &out.ball_caption);
+    make(10.0f, DWRITE_FONT_WEIGHT_NORMAL, &out.ball_caption);
     make(18.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, &out.title);
     make(28.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, &out.hero);
     make(13.0f, DWRITE_FONT_WEIGHT_NORMAL, &out.body);

@@ -215,6 +215,8 @@ void paint_ball() {
     rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
     rt->Clear(D2D1::ColorF(0, 0, 0, 0));
     prepare_card();
+    g.panel_model.ball_tucked = burndot::ball_tucked(g.ball_state);
+    g.panel_model.ball_tucked_edge = g.ball_state.spot.edge;
     const burndot::PanelModel& model = g.panel_model;
     ui::BallWindow::paint(*rt, model, g.ball_font, g.ball_caption_font, ui::ball_value_text(model),
                           trw(model.ball_caption_key));

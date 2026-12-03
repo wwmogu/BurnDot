@@ -127,6 +127,9 @@ TEST(no_logs_and_a_failed_scan_choose_the_ball_face) {
     input.have_update = true;
     model = burndot::build_panel_model(input);
     CHECK(model.ball == burndot::BallVisual::Failed);
+    CHECK(model.show_caption);
+    CHECK_EQ(std::string(model.ball_caption_key), "capFailed");
+    CHECK(!model.ball_tucked);
     CHECK(!model.notices.empty());
     CHECK(model.notices[0].kind == burndot::NoticeKind::ScanFailed);
 

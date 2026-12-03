@@ -170,6 +170,7 @@ const Line kLines[] = {
     {"capToday", "today", "今天"},
     {"capWeek", "week", "本周"},
     {"capTokens", "tokens", "令牌"},
+    {"capFailed", "failed", "失败"},
     {"noLogs", "no logs", "无日志"},
     {"folderMissing", "Folder not found", "未找到文件夹"},
     {"noLogsYet", "No logs yet", "暂无日志"},
@@ -224,12 +225,13 @@ bool i18n_localized(std::string_view id) {
 
 std::span<const char* const> panel_string_ids() {
     static const char* ids[] = {
-        "capToday",    "capWeek",     "capTokens",   "noLogs",       "folderMissing", "noLogsYet",       "noAgentLogs",
-        "showFolders", "noPrice",     "partialTag",  "est",          "moreModels",    "dshEstimateLine", "segAuto",
-        "segTable",    "segLogged",   "partialLogs", "skippedCount", "unpricedCount", "scanFailedKeep",  "noUsage",
-        "notSaving",   "statusLabel", "statusOk",    "statusNoHome", "statusMissing", "statusNoLogs",    "today",
-        "week",        "month",       "moreRanges",  "details",      "refresh",       "settings",        "close",
-        "chart",       "input",       "output",      "cacheRead",    "cacheWrite",    "footer",          "unpriced"};
+        "capToday",    "capWeek",     "capTokens",   "capFailed",   "noLogs",       "folderMissing", "noLogsYet",
+        "noAgentLogs", "showFolders", "noPrice",     "partialTag",  "est",          "moreModels",    "dshEstimateLine",
+        "segAuto",     "segTable",    "segLogged",   "partialLogs", "skippedCount", "unpricedCount", "scanFailedKeep",
+        "noUsage",     "notSaving",   "statusLabel", "statusOk",    "statusNoHome", "statusMissing", "statusNoLogs",
+        "today",       "week",        "month",       "moreRanges",  "details",      "refresh",       "settings",
+        "close",       "chart",       "input",       "output",      "cacheRead",    "cacheWrite",    "footer",
+        "unpriced"};
     return ids;
 }
 

@@ -28,6 +28,10 @@ struct BallState {
     int anim_y1 = 0;
 };
 
+// Whether the ball shows its tucked face: it is half hidden, or sliding there. A slide back out
+// shows the full face from its first frame.
+inline bool ball_tucked(const BallState& state) { return state.hidden || (state.animating && state.anim_hide); }
+
 // What the window layer knows when an event happens.
 struct BallInput {
     bool hovering = false;     // the pointer is over the ball

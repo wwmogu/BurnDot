@@ -69,7 +69,7 @@ TEST(builtin_skin_is_the_bite_palette_with_the_current_sizes) {
     CHECK(skin.style == burndot::SkinStyle::Smooth);
     CHECK_EQ(skin.metrics.card_radius, 16.f);
     CHECK_EQ(skin.metrics.control_radius, 6.f);
-    CHECK_EQ(skin.metrics.ball_rim_width, 2.5f);
+    CHECK_EQ(skin.metrics.ball_rim_width, 1.f);
 }
 
 TEST(contrast_ratio_follows_wcag) {
@@ -90,6 +90,8 @@ TEST(builtin_text_meets_wcag_aa_in_both_themes) {
         }
         // A selected pill or segment is filled with the accent and labelled in the surface colour.
         CHECK(burndot::contrast_ratio(p[SkinRole::Surface], p[SkinRole::Accent]) >= 4.5);
+        // The ball draws a failed scan's "!" in the error colour on the surface.
+        CHECK(burndot::contrast_ratio(p[SkinRole::Error], p[SkinRole::Surface]) >= 4.5);
     }
 }
 

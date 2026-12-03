@@ -17,8 +17,8 @@ namespace burndot {
 // Semantic colour roles. The skin design names them surface, surfaceRaised, border, ink, inkMuted,
 // accent, focus, chartBar, success, warning, error and source.{claude,codex,grok,pi,dsh}.
 enum class SkinRole : std::uint8_t {
-    Surface,        // card and dialog background; text on a selected control
-    SurfaceRaised,  // the ball face
+    Surface,        // card, dialog and ball background; text on a selected control
+    SurfaceRaised,  // native edit, list and static fields
     Border,         // card outline, control outlines, tracks, separators
     Ink,            // primary text
     InkMuted,       // secondary text
@@ -53,11 +53,11 @@ struct SkinPalette {
 };
 
 // Sizes in DIPs. The file format will take whole DIPs (cardRadius 0-16, controlRadius 0-8,
-// ballRimWidth 1-3); the built-in skin keeps today's 2.5 DIP ball rim, so the values are float.
+// ballRimWidth 1-3); the painters take them as float.
 struct SkinMetrics {
     float card_radius = 0;     // cardRadius: the card body and its shadow
     float control_radius = 0;  // controlRadius: buttons, pills, segments
-    float ball_rim_width = 0;  // ballRimWidth: the ring around the ball
+    float ball_rim_width = 0;  // ballRimWidth: the hairline around the ball
 };
 
 struct Skin {
@@ -105,7 +105,7 @@ inline constexpr Skin builtin_skin() {
     light.set(SkinRole::SourceGrok, 0x6858A3);
     light.set(SkinRole::SourcePi, 0x35718C);
     light.set(SkinRole::SourceDsh, 0x965476);
-    skin.metrics = {16, 6, 2.5f};
+    skin.metrics = {16, 6, 1};
     return skin;
 }
 
