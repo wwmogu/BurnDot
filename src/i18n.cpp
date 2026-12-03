@@ -232,6 +232,9 @@ const Line kLines[] = {
     {"segTable", "Price table", "按价格表"},
     {"segLogged", "Logged only", "仅日志"},
     {"partialLogs", "{n} logs were only partly read", "{n} 个日志只读取了一部分"},
+    {"attnUnpricedOne", "Estimate incomplete: 1 model has no price", "估算不完整：1 个模型没有价格"},
+    {"attnUnpriced", "Estimate incomplete: {n} models have no price", "估算不完整：{n} 个模型没有价格"},
+    {"attnPartial", "Some logs were only partly read", "部分日志只读取了一部分"},
     {"skippedCount", "{n} logs were skipped", "{n} 个日志被跳过"},
     {"unpricedCount", "{n} models have no price. Their cost shows as $0.", "{n} 个模型没有价格，费用显示为 $0。"},
     {"scanFailedKeep", "Scan failed. Showing earlier numbers.", "扫描失败，显示的是之前的数据。"},
@@ -274,15 +277,15 @@ bool i18n_localized(std::string_view id) {
 
 std::span<const char* const> panel_string_ids() {
     static const char* ids[] = {
-        "capToday",     "capWeek",         "capTokens",      "capFailed",    "noLogs",     "folderMissing",
-        "noLogsYet",    "noAgentLogs",     "showFolders",    "noPrice",      "partialTag", "est",
-        "moreModels",   "dshEstimateLine", "segAuto",        "segTable",     "segLogged",  "partialLogs",
-        "skippedCount", "unpricedCount",   "scanFailedKeep", "noUsage",      "notSaving",  "statusLabel",
-        "statusOk",     "statusNoHome",    "statusMissing",  "statusNoLogs", "today",      "week",
-        "month",        "moreRanges",      "details",        "refresh",      "settings",   "close",
-        "chart",        "input",           "output",         "cacheRead",    "cacheWrite", "footer",
-        "unpriced",     "tokenShare",      "inactiveCount",  "costMode",     "refreshing", "updated",
-        "paceAbove",    "paceNear",        "paceBelow"};
+        "capToday",     "capWeek",         "capTokens",      "capFailed",       "noLogs",       "folderMissing",
+        "noLogsYet",    "noAgentLogs",     "showFolders",    "noPrice",         "partialTag",   "est",
+        "moreModels",   "dshEstimateLine", "segAuto",        "segTable",        "segLogged",    "partialLogs",
+        "skippedCount", "unpricedCount",   "scanFailedKeep", "noUsage",         "notSaving",    "statusLabel",
+        "statusOk",     "statusNoHome",    "statusMissing",  "statusNoLogs",    "today",        "week",
+        "month",        "moreRanges",      "details",        "refresh",         "settings",     "close",
+        "chart",        "input",           "output",         "cacheRead",       "cacheWrite",   "footer",
+        "unpriced",     "tokenShare",      "inactiveCount",  "costMode",        "refreshing",   "updated",
+        "paceAbove",    "paceNear",        "paceBelow",      "attnUnpricedOne", "attnUnpriced", "attnPartial"};
     return ids;
 }
 

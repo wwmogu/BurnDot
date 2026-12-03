@@ -109,7 +109,7 @@ PanelModel build_panel_model(const PanelModelInput& input) {
         model.ball_caption_key = "capToday";
 
     const SummaryBucket& face_bucket = input.face == BallFace::WeekCost ? input.week : input.today;
-    bool attention = !readout.unpriced.empty();
+    model.ball_unpriced = readout.unpriced_count;
     for (const auto& agent : face_bucket.agents) {
         if (!masked(input.source_mask, agent.source)) continue;
         for (const auto& breakdown : agent.model_breakdowns) {
@@ -118,8 +118,9 @@ PanelModel build_panel_model(const PanelModelInput& input) {
     }
     for (const auto& warning : input.warnings) {
         if (!warning.source_set || !masked(input.source_mask, warning.source)) continue;
-        if (warning.kind == WarningKind::Partial || warning.kind == WarningKind::Failed) attention = true;
+        if (warning.kind == WarningKind::Partial || warning.kind == WarningKind::Failed) model.ball_partial = true;
     }
+    const bool attention = model.ball_unpriced > 0 || model.ball_partial;
 
     if (input.face != BallFace::WeekCost) {
         const PaceMetric metric = input.face == BallFace::TodayTokens ? PaceMetric::Tokens : PaceMetric::Cost;
@@ -211,8 +212,24 @@ std::vector<int> token_share_widths(const std::vector<std::int64_t>& tokens, int
 std::string ball_sentence(const PanelModel& model, std::string_view language, std::string_view value,
                           std::string_view age) {
     const char* const dot = " · ";
-    std::string text = tr(language, model.show_caption ? model.ball_caption_key : "capToday");
-    if (!text.empty() && text.front() >= 'a' && text.front() <= 'z') text.front() -= 'a' - 'A';
+    std::string text;
+    // The Attention sign has no words on the ball; its cause comes first in the tooltip and the name.
+    if (model.ball == BallVisual::Attention) {
+        if (model.ball_unpriced > 0) {
+            std::string cause = tr(language, model.ball_unpriced == 1 ? "attnUnpricedOne" : "attnUnpriced");
+            const auto at = cause.find("{n}");
+            if (at != std::string::npos) cause.replace(at, 3, std::to_string(model.ball_unpriced));
+            text += cause;
+            text += dot;
+        }
+        if (model.ball_partial) {
+            text += tr(language, "attnPartial");
+            text += dot;
+        }
+    }
+    std::string head = tr(language, model.show_caption ? model.ball_caption_key : "capToday");
+    if (!head.empty() && head.front() >= 'a' && head.front() <= 'z') head.front() -= 'a' - 'A';
+    text += head;
     text += dot;
     text += value;
     if (!model.ball_show_tokens && model.ball != BallVisual::Scanning && model.ball != BallVisual::Failed &&

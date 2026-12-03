@@ -138,7 +138,9 @@ inline BallSpot half_hide_ball(WorkArea work, BallSpot spot, int size) {
     return spot;
 }
 
-// Open the panel on the side of the ball that has room, then clamp it.
+// Open the panel on the side of the ball that has room, then clamp it. Vertically the panel hangs from
+// the ball's top when the ball is in the upper half of the work area and stands on its bottom otherwise,
+// so a change of panel height moves only the edge away from the ball.
 inline Placement place_panel(WorkArea work, int ball_x, int ball_y, int ball_size, int panel_w, int panel_h, int gap) {
     const int limit_w = std::max(work.width(), 1);
     const int limit_h = std::max(work.height(), 1);
@@ -152,7 +154,8 @@ inline Placement place_panel(WorkArea work, int ball_x, int ball_y, int ball_siz
         x = ball_x - gap - fit_w;
     else
         x = ball_x + ball_size + gap;
-    const int y = ball_y + ball_size / 2 - fit_h / 2;
+    const bool upper = ball_y + ball_size / 2 < work.top + limit_h / 2;
+    const int y = upper ? ball_y : ball_y + ball_size - fit_h;
     Placement placed = clamp_outer(work, x, y, fit_w, fit_h);
     placed.shrunk = shrunk;
     return placed;

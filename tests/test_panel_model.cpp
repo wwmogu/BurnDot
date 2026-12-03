@@ -255,3 +255,38 @@ TEST(a_row_is_inactive_without_tokens_or_cost) {
     row.cost = 0.01;
     CHECK(burndot::row_active(row));
 }
+
+TEST(the_ball_sentence_starts_with_the_cause_of_the_attention_sign) {
+    auto input = sample();
+    burndot::ModelBreakdown mystery;
+    mystery.model_name = "mystery-model";
+    mystery.input_tokens = 8;
+    mystery.missing_pricing = true;
+    input.today.agents[0].model_breakdowns.push_back(mystery);
+    auto model = burndot::build_panel_model(input);
+    CHECK(model.ball == burndot::BallVisual::Attention);
+    CHECK_EQ(model.ball_unpriced, 1);
+    CHECK(!model.ball_partial);
+    CHECK_EQ(burndot::ball_sentence(model, "en", "$1.50", "1m").rfind("Estimate incomplete: 1 model has no price · ", 0),
+             0u);
+    CHECK_EQ(burndot::ball_sentence(model, "zh", "$1.50", "1m").rfind("估算不完整：1 个模型没有价格 · ", 0), 0u);
+
+    mystery.model_name = "other-model";
+    input.today.agents[0].model_breakdowns.push_back(mystery);
+    burndot::Warning torn;
+    torn.kind = burndot::WarningKind::Partial;
+    torn.source = burndot::Source::Claude;
+    torn.source_set = true;
+    input.warnings.push_back(torn);
+    model = burndot::build_panel_model(input);
+    CHECK_EQ(model.ball_unpriced, 2);
+    CHECK(model.ball_partial);
+    const std::string both = burndot::ball_sentence(model, "en", "$1.50", "1m");
+    CHECK_EQ(both.rfind("Estimate incomplete: 2 models have no price · Some logs were only partly read · Today · ", 0),
+             0u);
+
+    // Without the sign, nothing is added in front.
+    const auto plain = burndot::build_panel_model(sample());
+    CHECK(plain.ball != burndot::BallVisual::Attention);
+    CHECK_EQ(burndot::ball_sentence(plain, "en", "$1.50", "1m").rfind("Today · ", 0), 0u);
+}

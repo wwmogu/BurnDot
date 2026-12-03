@@ -17,7 +17,9 @@
 // inactive-open (the same, listed), more-period (Last 30 days picked from More), cost-mode (Logged
 // only), tiny-share (a source under 1%), unpriced (a model without a price, and skipped logs), long
 // (the longest labels and notices, DeepSeek expanded and the inactive sources listed) and compact (a
-// short screen: the rows scroll). cost-mode and inactive-open draw the keyboard focus ring on the
+// short screen: the rows scroll), stable-today and stable-empty-today (Today keeping this week's height).
+// Each card keeps its unexpanded height, as the app does, so an open row scrolls the rows.
+// cost-mode and inactive-open draw the keyboard focus ring on the
 // control they show, and row-expanded the chart's tip for the day under the mouse. periods-today-week,
 // periods-week-month, periods-month-more, rows-hover-focus, inactive-hover-focus, compact-hover-focus and
 // header-hover-focus each show a hover ring next to a focus ring on a neighbouring control. Ball-only
@@ -30,10 +32,11 @@
 // contrast mode changes the colours, exactly as it does in the app.
 // Last, a few scenes are drawn with the example skin file (docs/examples/skins/pixel/skin.json) loaded through the
 // local skin store, and the run fails unless each picture is byte-identical to the built-in Pixel one (see
-// example_skin_pass).
+// example_skin_pass). Then the Settings control kit draws a sample page (see kit_pass).
 
 #include "ball_window.hpp"
 #include "brush_cache.hpp"
+#include "control_kit.hpp"
 #include "panel_paint.hpp"
 #include "text_formats.hpp"
 #include "theme.hpp"
@@ -94,6 +97,9 @@ struct Scene {
     bool ball_only = false;  // Draw only the ball.
     bool tucked = false;     // The ball is half hidden at `edge`.
     burndot::ScreenEdge edge = burndot::ScreenEdge::Right;
+    // The height the card keeps across periods: this scene's own natural height (as the app measures it
+    // over Today, Week and Month) when null, else the natural height of the scene named here.
+    const char* height_of = nullptr;
 };
 
 burndot::AgentUsage agent(burndot::Source source, std::vector<std::pair<const char*, std::int64_t>> models,
@@ -311,6 +317,18 @@ std::vector<Scene> scenes() {
     compact.avail_dip = 420;
     out.push_back(compact);
 
+    // Today is shorter than this week (many-rows) and keeps the week's height: space under the rows,
+    // the tabs and the footer where they were. (row-expanded shows an open row scrolling the rows.)
+    Scene stable_today{"stable-today", many.input};
+    stable_today.input.viewed = many.input.today;
+    stable_today.period = burndot::PanelPeriod::Today;
+    stable_today.chart = true;
+    stable_today.height_of = "many-rows";
+    out.push_back(stable_today);
+    Scene stable_empty{"stable-empty-today", quiet.input};
+    stable_empty.period = burndot::PanelPeriod::Today;
+    stable_empty.height_of = "many-rows";
+    out.push_back(stable_empty);
     // Hover and focus on neighbours at once: one control under the mouse while the next one has the
     // keyboard focus. The three period scenes cover every adjacent pair of segments.
     using Hit = burndot::PanelHit;
@@ -428,7 +446,7 @@ bool review_scene(std::string_view name) {
 // The scenes also drawn at 125%, 175% and 200%, in both skins and both palettes, to review how the
 // drawing snaps to device pixels at fractional and high scales. Every scene is drawn in English; `zh` adds
 // the card in Chinese. Balls: the cost face, the tokens face, a scan, a failed scan, a tucked ball and the
-// attention ring. Cards: rows, chips, the chart, notices and an open row (unpriced), the chart's day tip
+// Attention dot. Cards: rows, chips, the chart, notices and an open row (unpriced), the chart's day tip
 // (row-expanded), hover and focus rings on rows (rows-hover-focus), scrolling rows with their scroll bar
 // (compact-hover-focus) and hover and focus rings around the header's icon buttons (header-hover-focus).
 struct ExtraScaleScene {
@@ -463,9 +481,18 @@ const ExtraScaleScene* extra_scale_scene(std::string_view name) {
     return nullptr;
 }
 
-// Matches prepare_card in app_card.cpp.
+// Matches prepare_card in app_card.cpp: the card keeps the tallest natural height of the periods.
 burndot::PanelLayout card_layout(const burndot::PanelModel& model, const Scene& scene) {
-    return burndot::layout_panel(model, scene.expanded, scene.avail_dip, scene.inactive_open);
+    int fixed = burndot::layout_panel(model, -1, scene.avail_dip, scene.inactive_open).height;
+    if (scene.height_of) {
+        for (const auto& other : scenes()) {
+            if (std::string_view(other.name) != scene.height_of) continue;
+            const auto tall = burndot::build_panel_model(other.input);
+            fixed = burndot::layout_panel(tall, -1, scene.avail_dip, other.inactive_open).height;
+        }
+    }
+    fixed = burndot::stable_card_height({fixed}, scene.avail_dip);
+    return burndot::layout_panel(model, scene.expanded, scene.avail_dip, scene.inactive_open, fixed);
 }
 
 struct Renderer {
@@ -646,6 +673,232 @@ int pixel_text_release_pass() {
     return 1;
 }
 
+// ---- The Settings control kit (ui/control_kit.*) ----
+//
+// A sample Settings page with every control of the kit, drawn through the kit's own painter, as
+// kit-<top|scrolled>-<language>-<percent>[-pixel]-<dark|light>.png at 100%, 150% and 200%. "top" shows the
+// first rows with the keyboard focus on the language control and the mouse over the theme menu; "scrolled"
+// is scrolled to the end with the focus on the Pixel tile (chosen with the Right arrow from BITE) and the
+// mouse over the scroll bar. The page's accessible items (what Narrator reads) are written to
+// kit-access-<language>.txt.
+
+std::wstring kit_text(const char* language, const char* key) { return ui::widen(ui::ui_string(language, key)); }
+
+// A swatch of a skin's palette for the sample tiles: its surface, a ball with its rim and an accent bar.
+void skin_swatch(ID2D1RenderTarget& rt, D2D1_RECT_F r, const burndot::Skin& skin) {
+    const auto& palette = ui::theme::light() ? skin.light : skin.dark;
+    Com<ID2D1SolidColorBrush> brush;
+    if (FAILED(rt.CreateSolidColorBrush(D2D1::ColorF(palette[burndot::SkinRole::Surface]), brush.put()))) return;
+    rt.FillRectangle(r, brush.p);
+    const float d = std::min(r.right - r.left, r.bottom - r.top) * 0.6f;
+    const D2D1_POINT_2F center{r.left + (r.right - r.left) * 0.35f, (r.top + r.bottom) / 2};
+    brush->SetColor(D2D1::ColorF(palette[burndot::SkinRole::BallRim]));
+    rt.FillEllipse(D2D1::Ellipse(center, d / 2, d / 2), brush.p);
+    brush->SetColor(D2D1::ColorF(palette[burndot::SkinRole::SurfaceRaised]));
+    rt.FillEllipse(D2D1::Ellipse(center, d / 2 - 2, d / 2 - 2), brush.p);
+    brush->SetColor(D2D1::ColorF(palette[burndot::SkinRole::Accent]));
+    rt.FillRectangle({center.x + d / 2 + 8, center.y - 3, r.right - 8, center.y + 3}, brush.p);
+}
+
+constexpr int kKitWidth = 640, kKitHeight = 480;
+enum KitId {
+    kNavBase = 1,  // four pages
+    kLanguage = 10,
+    kTheme,
+    kWeek,
+    kOnTop,
+    kHolidays,
+    kOpacity,
+    kTileBase = 20,  // three tiles
+    kBrowse = 30,
+    kPrices,
+    kClose,
+    kHeaderBase = 40,
+};
+
+ui::kit::Page kit_page(const char* language) {
+    using burndot::KitKind;
+    ui::kit::Page page;
+    const auto add = [&](KitKind kind, int id, burndot::DipRect rect, std::wstring text) -> ui::kit::Control& {
+        ui::kit::Control c;
+        c.kind = kind;
+        c.id = id;
+        c.rect = rect;
+        c.text = std::move(text);
+        page.controls.push_back(std::move(c));
+        return page.controls.back();
+    };
+    const auto caption = [&](burndot::DipRect rect, const char* key, bool muted = false) {
+        page.captions.push_back({rect, kit_text(language, key), muted, true});
+    };
+    // The navigation list, fixed on the left.
+    const char* pages[] = {"groupGeneral", "groupBall", "groupCost", "groupData"};
+    for (int i = 0; i < 4; ++i) {
+        auto& nav = add(KitKind::NavItem, kNavBase + i, {12, 16 + i * 36, 144, 32}, kit_text(language, pages[i]));
+        nav.scrolls = false;
+        nav.group = 1;
+        nav.value = i == 0 ? 1 : 0;
+    }
+    page.viewport = {168, 0, kKitWidth - 168, kKitHeight - 56};
+    const int x = 192, w = 424, field = x + 200, field_w = 224;
+    int header = 0;
+    add(KitKind::Header, kHeaderBase + header++, {x, 16, w, 28}, kit_text(language, "groupGeneral"));
+    caption({x, 56, 190, 32}, "language");
+    auto& lang = add(KitKind::Segmented, kLanguage, {field, 56, field_w, 32}, {});
+    lang.name = kit_text(language, "language");
+    lang.options = {kit_text(language, "english"), kit_text(language, "chinese")};
+    lang.value = std::string_view(language) == "zh" ? 1 : 0;
+    caption({x, 100, 190, 32}, "theme");
+    auto& theme = add(KitKind::MenuButton, kTheme, {field, 100, field_w, 32}, {});
+    theme.name = kit_text(language, "theme");
+    theme.options = {kit_text(language, "themeSystem"), kit_text(language, "themeDark"),
+                     kit_text(language, "themeLight")};
+    caption({x, 144, 190, 32}, "weekStarts");
+    auto& week = add(KitKind::Segmented, kWeek, {field, 144, field_w, 32}, {});
+    week.name = kit_text(language, "weekStarts");
+    week.options = {kit_text(language, "monday"), kit_text(language, "sunday")};
+    add(KitKind::Header, kHeaderBase + header++, {x, 196, w, 28}, kit_text(language, "groupBall"));
+    add(KitKind::Toggle, kOnTop, {x, 236, w, 32}, kit_text(language, "alwaysOnTop")).value = 1;
+    add(KitKind::Toggle, kHolidays, {x, 276, w, 32}, kit_text(language, "excludeHolidays"));
+    caption({x, 320, 190, 32}, "opacity");
+    auto& opacity = add(KitKind::Slider, kOpacity, {field, 320, field_w, 32}, {});
+    opacity.name = kit_text(language, "opacity");
+    opacity.range = {40, 100, 5};
+    opacity.value = 70;
+    opacity.value_text = L"70 %";
+    add(KitKind::Header, kHeaderBase + header++, {x, 372, w, 28}, kit_text(language, "skin"));
+    const struct {
+        const char* key;
+        burndot::Skin skin;
+    } tiles[] = {{"skinBite", burndot::builtin_skin()}, {"skinPixel", burndot::pixel_skin()}, {"skin", {}}};
+    for (int i = 0; i < 3; ++i) {
+        auto& tile = add(KitKind::Tile, kTileBase + i, {x + i * 146, 412, 132, 120}, kit_text(language, tiles[i].key));
+        tile.group = 2;
+        tile.value = i == 0 ? 1 : 0;
+        if (i < 2) {
+            const burndot::Skin skin = tiles[i].skin;
+            tile.preview = [skin](ID2D1RenderTarget& rt, D2D1_RECT_F r) { skin_swatch(rt, r, skin); };
+        } else {
+            // A local skin that does not load: no preview, and the reason in the Error role.
+            tile.text = L"retro";
+            burndot::SkinLoadError error;
+            error.store = burndot::SkinStoreError::NotFound;
+            error.path = "skins/retro/skin.json";
+            tile.note = ui::widen(burndot::skin_load_error_text(language, "retro", error));
+            tile.note_is_error = true;
+        }
+    }
+    add(KitKind::Header, kHeaderBase + header++, {x, 552, w, 28}, kit_text(language, "groupData"));
+    caption({x, 592, 290, 32}, "notSaving", true);
+    add(KitKind::Button, kBrowse, {x + w - 124, 592, 124, 32}, kit_text(language, "browse"));
+    add(KitKind::Button, kPrices, {x, 636, 180, 32}, kit_text(language, "updatePrices")).enabled = false;
+    auto& close = add(KitKind::Button, kClose, {kKitWidth - 16 - 104, kKitHeight - 44, 104, 32},
+                      kit_text(language, "close"));
+    close.scrolls = false;
+    page.relayout();
+    return page;
+}
+
+// Draws the page in the window's surface colour with a divider right of the navigation list.
+void paint_kit(ID2D1RenderTarget& rt, const ui::kit::Page& page, const ui::kit::Fonts& fonts,
+               ui::PixelText& pixel_text, bool chinese) {
+    ui::Canvas c(&rt);
+    c.fill(D2D1::RectF(0, 0, kKitWidth, kKitHeight), ui::Role::Surface);
+    c.fill(D2D1::RectF(167, 0, 168, kKitHeight), ui::Role::Border);
+    c.fill(D2D1::RectF(168, kKitHeight - 56, kKitWidth, kKitHeight - 55), ui::Role::Border);
+    page.paint(rt, fonts, &pixel_text, chinese);
+}
+
+const char* access_role_name(long role) {
+    switch (role) {
+        case ROLE_SYSTEM_CHECKBUTTON:
+            return "check button";
+        case ROLE_SYSTEM_COMBOBOX:
+            return "combo box";
+        case ROLE_SYSTEM_BUTTONMENU:
+            return "menu button";
+        case ROLE_SYSTEM_SLIDER:
+            return "slider";
+        case ROLE_SYSTEM_PAGETAB:
+            return "tab";
+        case ROLE_SYSTEM_RADIOBUTTON:
+            return "radio button";
+        case ROLE_SYSTEM_PUSHBUTTON:
+            return "button";
+        case ROLE_SYSTEM_STATICTEXT:
+            return "text";
+        default:
+            return "other";
+    }
+}
+
+bool write_kit_access(const std::filesystem::path& file, const ui::kit::Page& page) {
+    std::ofstream out(file, std::ios::binary);
+    if (!out) return false;
+    for (const auto& item : page.access()) {
+        std::string states;
+        const std::pair<long, const char*> flags[] = {
+            {STATE_SYSTEM_CHECKED, " checked"},     {STATE_SYSTEM_SELECTED, " selected"},
+            {STATE_SYSTEM_COLLAPSED, " collapsed"}, {STATE_SYSTEM_HASPOPUP, " has-popup"},
+            {STATE_SYSTEM_UNAVAILABLE, " unavailable"}, {STATE_SYSTEM_OFFSCREEN, " offscreen"}};
+        for (const auto& [flag, word] : flags)
+            if (item.state & flag) states += word;
+        if (item.focused) states += " focused";
+        out << access_role_name(item.role) << " | " << ui::narrow(item.name) << " | " << ui::narrow(item.value)
+            << " |" << states << "\n";
+    }
+    return static_cast<bool>(out);
+}
+
+int kit_pass(Renderer& renderer, const std::filesystem::path& out_dir, int& written) {
+    int failures = 0;
+    for (const char* language : {"en", "zh"}) {
+        auto formats = ui::create_text_formats(renderer.dwrite.p, ui::theme::family(std::string_view(language) == "zh"));
+        const ui::kit::Fonts fonts{formats.body, formats.strong, formats.detail};
+        for (const auto skin : burndot::kBuiltinSkins) {
+            ui::theme::use_skin(skin);
+            const std::string skin_part = skin == burndot::SkinChoice::Bite ? "" : std::string("-") + burndot::skin_id(skin);
+            for (const bool scrolled : {false, true}) {
+                auto page = kit_page(language);
+                if (!scrolled) {
+                    page.set_focus(kLanguage);
+                    const auto theme = page.on_page(*page.find(kTheme));
+                    page.pointer_move(static_cast<float>(theme.x + 20), static_cast<float>(theme.y + 10));
+                } else {
+                    page.set_focus(kTileBase);
+                    page.key(burndot::KitKey::Right);
+                    page.scroll.scroll_by(page.scroll.maximum());
+                    const auto bar = page.scroll_bar();
+                    page.pointer_move(static_cast<float>(bar.x + 2), static_cast<float>(bar.y + bar.h - 4));
+                }
+                if (!scrolled && skin == burndot::SkinChoice::Bite &&
+                    !write_kit_access(out_dir / (std::string("kit-access-") + language + ".txt"), page)) {
+                    ++failures;
+                    std::fprintf(stderr, "failed: kit-access-%s.txt\n", language);
+                }
+                for (const UINT dpi : {96u, 144u, 192u}) {
+                    for (const bool light : {false, true}) {
+                        ui::theme::use_light(light);
+                        const std::string stem = std::string("kit-") + (scrolled ? "scrolled-" : "top-") + language +
+                                                 "-" + std::to_string(dpi * 100 / 96) + skin_part +
+                                                 (light ? "-light" : "-dark");
+                        const bool ok = renderer.shoot(out_dir / (stem + ".png"), kKitWidth, kKitHeight, dpi,
+                                                       [&](ID2D1RenderTarget& target) {
+                                                           paint_kit(target, page, fonts, renderer.pixel_text,
+                                                                     std::string_view(language) == "zh");
+                                                       });
+                        ok ? ++written : ++failures;
+                        if (!ok) std::fprintf(stderr, "failed: %s\n", stem.c_str());
+                    }
+                }
+            }
+        }
+        ui::release_text_formats(formats);
+    }
+    ui::theme::use_skin(burndot::SkinChoice::Bite);
+    return failures;
+}
+
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
@@ -759,6 +1012,7 @@ int wmain(int argc, wchar_t** argv) {
             ui::release_text_formats(fonts);
         }
         failures += example_skin_pass(renderer, out_dir, written);
+        failures += kit_pass(renderer, out_dir, written);
     }
     failures += pixel_text_release_pass();
     CoUninitialize();
