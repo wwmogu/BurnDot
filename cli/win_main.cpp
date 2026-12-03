@@ -32,6 +32,8 @@ std::string narrow(const wchar_t* text) {
 }  // namespace
 
 int main() {
+    // Same DLL search rule as burndot.exe: System32 only, never the program folder.
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
     int argc = 0;

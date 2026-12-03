@@ -307,6 +307,10 @@ void write_inherited(HANDLE handle, const char* text) {
 }  // namespace app
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
+    // DLLs loaded at run time (COM, WIC, Direct2D helpers) come from System32 only, never from the
+    // folder the zip was extracted to. Imports resolved before WinMain are covered by
+    // /DEPENDENTLOADFLAG in CMakeLists.txt.
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
     int argc = 0;
     LPWSTR* wide = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (wide) LocalFree(wide);
