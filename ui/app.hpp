@@ -186,6 +186,8 @@ void rebuild_fonts();
 
 // app_ball.cpp
 burndot::BallInput ball_input();
+// Whole-monitor rectangles of every monitor except `current`, for the dock-edge checks.
+burndot::MonitorRects other_monitors(HMONITOR current);
 void apply_ball(const burndot::BallStep& step);
 void show_ball_fully();
 void release_ball();

@@ -6,6 +6,7 @@ All notable changes are listed here, newest first. Costs are estimates.
 
 Fixed:
 
+- Windows, several monitors: the floating ball no longer docks on an edge shared with another monitor, where its "hidden" half showed on the other screen. It docks only on outer edges of the desktop; a ball saved on a shared edge comes back undocked, and "Reset position" uses the left edge when the right one is shared.
 - Windows: the floating ball no longer slides half out of view while its right-click menu or the Settings window is open; the hide countdown starts again after they close.
 - Windows: moving the pointer onto the floating ball while it slides into its half-hidden spot now slides it back out. Before, it finished hiding and stayed half hidden under the pointer.
 - The problem report removed the home folder only when its spelling matched exactly. A home folder written with other letter case or other slashes (for example `c:/users/...` for `C:\Users\...`) is now also replaced with `<home>`.

@@ -68,9 +68,10 @@ LRESULT CALLBACK ball_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
         case WM_DPICHANGED: {
             g.dpi = HIWORD(wparam);
             rebuild_fonts();
-            const auto work = work_of(monitor_for_ball());
+            const HMONITOR monitor = monitor_for_ball();
+            const auto work = work_of(monitor);
             const auto& now = g.ball_state.spot;
-            const auto spot = burndot::restore_ball(work, now.x, now.y, ball_size_px());
+            const auto spot = burndot::restore_ball(work, other_monitors(monitor), now.x, now.y, ball_size_px());
             apply_ball(
                 burndot::layout_changed(g.ball_state, spot, burndot::half_hide_ball(work, spot, ball_size_px())));
             return 0;
