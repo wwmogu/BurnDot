@@ -12,22 +12,6 @@ using burndot::SkinRole;
 
 SkinRole role_at(std::size_t i) { return static_cast<SkinRole>(i); }
 
-// High contrast as it was decided before roles existed: by comparing the colour value. The values are
-// the palette of that time, frozen here in role order, so the mapping stays the same as the palette changes.
-constexpr std::uint32_t kPreRolePalette[burndot::kSkinRoleCount] = {
-    0x161D27, 0x1B2430, 0x2C3848, 0xF4F1EA, 0x9AA4B2, 0xE0A106, 0xF4F1EA, 0xE0A106,
-    0x3DDC97, 0xE0A106, 0xE85D4C, 0xE08A5A, 0x3DDC97, 0x8B93F5, 0x5BC0EB, 0xF2A2C0,
-};
-
-HighContrastColor by_value(std::uint32_t rgb) {
-    using H = HighContrastColor;
-    if (rgb == 0x161D27 || rgb == 0x1B2430) return H::Window;
-    if (rgb == 0xF4F1EA || rgb == 0x9AA4B2 || rgb == 0x2C3848) return H::WindowText;
-    if (rgb == 0xE0A106 || rgb == 0x3DDC97) return H::Highlight;
-    if (rgb == 0xE85D4C) return H::HotLight;
-    return H::None;
-}
-
 }  // namespace
 
 TEST(builtin_skin_is_the_bite_palette_with_the_current_sizes) {
@@ -111,9 +95,16 @@ TEST(source_roles_follow_source_order) {
     CHECK(burndot::source_role(burndot::Source::Dsh) == SkinRole::SourceDsh);
 }
 
-TEST(high_contrast_by_role_matches_the_old_mapping_by_value) {
+TEST(high_contrast_gives_every_role_a_system_colour) {
+    using H = HighContrastColor;
+    // In role order: surfaces, text and lines, highlighted marks, the error colour, then the five sources.
+    constexpr H expected[burndot::kSkinRoleCount] = {
+        H::Window,     H::Window,    H::WindowText, H::WindowText, H::WindowText, H::Highlight,
+        H::WindowText, H::Highlight, H::Highlight,  H::Highlight,  H::HotLight,   H::Highlight,
+        H::Highlight,  H::Highlight, H::Highlight,  H::Highlight,
+    };
     for (std::size_t i = 0; i < burndot::kSkinRoleCount; ++i) {
-        const auto role = role_at(i);
-        CHECK(burndot::high_contrast_color(role) == by_value(kPreRolePalette[i]));
+        CHECK(burndot::high_contrast_color(role_at(i)) == expected[i]);
+        CHECK(burndot::high_contrast_color(role_at(i)) != H::None);
     }
 }

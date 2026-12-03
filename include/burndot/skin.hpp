@@ -143,9 +143,13 @@ inline constexpr HighContrastColor high_contrast_color(SkinRole role) {
             return H::Highlight;
         case SkinRole::Error:
             return H::HotLight;
-        // Before roles existed, high contrast matched colours by value, and Codex's colour equalled
-        // the success colour, so Codex took the highlight colour. Kept so this change draws nothing new.
+        // Every source takes the highlight colour, like the daily chart's bars; the row labels say
+        // which source a dot or a share bar segment is.
+        case SkinRole::SourceClaude:
         case SkinRole::SourceCodex:
+        case SkinRole::SourceGrok:
+        case SkinRole::SourcePi:
+        case SkinRole::SourceDsh:
             return H::Highlight;
         default:
             return H::None;
