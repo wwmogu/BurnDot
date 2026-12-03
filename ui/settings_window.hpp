@@ -9,6 +9,7 @@
 #include "burndot/record.hpp"
 #include "burndot/scan.hpp"
 #include "burndot/settings.hpp"
+#include "burndot/skin.hpp"
 #include "burndot/source.hpp"
 #include <atomic>
 #include <filesystem>
@@ -52,7 +53,10 @@ private:
     struct SkinEntry {
         std::string setting;
         std::wstring label;
+        std::wstring folder;  // "skins/<id>" for a local skin
         std::wstring error;  // why it does not load; empty when it loads
+        std::optional<burndot::Skin> skin;  // the loaded skin, for its preview tile
+        bool local = false;                 // from <data folder>/skins, not built in
     };
     Host host{};
     DialogStyle style{};
@@ -90,6 +94,7 @@ private:
     void change(int id, int value);
     bool commit(const burndot::Settings& draft, const Path& dir);
     void choose_folder();
+    void open_skins_folder();
     void update_prices();
     void finish_price(bool ok, const std::string& detail);
     void repaint(bool focus_changed = false, int changed_id = 0);

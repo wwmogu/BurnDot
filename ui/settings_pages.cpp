@@ -2,6 +2,7 @@
 // use. No network and no window of its own, so burndot_card_shots draws the pages too (preview).
 #include "settings_layout.hpp"
 #include "settings_window.hpp"
+#include "ball_window.hpp"
 #include "ui_strings.hpp"
 #include "utf.hpp"
 #include "view_text.hpp"
@@ -44,6 +45,51 @@ std::string home_relative(const std::string& path, const std::string& home) {
     }
     if (path.size() > home.size() && path[home.size()] != '/' && path[home.size()] != '\\') return path;
     return "~" + path.substr(home.size());
+}
+
+// A skin's miniature for its tile: the ball, drawn by its own painter with that skin, and a piece of
+// the card in the skin's colours and corners. The skin in use is put back afterwards.
+void paint_skin_preview(ID2D1RenderTarget& rt, D2D1_RECT_F r, const burndot::Skin& look, const kit::Fonts& fonts,
+                        const std::wstring& caption, PixelText& text, bool chinese) {
+    const burndot::Skin in_use = theme::skin;
+    theme::use_skin(look);
+    ID2D1SolidColorBrush* brush = nullptr;
+    if (SUCCEEDED(rt.CreateSolidColorBrush(D2D1::ColorF(theme::color(Role::Surface)), &brush))) {
+        // The card piece, to the right of the ball.
+        const float side = r.bottom - r.top;
+        const D2D1_RECT_F card{r.left + side * 0.62f, r.top + 4, r.right, r.bottom - 2};
+        const float corner = std::min(look.metrics.card_radius, 6.f) * 0.5f;
+        const bool square = look.style == burndot::SkinStyle::Pixel;
+        const auto box = [&](D2D1_RECT_F b, Role role) {
+            brush->SetColor(D2D1::ColorF(theme::color(role)));
+            if (square)
+                rt.FillRectangle(b, brush);
+            else
+                rt.FillRoundedRectangle(D2D1::RoundedRect(b, corner, corner), brush);
+        };
+        box(card, Role::Border);
+        box({card.left + 1, card.top + 1, card.right - 1, card.bottom - 1}, Role::Surface);
+        const float w = card.right - card.left - 12, x = card.left + 6;
+        box({x, card.top + 6, x + w * 0.5f, card.top + 10}, Role::Ink);
+        box({x, card.top + 14, x + w * 0.8f, card.top + 17}, Role::InkMuted);
+        const float base = card.bottom - 6;
+        const float bars[] = {0.4f, 0.7f, 0.5f, 0.9f, 0.6f};
+        for (int i = 0; i < 5; ++i) {
+            const float bx = x + static_cast<float>(i) * (w / 5);
+            box({bx, base - (base - card.top - 22) * bars[i], bx + w / 5 - 3, base}, i == 3 ? Role::Accent : Role::ChartBar);
+        }
+        brush->Release();
+        // The ball, scaled from its window size into the tile's height.
+        D2D1_MATRIX_3X2_F before{};
+        rt.GetTransform(&before);
+        const float scale = side / static_cast<float>(theme::ball_dip);
+        rt.SetTransform(D2D1::Matrix3x2F::Scale(scale, scale) * D2D1::Matrix3x2F::Translation(r.left, r.top) * before);
+        burndot::PanelModel model;
+        model.ball_cost = 4.2;
+        BallWindow::paint(rt, model, fonts.strong, fonts.detail, L"$4.20", caption, text, chinese);
+        rt.SetTransform(before);
+    }
+    theme::use_skin(in_use);
 }
 
 // The local date a file was last written ("2026-12-03"), or empty.
@@ -176,26 +222,72 @@ void SettingsWindow::build_ball(int& y) {
         page.captions.push_back({{kLeft, y, kFieldX - kLeft - 12, kRow}, label(key)});
     };
     fill_skins();
-    row("skin");
-    kit::Control skin;
-    skin.kind = KitKind::MenuButton;
-    skin.id = kSkin;
-    skin.rect = {kFieldX, y, kFieldW, kRow};
-    skin.name = label("skin");
+    // The skins as tiles, three to a row: each a miniature of the ball and the card in that skin, chosen
+    // like a radio button and applied at once. The last tile opens the skins folder.
+    page.captions.push_back({{kLeft, y, kRight - kLeft, 24}, label("skin")});
+    y += 30;
     const std::string wanted = burndot::normalize_skin_setting(settings->skin);
-    for (std::size_t i = 0; i < skins.size(); ++i) {
-        skin.options.push_back(skins[i].label);
-        if (skins[i].setting == wanted) skin.value = static_cast<int>(i);
+    const kit::Fonts fonts = host.fonts ? host.fonts() : kit::Fonts{};
+    const bool chinese = settings->language == "zh";
+    std::wstring chosen_error;
+    const int count = static_cast<int>(skins.size()) + 1;
+    for (int i = 0; i < count; ++i) {
+        const DipRect at{kLeft + (i % 3) * (kTileW + kTileGap), y + (i / 3) * (kTileH + kTileGap), kTileW, kTileH};
+        if (i == count - 1) {
+            kit::Control open;
+            open.kind = KitKind::Button;
+            open.id = kOpenSkins;
+            open.rect = at;
+            open.text = label("openSkins");
+            open.enabled = !active_dir.empty();
+            page.controls.push_back(open);
+            break;
+        }
+        const auto& entry = skins[static_cast<std::size_t>(i)];
+        kit::Control tile;
+        tile.kind = KitKind::Tile;
+        tile.id = kSkinTileBase + i;
+        tile.group = 2;
+        tile.rect = at;
+        tile.text = entry.label;
+        tile.name = label("skin") + L": " + entry.label;
+        tile.value = entry.setting == wanted ? 1 : 0;
+        if (tile.value) chosen_error = entry.error;
+        if (!entry.error.empty()) {
+            // A broken skin shows why instead of a preview.
+            tile.note = label("skinBroken");
+            tile.note_is_error = true;
+            const std::wstring error = entry.error;
+            IDWriteTextFormat* font = fonts.detail;
+            tile.preview = [error, font](ID2D1RenderTarget& rt, D2D1_RECT_F r) {
+                ID2D1SolidColorBrush* brush = nullptr;
+                if (!font || FAILED(rt.CreateSolidColorBrush(D2D1::ColorF(theme::color(Role::Error)), &brush))) return;
+                rt.DrawText(error.c_str(), static_cast<UINT32>(error.size()), font, r, brush,
+                            D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                brush->Release();
+            };
+        } else {
+            tile.note = entry.local ? entry.folder : label("skinBuiltin");
+            if (entry.skin) {
+                const burndot::Skin look = *entry.skin;
+                const std::wstring caption = label("capToday");
+                PixelText* text = &pixel_text;
+                tile.preview = [look, fonts, caption, text, chinese](ID2D1RenderTarget& rt, D2D1_RECT_F r) {
+                    paint_skin_preview(rt, r, look, fonts, caption, *text, chinese);
+                };
+            }
+        }
+        page.controls.push_back(std::move(tile));
     }
-    const std::wstring skin_error = skins.empty() ? std::wstring() : skins[static_cast<std::size_t>(skin.value)].error;
-    page.controls.push_back(skin);
-    y += kRow + 4;
-    // Why the chosen skin does not load (BITE is drawn instead).
-    if (!skin_error.empty()) {
-        page.captions.push_back({{kLeft, y, kRight - kLeft, 20}, skin_error, false, true, true});
+    y += ((count + 2) / 3) * (kTileH + kTileGap);
+    // Why the chosen skin does not load: BITE is drawn instead.
+    if (!chosen_error.empty()) {
+        page.captions.push_back({{kLeft, y, kRight - kLeft, 20}, chosen_error, false, true, true});
+        y += 24;
+        page.captions.push_back({{kLeft, y, kRight - kLeft, 20}, label("skinFallback"), true});
         y += 24;
     }
-    y += kStep - kRow - 4;
+    y += 8;
     row("ballFace");
     kit::Control face;
     face.kind = KitKind::MenuButton;
@@ -431,8 +523,10 @@ void SettingsWindow::build_about(int& y) {
 void SettingsWindow::fill_skins() {
     skins.clear();
     static_assert(burndot::kBuiltinSkins.size() == 2, "add each built-in skin to the Skin list");
-    skins.push_back({burndot::skin_id(burndot::SkinChoice::Bite), label("skinBite"), {}});
-    skins.push_back({burndot::skin_id(burndot::SkinChoice::Pixel), label("skinPixel"), {}});
+    skins.push_back({burndot::skin_id(burndot::SkinChoice::Bite), label("skinBite"), {},
+                     burndot::builtin_skin(burndot::SkinChoice::Bite)});
+    skins.push_back({burndot::skin_id(burndot::SkinChoice::Pixel), label("skinPixel"), {},
+                     burndot::builtin_skin(burndot::SkinChoice::Pixel)});
     auto ids = burndot::list_local_skins(active_dir);
     // The chosen skin stays in the list even when its folder is gone or beyond the first 128 entries,
     // so that opening Settings never changes the choice by itself.
@@ -441,9 +535,12 @@ void SettingsWindow::fill_skins() {
     for (const auto& id : ids) {
         const std::wstring folder = L"skins/" + widen(id);
         SkinEntry entry{burndot::local_skin_setting(id), folder, {}};
+        entry.local = true;
+        entry.folder = folder;
         const auto loaded = burndot::load_local_skin(active_dir, id);
         if (loaded.ok()) {
-            if (!loaded.skin->name.empty()) entry.label = widen(loaded.skin->name) + L"  (" + folder + L")";
+            if (!loaded.skin->name.empty()) entry.label = widen(loaded.skin->name);
+            entry.skin = loaded.skin->skin;
         } else {
             entry.error = widen(burndot::skin_load_error_text(settings->language, id, loaded.error));
             const bool folder_gone = loaded.error.store == burndot::SkinStoreError::NotFound &&
