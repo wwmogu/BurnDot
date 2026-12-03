@@ -161,31 +161,8 @@ void follow_monitors() {
 }
 
 std::wstring ball_sentence(const burndot::PanelModel& model) {
-    std::wstring text = trw(model.show_caption ? model.ball_caption_key : "capToday");
-    if (!text.empty() && text.front() >= L'a' && text.front() <= L'z') text.front() -= L'a' - L'A';
-    text += L" · ";
-    text += ui::ball_value_text(model);
-    if (model.ball_approximate && model.ball != burndot::BallVisual::Scanning &&
-        model.ball != burndot::BallVisual::Failed && model.ball != burndot::BallVisual::NoLogs) {
-        text += L" ";
-        text += trw("est");
-    }
-    if (!model.ball_show_tokens && model.ball != burndot::BallVisual::Scanning &&
-        model.ball != burndot::BallVisual::Failed && model.ball != burndot::BallVisual::NoLogs) {
-        text += L" · ";
-        text += widen(burndot::compact_count(model.ball_tokens));
-        text += L" ";
-        text += trw("capTokens");
-    }
-    text += L" · ";
-    text += trw("updated");
-    text += L" ";
-    text += age_text();
-    if (const char* pace = burndot::pace_sentence_id(model.ball_pace)) {
-        text += L" · ";
-        text += trw(pace);
-    }
-    return text;
+    return widen(burndot::ball_sentence(model, g.settings_data.language, narrow(ui::ball_value_text(model)),
+                                        narrow(age_text())));
 }
 
 void publish_ball_text(const std::wstring& text) {

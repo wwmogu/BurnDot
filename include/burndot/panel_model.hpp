@@ -1,7 +1,7 @@
 #pragma once
 
-// What the card and the ball show. No Win32 types. Strings are ids or numbers;
-// the window layer translates and draws.
+// What the card and the ball show. No Win32 types. Strings are ids or numbers, except the ball's
+// sentence; the window layer translates and draws.
 
 #include "burndot/ball_readout.hpp"
 #include "burndot/geometry.hpp"
@@ -12,6 +12,7 @@
 #include "burndot/source.hpp"
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace burndot {
@@ -102,6 +103,12 @@ struct PanelModelInput {
 };
 
 PanelModel build_panel_model(const PanelModelInput& input);
+
+// The ball's sentence for its tooltip, the tray tip and the screen-reader name, in `language`.
+// `value` is the text the face shows (a cost there already carries the approximate sign, so the
+// sentence says the approximation once, through that sign) and `age` says when the numbers were updated.
+std::string ball_sentence(const PanelModel& model, std::string_view language, std::string_view value,
+                          std::string_view age);
 
 // Whether a source row is listed on its own in the card. A row with no tokens and no cost in the
 // period is inactive: it folds into the one "Inactive (N)" row.

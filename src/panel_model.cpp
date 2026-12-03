@@ -1,5 +1,6 @@
 #include "burndot/panel_model.hpp"
 #include "burndot/ball_readout.hpp"
+#include "burndot/i18n.hpp"
 #include "burndot/pace.hpp"
 #include "burndot/record.hpp"
 #include "burndot/report.hpp"
@@ -205,6 +206,31 @@ std::vector<int> token_share_widths(const std::vector<std::int64_t>& tokens, int
     }
     out[widest] = std::max(0, out[widest] - needed);
     return out;
+}
+
+std::string ball_sentence(const PanelModel& model, std::string_view language, std::string_view value,
+                          std::string_view age) {
+    const char* const dot = " · ";
+    std::string text = tr(language, model.show_caption ? model.ball_caption_key : "capToday");
+    if (!text.empty() && text.front() >= 'a' && text.front() <= 'z') text.front() -= 'a' - 'A';
+    text += dot;
+    text += value;
+    if (!model.ball_show_tokens && model.ball != BallVisual::Scanning && model.ball != BallVisual::Failed &&
+        model.ball != BallVisual::NoLogs) {
+        text += dot;
+        text += compact_count(model.ball_tokens);
+        text += " ";
+        text += tr(language, "capTokens");
+    }
+    text += dot;
+    text += tr(language, "updated");
+    text += " ";
+    text += age;
+    if (const char* pace = pace_sentence_id(model.ball_pace)) {
+        text += dot;
+        text += tr(language, pace);
+    }
+    return text;
 }
 
 }  // namespace burndot
