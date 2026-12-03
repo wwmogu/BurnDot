@@ -62,6 +62,33 @@ OS_HEADERS = {
 }
 OS_HEADER_PREFIXES = ("d2d1", "dwrite")
 OS_PREFIXES = ("arpa/", "curl/", "linux/", "mach/", "mach-o/", "net/", "netinet/", "sys/")
+C_STANDARD_HEADERS = {
+    "assert.h", "complex.h", "ctype.h", "errno.h", "fenv.h", "float.h",
+    "inttypes.h", "iso646.h", "limits.h", "locale.h", "math.h", "setjmp.h",
+    "signal.h", "stdalign.h", "stdarg.h", "stdatomic.h", "stdbool.h", "stddef.h",
+    "stdbit.h", "stdckdint.h", "stdint.h", "stdio.h", "stdlib.h", "stdnoreturn.h",
+    "string.h", "tgmath.h", "threads.h", "time.h", "uchar.h", "wchar.h", "wctype.h",
+}
+CPP_STANDARD_HEADERS = {
+    "algorithm", "any", "array", "atomic", "barrier", "bit", "bitset", "cassert",
+    "ccomplex", "cctype", "cerrno", "cfenv", "cfloat", "charconv", "chrono",
+    "cinttypes", "ciso646", "climits", "clocale", "cmath", "codecvt", "compare",
+    "complex", "concepts", "condition_variable", "coroutine", "csetjmp", "csignal",
+    "cstdarg", "cstddef", "cstdint", "cstdio", "cstdlib", "cstring", "ctgmath",
+    "ctime", "cuchar", "cwchar", "cwctype", "deque", "exception", "execution",
+    "expected", "filesystem", "flat_map", "flat_set", "format", "forward_list",
+    "fstream", "functional", "future", "generator", "initializer_list", "iomanip",
+    "ios", "iosfwd", "iostream", "istream", "iterator", "latch", "limits", "list",
+    "locale", "map", "mdspan", "memory",
+    "memory_resource", "mutex", "new", "numbers", "numeric", "optional", "ostream",
+    "print", "queue", "random", "ranges", "ratio", "regex", "scoped_allocator", "semaphore",
+    "set", "shared_mutex", "source_location", "span", "spanstream", "sstream", "stack",
+    "stacktrace", "stdexcept", "stdfloat", "stop_token", "streambuf", "string",
+    "string_view", "strstream", "syncstream", "system_error", "thread", "tuple", "typeindex",
+    "typeinfo", "type_traits", "unordered_map", "unordered_set", "utility", "valarray",
+    "variant", "vector", "version",
+}
+STANDARD_HEADERS = C_STANDARD_HEADERS | CPP_STANDARD_HEADERS
 # Repository include roots from CMake, excluding generated build directories.
 INCLUDE_DIRS = ("src", "third_party/yyjson", "include", "third_party/zstd/lib")
 SOURCE_SUFFIXES = (
@@ -124,6 +151,7 @@ def main() -> int:
                 system_name in OS_HEADERS
                 or system_name.startswith(OS_PREFIXES)
                 or (system_name.endswith(".h") and system_name.startswith(OS_HEADER_PREFIXES))
+                or (not quoted and not target and system_name not in STANDARD_HEADERS)
             )
             for rule in rules:
                 if (
