@@ -1,5 +1,6 @@
 #pragma once
 
+#include "pixel_text.hpp"
 #include "theme.hpp"
 #include <d2d1.h>
 #include <dwrite.h>
@@ -7,9 +8,14 @@
 
 namespace ui {
 // A brush is valid only on the render target that created it.
+//
+// Text: with a PixelText (the card and the ball in the pixel style), text() and measure() go through it,
+// so a string is laid out by the width it is drawn at; a string it cannot draw uses DirectWrite for both.
+// Without one (every other window, and every smooth skin) they use DirectWrite only.
 class Canvas {
 public:
-    explicit Canvas(ID2D1RenderTarget* target) : target_(target) {
+    explicit Canvas(ID2D1RenderTarget* target, PixelText* pixel_text = nullptr, bool chinese = false)
+        : target_(target), pixel_text_(pixel_text), chinese_(chinese) {
         target_->CreateSolidColorBrush(D2D1::ColorF(0u), &brush_);
     }
 
@@ -39,6 +45,16 @@ public:
         layout->Release();
         return metrics.width;
     }
+
+    // The width `text` takes when text() draws it with `font`.
+    float measure(IDWriteFactory* factory, IDWriteTextFormat* font, std::wstring_view text) const {
+        if (pixel_text_) {
+            if (const auto w = pixel_text_->width(*target_, font, text, chinese_)) return *w;
+        }
+        return width(factory, font, text);
+    }
+    // Whether text goes through a PixelText.
+    bool pixel_text() const { return pixel_text_ != nullptr; }
 
     void round(D2D1_RECT_F rect, float radius, Role color, bool outline = false) {
         if (!brush_) return;
@@ -85,12 +101,15 @@ public:
     void text(std::wstring_view label, IDWriteTextFormat* font, D2D1_RECT_F rect, Role color) {
         if (!brush_ || !font || label.empty()) return;
         brush_->SetColor(D2D1::ColorF(theme::color(color)));
+        if (pixel_text_ && pixel_text_->draw_in(*target_, brush_, label, font, rect, chinese_)) return;
         target_->DrawText(label.data(), static_cast<UINT32>(label.size()), font, rect, brush_,
                           D2D1_DRAW_TEXT_OPTIONS_CLIP);
     }
 
 private:
     ID2D1RenderTarget* target_;
+    PixelText* pixel_text_ = nullptr;
+    bool chinese_ = false;
     ID2D1SolidColorBrush* brush_ = nullptr;
 };
 }  // namespace ui

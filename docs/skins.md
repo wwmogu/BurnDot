@@ -110,7 +110,7 @@ The example skin, the built-in Pixel skin written as a file, is
 | --- | --- | --- |
 | `skinFormat` | yes | The JSON integer `1`. `2`, `"1"` and `1.0` are not format 1. |
 | `name` | no | The name shown in Settings. Leading and trailing spaces are trimmed; at most 40 characters; no control characters, line or paragraph separators, or bidirectional controls. Empty or missing: the list shows the folder only. |
-| `style` | no | `"smooth"` (the default) or `"pixel"`. Pixel draws the ball and the card's shapes from square cells of 2 DIPs on whole screen pixels, without smoothing: notched outlines one cell thick, stepped corners, a hard shadow without blur and chunky icons. The Details and Settings windows keep thin square outlines. Text stays in the system font. |
+| `style` | no | `"smooth"` (the default) or `"pixel"`. Pixel draws the ball and the card's shapes from square cells of 2 DIPs on whole screen pixels, without smoothing: notched outlines one cell thick, stepped corners, a hard shadow without blur and chunky icons. The Details and Settings windows keep thin square outlines. The card's and the ball's text is drawn in pixel letters on whole screen pixels: Latin letters, digits and signs from BurnDot's own glyphs, Chinese from the bitmaps built into SimSun. A text with a character neither has, or any text when SimSun is missing, is drawn in the system font whole. The Details and Settings windows keep the system font. |
 | `dark` | no | The colours used with the dark theme: an object with the colour keys below. |
 | `light` | no | The colours used with the light theme: the same keys. |
 | `metrics` | no | An object with the sizes below. |
@@ -188,8 +188,9 @@ purpose, and they never carry meaning alone.
 
 ## What a skin cannot change
 
-- Text: every word comes from BurnDot's string table, in English or Chinese.
-- Fonts, layout, and sizes other than the three metrics.
+- Text: every word comes from BurnDot's string table, in English or Chinese. The style may change how
+  text is drawn, never what it says.
+- Fonts, layout, and sizes other than the three metrics; the style picks system or pixel letters.
 - The icons (except the mark, in the pixel style), the program icon and the tray icon, which stay BITE.
 - Windows high contrast: while it is on, the system colours replace the skin's colours, as with the
   built-in skins.

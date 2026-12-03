@@ -114,6 +114,7 @@ set(CORE_SOURCES
   src/refresh_state.cpp
   src/ball_state.cpp
   src/pixel_font.cpp
+  src/pixel_text.cpp
   src/pixel_icons.cpp
   src/pixel_shapes.cpp
   src/scan_plan.cpp
@@ -225,7 +226,7 @@ if(BURNDOT_WITH_NET AND WIN32)
     ui/win_app.cpp ui/app_ball.cpp ui/app_card.cpp ui/app_dialogs.cpp ui/app_fonts.cpp ui/app_refresh.cpp
     ui/app_setup.cpp ui/app_tray.cpp ui/ball_window.cpp ui/panel_window.cpp ui/details_window.cpp
     ui/settings_window.cpp ui/report_window.cpp ui/dialog_paint.cpp ui/action_strip.cpp
-    ui/dpi.cpp ui/surface.cpp ui/panel_paint.cpp ui/source_row.cpp ui/access.cpp
+    ui/dpi.cpp ui/surface.cpp ui/panel_paint.cpp ui/source_row.cpp ui/access.cpp ui/pixel_text.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/burndot.rc
     ${CMAKE_CURRENT_BINARY_DIR}/burndot_version.rc)
   add_executable(burndot-cli cli/cli.cpp cli/win_main.cpp ${CMAKE_CURRENT_BINARY_DIR}/burndot_version.rc)
@@ -289,6 +290,7 @@ set(TEST_SOURCES
   tests/test_skin_file.cpp
   tests/test_skin_store.cpp
   tests/test_pixel.cpp
+  tests/test_pixel_text.cpp
 )
 if(NOT WIN32)
   list(APPEND TEST_SOURCES tests/test_privacy.cpp)
@@ -348,7 +350,7 @@ add_test(NAME layers COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/c
 if(WIN32)
   add_executable(burndot_card_shots
     ui/card_shots.cpp ui/ball_window.cpp ui/panel_window.cpp ui/panel_paint.cpp ui/source_row.cpp
-    ui/access.cpp ui/dpi.cpp)
+    ui/access.cpp ui/dpi.cpp ui/pixel_text.cpp)
   target_link_libraries(burndot_card_shots PRIVATE burndot_platform
     d2d1 dwrite windowscodecs ole32 oleaut32 uuid gdi32 user32)
   target_compile_definitions(burndot_card_shots PRIVATE
