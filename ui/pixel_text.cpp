@@ -58,15 +58,19 @@ void fill_row(ID2D1RenderTarget& rt, ID2D1Brush* brush, int width, int left, int
 
 void PixelText::release() {
     runs_.clear();
+    // GDI does not delete an object that is selected into a DC: put the DC's own font and bitmap back and
+    // delete the DC before the fonts and the bitmap.
+    if (dc_ && old_font_) SelectObject(dc_, old_font_);
+    if (dc_ && old_bitmap_) SelectObject(dc_, old_bitmap_);
+    if (dc_) DeleteDC(dc_);
     for (auto& [size, item] : fonts_)
         if (item.font) DeleteObject(item.font);
     fonts_.clear();
-    if (dc_ && old_bitmap_) SelectObject(dc_, old_bitmap_);
     if (bitmap_) DeleteObject(bitmap_);
-    if (dc_) DeleteDC(dc_);
     dc_ = nullptr;
     bitmap_ = nullptr;
     old_bitmap_ = nullptr;
+    old_font_ = nullptr;
     bits_ = nullptr;
     bits_width_ = bits_height_ = 0;
     strikes_.clear();
@@ -123,7 +127,8 @@ const PixelText::Strike* PixelText::strike(int ppem) {
     HFONT font = CreateFontW(-ppem, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, GB2312_CHARSET, OUT_DEFAULT_PRECIS,
                              CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, FF_DONTCARE, L"SimSun");
     if (!font) return nullptr;
-    SelectObject(dc_, font);
+    const HGDIOBJ previous = SelectObject(dc_, font);
+    if (!old_font_) old_font_ = previous;
     TEXTMETRICW metrics{};
     GetTextMetricsW(dc_, &metrics);
     Strike made{font, static_cast<int>(metrics.tmAscent), static_cast<int>(metrics.tmDescent)};
