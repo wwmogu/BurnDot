@@ -13,7 +13,6 @@ SnapshotArrival final_snapshot(int generation) {
     SnapshotArrival arrival;
     arrival.generation = generation;
     arrival.done = true;
-    arrival.recent = true;
     return arrival;
 }
 
@@ -97,7 +96,6 @@ TEST(good_final_snapshot_is_shown_and_marks_an_update) {
     CHECK(step.state.have_update);
     CHECK(!step.state.failed);
     CHECK(!step.state.scan_failed);
-    CHECK(!step.state.partial);
 }
 
 TEST(stale_generation_is_dropped) {
@@ -168,18 +166,16 @@ TEST(summary_error_fails_without_an_update) {
     CHECK(!step.state.loading);
 }
 
-TEST(recent_snapshot_before_done_is_partial_and_keeps_loading) {
+TEST(snapshot_before_done_keeps_loading) {
     auto state = burndot::refresh_requested(RefreshState{}, true).state;
     state = burndot::refresh_requested(state, true).state;  // queue one
     SnapshotArrival arrival;
     arrival.generation = state.generation;
-    arrival.recent = true;
     const auto step = burndot::snapshot_arrived(state, arrival);
     CHECK(step.effects.accept_snapshot);
     CHECK(step.effects.replace_numbers);
     CHECK(!step.effects.mark_updated);
     CHECK(!step.effects.start_queued);
-    CHECK(step.state.partial);
     CHECK(step.state.loading);
     CHECK(step.state.queued);
 }

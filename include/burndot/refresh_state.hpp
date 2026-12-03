@@ -13,7 +13,6 @@ struct RefreshState {
     bool loading = false;      // a scan is running
     bool queued = false;       // a refresh was requested while loading; run one more when it ends
     bool failed = false;       // the last finished scan or its summary reported an error
-    bool partial = false;      // the shown snapshot covers only recent logs and more is coming
     bool have_update = false;  // at least one scan finished without an error
     bool scan_failed = false;  // the last snapshot's scan failed
     bool closing = false;      // the program is shutting down; nothing starts any more
@@ -38,7 +37,6 @@ struct RefreshStep {
 struct SnapshotArrival {
     int generation = 0;
     bool done = false;                 // the scan finished (the final snapshot of its generation)
-    bool recent = false;               // the snapshot covers the recent logs
     bool scan_failed = false;          // the scan itself failed
     bool summary_error = false;        // the snapshot's summary carries an error
     bool shown_summary_error = false;  // the summary shown now (before this snapshot) carries an error
