@@ -108,7 +108,11 @@ void print_help() {
                  "With no path flags, logs are read from CLAUDE_CONFIG_DIR or the default Claude\n"
                  "projects directories, CODEX_HOME or ~/.codex, GROK_HOME or ~/.grok,\n"
                  "PI_CODING_AGENT_SESSION_DIR or ~/.pi/agent/sessions, and DSH_HOME or ~/.dsh.\n"
-                 "Credential, cookie, and auth files are never opened.\n";
+                 "Credential, cookie, and auth files are never opened.\n"
+                 "\n"
+                 "With no --data-dir or --portable, the data folder is BURNDOT_DATA_DIR if set,\n"
+                 "otherwise the folder saved beside the program. burndot.exe (the window) does\n"
+                 "not read BURNDOT_DATA_DIR; it uses the folder chosen in its Settings.\n";
 }
 
 bool take_value(int argc, char** argv, int& index, std::string& out, const char* name) {
