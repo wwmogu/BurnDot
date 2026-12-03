@@ -10,6 +10,7 @@ Changed:
 - Windows: the card no longer closes when you click elsewhere, switch windows or drag the ball. It stays open until you click the ball again, press Esc, press its close button or use the tray icon.
 - Windows: a ball docked at a screen edge now tucks away after 0.8 s instead of 2 s. A ball anywhere on the screen fades after 4 s without the mouse on it, and comes back to full opacity as soon as you point at it, or while the card or a menu is open. Settings → "Idle opacity" (was "Opacity when hidden") sets how faint it gets, 40 to 100 % (100 % never fades); the default is 70 %. A value you chose before carries over. A new failure or Attention sign keeps the ball opaque for 5 s. High contrast keeps it opaque, and with Windows animations off it changes without fading.
 - Windows: the card keeps one height when you switch between Today, Week and Month: the tallest of the three, at most 560 DIPs. A shorter period leaves space under its rows, and opening a source row scrolls the rows instead of stretching the card. The card hangs from the ball's top (or stands on its bottom in the lower half of the screen), so the period tabs stay put.
+- Windows: the small hollow ring at the ball's upper right, the Attention sign, is now a small filled dot in the warning colour, so it no longer looks like a second logo. The ball's tooltip and its name for screen readers now start with the reason, for example "Estimate incomplete: 1 model has no price" or "Some logs were only partly read".
 
 Added:
 
