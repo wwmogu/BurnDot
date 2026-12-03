@@ -200,12 +200,14 @@ void paint_ball() {
     g.panel_model.ball_tucked_edge = g.ball_state.spot.edge;
     const burndot::PanelModel& model = g.panel_model;
     ui::BallWindow::paint(*rt, model, g.ball_font, g.ball_caption_font, ui::ball_value_text(model),
-                          trw(model.ball_caption_key));
+                          trw(model.ball_caption_key), g.pixel_text,
+                          std::string_view(g.settings_data.language).starts_with("zh"));
     HRESULT end = rt->EndDraw();
     publish_ball_text(ball_sentence(model));
     ui::access_publish(g.ball, ball_sentence(model), ROLE_SYSTEM_PUSHBUTTON, {});
 
     if (FAILED(end)) {
+        g.pixel_text.release();
         g.ball_surface.reset();
         return;
     }

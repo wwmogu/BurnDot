@@ -157,6 +157,8 @@ struct App {
 
     ui::PanelWindow card;
     ui::BrushCache panel_colors;
+    // The pixel style's text for the ball and the card; its GDI objects go with the surfaces.
+    ui::PixelText pixel_text;
     bool have_stats = false;
     ui::SettingsWindow settings_ui;
     ScrollDialog choice_ui;

@@ -1,6 +1,7 @@
 #include "ball_window.hpp"
 #include "bite_mark.hpp"
 #include "pixel_paint.hpp"
+#include "pixel_text.hpp"
 #include "theme.hpp"
 #include "utf.hpp"
 #include "view_text.hpp"
@@ -84,6 +85,7 @@ struct FittedLine {
     float right = 0;     // right edge of the text, clipped to its room
     float baseline = 0;  // on a whole device pixel
     float size = 0;      // the font size used
+    float middle = 0;    // pixel text: where the pace cue's middle goes
 };
 
 // One line of text with its cap height centred on `center`. Text wider than `max_width` is drawn
@@ -247,19 +249,59 @@ void pixel_mark(ID2D1RenderTarget& rt, ID2D1SolidColorBrush* brush, D2D1_POINT_2
         pixel::draw_mark(rt, brush, theme::skin.mark, center, diameter);
 }
 
-// The value in pixel glyphs, centred on `center` in a box `width` DIPs wide. False, with nothing drawn,
-// when the value has a character without a glyph or does not fit even at 1 px cells.
-bool pixel_value(ID2D1RenderTarget& rt, ID2D1Brush* brush, std::wstring_view value, D2D1_POINT_2F center, float width) {
+// The smallest capitals the value may have in pixel glyphs, in DIPs; a value that does not fit with larger
+// ones is drawn in the system font, as the smooth style draws it.
+constexpr float kPixelValueMinCap = 5;
+
+// The value in pixel glyphs (burndot::fit_pixel_value), centred on `center` in a box `width` DIPs wide.
+// False, with nothing drawn, when the value has a character without a glyph or does not fit.
+bool pixel_value(ID2D1RenderTarget& rt, ID2D1Brush* brush, PixelText& text, std::wstring_view value,
+                 D2D1_POINT_2F center, float width) {
     const float scale = pixel::scale_of(rt);
     const int box_width = static_cast<int>(std::floor(width * scale));
     const int box_height = static_cast<int>(std::floor(kPixelValueHeight * scale));
-    const auto layout = burndot::layout_pixel_text(narrow(value), box_width, box_height,
-                                                   pixel::whole_px_down(kPixelGlyphCellDip, scale));
-    if (!layout.fits) return false;
+    std::u32string points;
+    for (const wchar_t ch : value) points.push_back(static_cast<char32_t>(ch));
+    const auto fit =
+        burndot::fit_pixel_value(points, box_width, box_height, pixel::whole_px_down(kPixelGlyphCellDip, scale),
+                                 static_cast<int>(std::ceil(kPixelValueMinCap * scale)));
+    if (!fit.ok) return false;
+    const auto line = text.prepare(value, fit.style);
+    if (!line) return false;
     const int left = static_cast<int>(std::lround(center.x * scale - static_cast<float>(box_width) / 2));
     const int top = static_cast<int>(std::lround(center.y * scale - static_cast<float>(box_height) / 2));
-    pixel::draw_glyphs(rt, brush, layout, left, top, scale);
+    const auto& font = burndot::pixel_font(fit.style.font);
+    text.draw(rt, brush, *line, left + fit.left, top + fit.top + font.ascent * fit.style.cell, scale);
     return true;
+}
+
+// The caption in pixel text, its capitals centred on `center` and, with the cue's `trailer` DIPs after it,
+// centred in `max_width`. Not drawn (drawn = false) when it has no pixel layout or does not fit.
+FittedLine pixel_caption(ID2D1RenderTarget& rt, ID2D1Brush* brush, PixelText& text, std::wstring_view caption,
+                         D2D1_POINT_2F center, float max_width, float trailer, bool chinese) {
+    FittedLine out;
+    if (caption.empty()) return out;
+    const float scale = pixel::scale_of(rt);
+    const auto line = text.prepare(caption, burndot::PixelTextRole::Tag, scale, chinese);
+    if (!line) return out;
+    const float width = static_cast<float>(line->line.width) / scale;
+    if (width + trailer > max_width) return out;
+    const int left =
+        static_cast<int>(std::lround((center.x - trailer / 2) * scale - static_cast<float>(line->line.width) / 2));
+    const int cap_top = static_cast<int>(std::lround(center.y * scale - static_cast<float>(line->cap) / 2));
+    text.draw(rt, brush, *line, left, cap_top + line->cap, scale);
+    out.drawn = true;
+    out.right = static_cast<float>(left + line->line.width) / scale;
+    out.baseline = static_cast<float>(cap_top + line->cap) / scale;
+    // The cue's middle: the middle of the x-height when the caption has lowercase letters, as in the smooth
+    // style, else the middle of its capitals (Chinese sits on them too).
+    const bool lowercase =
+        std::any_of(caption.begin(), caption.end(), [](wchar_t ch) { return ch >= L'a' && ch <= L'z'; });
+    const auto& font = burndot::pixel_font(line->style.font);
+    const int middle_rows = lowercase ? font.x_height : font.cap;
+    out.middle =
+        (static_cast<float>(cap_top + line->cap) - static_cast<float>(middle_rows * line->style.cell) / 2) / scale;
+    return out;
 }
 
 // The pace cue in cells: an arrow seven cells square (a shaft and two stepped arms, the shape of the
@@ -295,7 +337,8 @@ void pixel_cue(ID2D1RenderTarget& rt, ID2D1Brush* brush, burndot::Pace pace, flo
 }
 
 void paint_pixel(ID2D1RenderTarget& rt, const burndot::PanelModel& model, IDWriteTextFormat* font,
-                 IDWriteTextFormat* caption_font, std::wstring_view value, std::wstring_view caption) {
+                 IDWriteTextFormat* caption_font, std::wstring_view value, std::wstring_view caption, PixelText& text,
+                 bool chinese) {
     using burndot::BallVisual;
     ID2D1SolidColorBrush* brush = nullptr;
     if (FAILED(rt.CreateSolidColorBrush(D2D1::ColorF(theme::color(Role::Surface)), &brush))) return;
@@ -338,7 +381,7 @@ void paint_pixel(ID2D1RenderTarget& rt, const burndot::PanelModel& model, IDWrit
         if (model.ball == BallVisual::Failed || model.ball == BallVisual::NoLogs ||
             model.ball == BallVisual::Scanning) {
             brush->SetColor(D2D1::ColorF(theme::color(model.ball == BallVisual::Failed ? Role::Error : Role::Ink)));
-            if (!pixel_value(rt, brush, value, spot, kPixelTuckedWidth))
+            if (!pixel_value(rt, brush, text, value, spot, kPixelTuckedWidth))
                 fitted_text(rt, brush, font, value, spot, kTuckedWidth, kValueMinSize);
         } else {
             pixel_mark(rt, brush, spot, kPixelMarkDiameter);
@@ -368,15 +411,22 @@ void paint_pixel(ID2D1RenderTarget& rt, const burndot::PanelModel& model, IDWrit
     // The value in pixel glyphs, or in the system font, exactly as the smooth style draws it, when it has a
     // character without a glyph or does not fit.
     const D2D1_POINT_2F value_center = model.show_caption ? kValueCenter : kLoneValueCenter;
-    if (!pixel_value(rt, brush, value, value_center, kValueWidth))
+    if (!pixel_value(rt, brush, text, value, value_center, kValueWidth))
         fitted_text(rt, brush, font, value, value_center, kValueWidth, kValueMinSize);
     if (model.show_caption) {
         brush->SetColor(D2D1::ColorF(theme::color(Role::InkMuted)));
         const float cue = pixel_cue_width(model.ball_pace, fine, scale);
-        const FittedLine line = fitted_text(rt, brush, caption_font, caption, kCaptionCenter, kCaptionWidth,
-                                            kCaptionMinSize, cue > 0 ? kCueGap + cue : 0);
-        if (cue > 0 && line.drawn)
-            pixel_cue(rt, brush, model.ball_pace, line.right + kCueGap, line.baseline - kXHeight * line.size / 2, fine);
+        const float trailer = cue > 0 ? kCueGap + cue : 0;
+        // The caption in pixel text with the cue on the middle of its capitals, or, when it has no pixel
+        // layout or does not fit, in the system font as the smooth style draws it.
+        FittedLine line = pixel_caption(rt, brush, text, caption, kCaptionCenter, kCaptionWidth, trailer, chinese);
+        float cue_middle = line.middle;
+        if (!line.drawn) {
+            line =
+                fitted_text(rt, brush, caption_font, caption, kCaptionCenter, kCaptionWidth, kCaptionMinSize, trailer);
+            cue_middle = line.baseline - kXHeight * line.size / 2;
+        }
+        if (cue > 0 && line.drawn) pixel_cue(rt, brush, model.ball_pace, line.right + kCueGap, cue_middle, fine);
     }
     brush->Release();
 }
@@ -470,9 +520,10 @@ std::wstring ball_value_text(const burndot::PanelModel& model) {
 }
 
 void BallWindow::paint(ID2D1RenderTarget& rt, const burndot::PanelModel& model, IDWriteTextFormat* font,
-                       IDWriteTextFormat* caption_font, std::wstring_view value, std::wstring_view caption) {
+                       IDWriteTextFormat* caption_font, std::wstring_view value, std::wstring_view caption,
+                       PixelText& text, bool chinese) {
     if (theme::skin.style == burndot::SkinStyle::Pixel) {
-        paint_pixel(rt, model, font, caption_font, value, caption);
+        paint_pixel(rt, model, font, caption_font, value, caption, text, chinese);
         return;
     }
     using burndot::BallVisual;
