@@ -17,7 +17,8 @@
 // only), tiny-share (a source under 1%), unpriced (a model without a price, and skipped logs), long
 // (the longest labels and notices, DeepSeek expanded and the inactive sources listed) and compact (a
 // short screen: the rows scroll), stable-today and stable-empty-today (Today keeping this week's height).
-// Each card keeps its unexpanded height, as the app does, so an open row scrolls the rows. cost-mode and inactive-open draw the keyboard focus ring on the
+// Each card keeps its unexpanded height, as the app does, so an open row scrolls the rows.
+// cost-mode and inactive-open draw the keyboard focus ring on the
 // control they show, and row-expanded the chart's tip for the day under the mouse. periods-today-week,
 // periods-week-month, periods-month-more, rows-hover-focus, inactive-hover-focus, compact-hover-focus and
 // header-hover-focus each show a hover ring next to a focus ring on a neighbouring control. Ball-only
@@ -89,14 +90,14 @@ struct Scene {
     burndot::PanelPeriod period = burndot::PanelPeriod::ThisWeek;
     const char* cost_mode = "auto";
     int avail_dip = 900;     // The card height the screen allows.
-    // The height the card keeps across periods: the natural height of this scene (as the app measures
-    // it over Today, Week and Month) when it is 0, else the natural height of the scene named here.
-    const char* height_of = nullptr;
     int focus = 0;           // The control with the keyboard focus ring (a PanelHit id), or 0.
     int hover = 0;           // The control under the mouse, or 0.
     bool ball_only = false;  // Draw only the ball.
     bool tucked = false;     // The ball is half hidden at `edge`.
     burndot::ScreenEdge edge = burndot::ScreenEdge::Right;
+    // The height the card keeps across periods: this scene's own natural height (as the app measures it
+    // over Today, Week and Month) when null, else the natural height of the scene named here.
+    const char* height_of = nullptr;
 };
 
 burndot::AgentUsage agent(burndot::Source source, std::vector<std::pair<const char*, std::int64_t>> models,
