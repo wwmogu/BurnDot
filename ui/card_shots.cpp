@@ -904,11 +904,11 @@ int settings_pass(Renderer& renderer, const std::filesystem::path& out_dir, int&
                                 c.fill(D2D1::RectF(181, 424, 640, 425), ui::Role::Border);
                                 if (index == 0) {
                                     // Where the native time zone box is.
-                                    const auto box = D2D1::RectF(384, 100, 616, 128);
+                                    const auto box = D2D1::RectF(384, 100, 616, 132);
                                     c.fill(box, ui::Role::SurfaceRaised);
                                     c.round(box, 0, ui::Role::Border, true);
                                     c.aligned(kit_text(language, "systemZoneLong"), formats.body,
-                                              D2D1::RectF(390, 100, 610, 128), ui::Role::Ink,
+                                              D2D1::RectF(394, 100, 610, 132), ui::Role::Ink,
                                               DWRITE_TEXT_ALIGNMENT_LEADING);
                                 }
                                 page.paint(target, fonts, &renderer.pixel_text, chinese);

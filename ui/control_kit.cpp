@@ -415,7 +415,10 @@ void paint_segmented(Canvas& c, const Control& ctl, DipRect at, const Fonts& fon
         box.left += 4;
         box.right -= 4;
         const Role ink = !look.enabled ? Role::InkMuted : chosen ? Role::Surface : Role::Ink;
-        text(c, ctl.options[i], chosen ? fonts.strong : fonts.body, box, ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+        // The accent fill marks the choice; the pixel style keeps it in the regular weight, where small bold
+        // Chinese strikes run together.
+        text(c, ctl.options[i], chosen && !pixel::active() ? fonts.strong : fonts.body, box, ink,
+             DWRITE_TEXT_ALIGNMENT_CENTER);
     }
     stroke(c, r, edge(look), radius(), line());
 }

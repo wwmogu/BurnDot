@@ -18,6 +18,17 @@
 namespace ui {
 using namespace settings_detail;
 using burndot::KitKind;
+namespace {
+// A folder path short enough for one line of the About page: Windows separators, and the middle
+// replaced by an ellipsis so that the drive and the folder's own name stay visible.
+std::wstring shorten_path(std::filesystem::path path) {
+    constexpr std::size_t kMax = 64;
+    std::wstring text = path.make_preferred().wstring();
+    if (text.size() <= kMax) return text;
+    const std::size_t head = 20, tail = kMax - head - 1;
+    return text.substr(0, head) + L"\u2026" + text.substr(text.size() - tail);
+}
+}  // namespace
 
 std::wstring SettingsWindow::label(const char* key) const { return widen(ui_string(settings->language, key)); }
 
@@ -92,9 +103,12 @@ void SettingsWindow::build_general(int& y) {
     y += kStep;
     // The native time zone box sits here (place_zone_box); its error line below it.
     row("timezone");
-    y += kRow + 2;
-    if (zone_error) page.captions.push_back({{kFieldX, y, kFieldW, 20}, label("unknownZone"), false, true, true});
-    y += 22;
+    y += kStep;
+    // Only an unknown zone pushes the rows below down, to make room for its error line.
+    if (zone_error) {
+        page.captions.push_back({{kFieldX, y - kStep + kRow + 2, kFieldW, 20}, label("unknownZone"), false, true, true});
+        y += 22;
+    }
     row("weekStarts");
     kit::Control week;
     week.kind = KitKind::Segmented;
@@ -237,7 +251,7 @@ void SettingsWindow::build_pricing(int& y) {
     kit::Control update;
     update.kind = KitKind::Button;
     update.id = kUpdatePrices;
-    update.rect = {kLeft, y, 200, kRow};
+    update.rect = {kFieldX, y, kFieldW, kRow};
     update.text = label(updating ? "updating" : "updatePrices");
     update.enabled = !updating && !active_dir.empty();
     page.controls.push_back(update);
@@ -247,17 +261,16 @@ void SettingsWindow::build_pricing(int& y) {
 void SettingsWindow::build_about(int& y) {
     page.captions.push_back({{kLeft, y, kRight - kLeft, kRow}, widen(std::string("BurnDot ") + burndot::kVersion)});
     y += kStep;
-    page.captions.push_back({{kLeft, y, kRight - kLeft, kRow}, label("dataFolder")});
-    y += kRow;
-    page.captions.push_back(
-        {{kLeft, y, kRight - kLeft, kRow}, active_dir.empty() ? label("notSaving") : active_dir.wstring(), true});
-    y += kStep;
+    page.captions.push_back({{kLeft, y, kFieldX - kLeft - 12, kRow}, label("dataFolder")});
     kit::Control browse;
     browse.kind = KitKind::Button;
     browse.id = kBrowse;
-    browse.rect = {kLeft, y, 160, kRow};
+    browse.rect = {kFieldX, y, kFieldW, kRow};
     browse.text = label("browse");
     page.controls.push_back(browse);
+    y += kStep;
+    page.captions.push_back(
+        {{kLeft, y, kRight - kLeft, kRow}, active_dir.empty() ? label("notSaving") : shorten_path(active_dir), true});
     y += kStep;
 }
 
@@ -299,7 +312,15 @@ void SettingsWindow::make_zone_font() {
     HFONT next = CreateFontW(-pixels(13, dpi), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                              OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH,
                              theme::family(settings->language == "zh"));
-    if (zone_box) SendMessageW(zone_box, WM_SETFONT, reinterpret_cast<WPARAM>(next), TRUE);
+    if (zone_box) {
+        SendMessageW(zone_box, WM_SETFONT, reinterpret_cast<WPARAM>(next), TRUE);
+        // As tall as the kit's fields (kRow, less the box's 3 px frame) and with the same text inset.
+        SendMessageW(zone_box, CB_SETITEMHEIGHT, static_cast<WPARAM>(-1), pixels(kRow, dpi) - 6);
+        COMBOBOXINFO info{};
+        info.cbSize = sizeof(info);
+        if (GetComboBoxInfo(zone_box, &info) && info.hwndItem)
+            SendMessageW(info.hwndItem, EM_SETMARGINS, EC_LEFTMARGIN, MAKELPARAM(pixels(7, dpi), 0));
+    }
     if (zone_font) DeleteObject(zone_font);
     zone_font = next;
 }
