@@ -1,5 +1,6 @@
 # Privacy gate: fails when a push or pull request adds personal data or secrets
-# (home paths, machine names, e-mail addresses, tokens, logs, run-time files).
+# (home paths, machine names, e-mail addresses, tokens, logs, run-time files), or commits whose
+# author or committer e-mail is not a noreply address.
 # It runs on every push and every pull request and takes seconds; it does not build.
 # Make the "privacy-gate" check required in the branch protection rule for main.
 name: Privacy gate
@@ -17,5 +18,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The commit e-mail check reads the history of the pushed or proposed commits.
+          fetch-depth: 0
       - name: Network and personal data scan
         run: python3 scripts/check_privacy.py
+      - name: Commit e-mail check
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          # Only the commits this push or pull request adds; older history was checked when it arrived.
+          if [ "$EVENT" = "pull_request" ]; then
+            range="$PR_BASE..$PR_HEAD"
+          elif [ -n "$BEFORE" ] && ! printf '%s' "$BEFORE" | grep -qE '^0+$' && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            range="$BEFORE..$AFTER"
+          else
+            # A new branch, or a force push whose old tip is gone: everything not on the default branch.
+            range="origin/$DEFAULT_BRANCH..$AFTER"
+          fi
+          python3 scripts/check_commit_emails.py --range "$range"

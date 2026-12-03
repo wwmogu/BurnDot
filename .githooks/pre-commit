@@ -1,9 +1,11 @@
 #!/bin/sh
-# Privacy gate: refuse a commit whose staged files contain personal data or secrets.
+# Privacy gate: refuse a commit whose author or committer e-mail is not a noreply address,
+# or whose staged files contain personal data or secrets.
 # Enable once per clone:  git config core.hooksPath .githooks
 root=$(git rev-parse --show-toplevel) || exit 1
 for python in python3 python py; do
     if command -v "$python" >/dev/null 2>&1 && "$python" -c "import sys; sys.exit(sys.version_info < (3, 8))" >/dev/null 2>&1; then
+        "$python" "$root/scripts/check_commit_emails.py" --identity || exit 1
         exec "$python" "$root/scripts/check_personal_data.py" --staged
     fi
 done
