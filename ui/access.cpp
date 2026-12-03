@@ -106,12 +106,11 @@ public:
         VariantInit(state);
         state->vt = VT_I4;
         state->lVal = STATE_SYSTEM_FOCUSABLE;
-        if (GetFocus() == hwnd_ && id == 0) state->lVal |= STATE_SYSTEM_FOCUSED;
-        if (id > 0) {
-            const auto snap = load();
-            if (id <= static_cast<long>(snap.items.size()))
-                state->lVal |= snap.items[static_cast<std::size_t>(id - 1)].state;
-        }
+        const auto snap = load();
+        const long focused = focused_child(snap);
+        if (GetFocus() == hwnd_ && id == focused) state->lVal |= STATE_SYSTEM_FOCUSED;
+        if (id > 0 && id <= static_cast<long>(snap.items.size()))
+            state->lVal |= snap.items[static_cast<std::size_t>(id - 1)].state;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_accHelp(VARIANT, BSTR* value) override { return empty_string(value); }
@@ -126,7 +125,7 @@ public:
         VariantInit(child);
         if (GetFocus() != hwnd_) return S_FALSE;
         child->vt = VT_I4;
-        child->lVal = CHILDID_SELF;
+        child->lVal = focused_child(load());
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_accSelection(VARIANT* children) override {
@@ -231,6 +230,12 @@ private:
         *out = nullptr;
         return S_FALSE;
     }
+    // The child that holds the keyboard focus, or CHILDID_SELF when none is marked focused.
+    static long focused_child(const Snapshot& snap) {
+        for (std::size_t i = 0; i < snap.items.size(); ++i)
+            if (snap.items[i].focused) return static_cast<long>(i + 1);
+        return CHILDID_SELF;
+    }
     Snapshot load() const {
         std::lock_guard<std::mutex> lock(mu_);
         return snap_;
@@ -266,6 +271,10 @@ void access_publish(HWND hwnd, std::wstring name, long role, std::vector<AccessI
         table.push_back({hwnd, object});
     }
     object->replace(Snapshot{std::move(name), role, std::move(items)});
+}
+
+void access_notify(HWND hwnd, DWORD event, std::size_t index) {
+    if (hwnd) NotifyWinEvent(event, hwnd, OBJID_CLIENT, static_cast<LONG>(index + 1));
 }
 
 bool access_wm_getobject(HWND hwnd, WPARAM wp, LPARAM lp, LRESULT& result) {
