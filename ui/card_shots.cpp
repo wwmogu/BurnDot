@@ -37,6 +37,7 @@
 #include "ball_window.hpp"
 #include "brush_cache.hpp"
 #include "control_kit.hpp"
+#include "draw.hpp"
 #include "panel_paint.hpp"
 #include "text_formats.hpp"
 #include "theme.hpp"
@@ -673,6 +674,49 @@ int pixel_text_release_pass() {
     return 1;
 }
 
+// Pixel text whose face is missing (the font mapper substitutes another) is not ready, stays not ready on
+// the next call, and a Chinese string then measures and draws with the smooth font while Latin keeps its
+// pixel glyphs. Draws into a bitmap that is not saved. Returns the failures.
+int pixel_text_missing_face_pass(Renderer& renderer) {
+    int failures = 0;
+    const auto fail = [&failures](const char* what) {
+        std::fprintf(stderr, "failed: pixel text without its face: %s\n", what);
+        ++failures;
+    };
+    ui::PixelText text(L"BurnDot Missing Face");
+    if (text.ready()) fail("first probe is ready");
+    if (text.ready()) fail("second probe is ready");
+    if (!text.strikes().empty()) fail("strikes listed");
+    Com<IWICBitmap> bitmap;
+    Com<ID2D1RenderTarget> target;
+    Com<IDWriteTextFormat> font;
+    const auto props = D2D1::RenderTargetProperties(
+        D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
+        144.f, 144.f);
+    if (FAILED(
+            renderer.wic->CreateBitmap(240, 60, GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad, bitmap.put())) ||
+        FAILED(renderer.d2d->CreateWicBitmapRenderTarget(bitmap.p, &props, target.put())) ||
+        FAILED(renderer.dwrite->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_NORMAL,
+                                                 DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 12.f, L"en-us",
+                                                 font.put()))) {
+        fail("no render target");
+        return failures;
+    }
+    const std::wstring_view chinese = L"\x4ECA\x5929 Today";
+    target->BeginDraw();
+    {
+        ui::Canvas canvas(target.p, &text, true);
+        if (text.width(*target.p, font.p, chinese, true)) fail("Chinese measured as pixel text");
+        if (!text.width(*target.p, font.p, L"Today", true)) fail("Latin not measured as pixel text");
+        if (canvas.measure(renderer.dwrite.p, font.p, chinese) <= 0) fail("smooth width of Chinese is zero");
+        canvas.text(chinese, font.p, {0, 0, 160, 40}, ui::Role::Ink);
+        if (text.ready()) fail("ready after drawing");
+    }
+    if (FAILED(target->EndDraw())) fail("drawing failed");
+    text.release();
+    return failures;
+}
+
 // ---- The Settings control kit (ui/control_kit.*) ----
 //
 // A sample Settings page with every control of the kit, drawn through the kit's own painter, as
@@ -1013,6 +1057,7 @@ int wmain(int argc, wchar_t** argv) {
         }
         failures += example_skin_pass(renderer, out_dir, written);
         failures += kit_pass(renderer, out_dir, written);
+        failures += pixel_text_missing_face_pass(renderer);
     }
     failures += pixel_text_release_pass();
     CoUninitialize();
