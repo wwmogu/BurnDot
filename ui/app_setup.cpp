@@ -1,0 +1,157 @@
+// First run, the data folder choice, and applying the Settings dialog.
+
+#include "app.hpp"
+
+namespace app {
+
+std::optional<std::filesystem::path> pick_folder(HWND owner) {
+    IFileDialog* dialog = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_IFileDialog,
+                                reinterpret_cast<void**>(&dialog)))) {
+        return std::nullopt;
+    }
+    DWORD options = 0;
+    dialog->GetOptions(&options);
+    dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+    if (FAILED(dialog->Show(owner))) {
+        dialog->Release();
+        return std::nullopt;
+    }
+    IShellItem* item = nullptr;
+    std::optional<std::filesystem::path> path;
+    if (SUCCEEDED(dialog->GetResult(&item)) && item) {
+        PWSTR name = nullptr;
+        if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &name)) && name) {
+            path = name;
+            CoTaskMemFree(name);
+        }
+        item->Release();
+    }
+    dialog->Release();
+    return path;
+}
+
+bool persist_settings(HWND owner, const burndot::Settings& draft, const std::filesystem::path& directory) {
+    const std::string language_before = g.settings_data.language;
+    burndot::TimeZone parsed;
+    std::string error;
+    if (!burndot::TimeZone::parse(draft.timezone, parsed, error)) {
+        message_box(owner, widen(error), MB_ICONWARNING);
+        return false;
+    }
+    if (!directory.empty() && directory != g.data_dir) {
+        if (!burndot::write_saved_data_dir(directory, error)) {
+            message_box(owner, widen(error), MB_ICONWARNING);
+            return false;
+        }
+        g.data_dir = directory;
+    }
+    g.settings_data = draft;
+    rebuild_fonts();
+    if (!g.data_dir.empty()) {
+        std::string write_error;
+        burndot::save_settings(g.data_dir, g.settings_data, write_error);
+    }
+    if (g.settings_data.language != language_before) relabel_documents();
+    SetWindowPos(g.ball, z_order(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    if (g.panel) SetWindowPos(g.panel, z_order(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    paint_ball();
+    if (g.panel_open) paint_panel();
+    start_refresh();
+    return true;
+}
+
+void prices_changed(const std::filesystem::path& directory) {
+    if (g.data_dir.empty()) g.data_dir = directory;
+    start_refresh();
+}
+
+int ask_first_run() {
+    g.dialog_done = false;
+    g.dialog_result = 3;
+    g.choice_ui = {};
+    g.choice_ui.style = WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VSCROLL;
+    g.choice_ui.exstyle = WS_EX_TOPMOST | WS_EX_DLGMODALFRAME;
+    g.choice_ui.content_dip = 280;
+    g.choice_ui.hwnd = CreateWindowExW(g.choice_ui.exstyle, L"BurnDotChoice", trw("title").c_str(),
+                                       g.choice_ui.style, 0, 0, 100, 100, nullptr, nullptr, g.instance, nullptr);
+    ui::dark_caption(g.choice_ui.hwnd);
+    place_dialog(g.choice_ui, 460, 280);
+    g.choice_ui.font =
+        CreateFontW(-scale_at(15, g.choice_ui.dpi), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                    OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, font_family());
+    add_control(g.choice_ui, L"STATIC", trw("firstRun"), 0, 16, 16, 420, 80, 0);
+    const char* ids[] = {"chooseFolder", "portable", "noSave"};
+    for (int i = 0; i < 3; ++i) {
+        add_control(g.choice_ui, L"BUTTON", trw(ids[i]), WS_TABSTOP, 16, 110 + i * 40, 420, 32, i + 1);
+    }
+    layout_dialog(g.choice_ui);
+    ShowWindow(g.choice_ui.hwnd, SW_SHOW);
+    MSG message;
+    while (!g.dialog_done) {
+        const BOOL got = GetMessageW(&message, nullptr, 0, 0);
+        if (got == 0) {
+            g.dialog_done = true;
+            PostQuitMessage(static_cast<int>(message.wParam));
+            break;
+        }
+        if (got == -1) break;
+        if (!IsDialogMessageW(g.choice_ui.hwnd, &message)) {
+            TranslateMessage(&message);
+            DispatchMessageW(&message);
+        }
+    }
+    DestroyWindow(g.choice_ui.hwnd);
+    destroy_dialog_font(g.choice_ui);
+    return g.dialog_result;
+}
+
+// First launch follows the Windows display language; a saved choice in settings.json wins.
+std::string system_language() {
+    wchar_t name[LOCALE_NAME_MAX_LENGTH]{};
+    if (!GetUserDefaultLocaleName(name, LOCALE_NAME_MAX_LENGTH)) return "en";
+    return burndot::language_for_locale(narrow(name));
+}
+
+void choose_data_dir() {
+    const std::string language = system_language();
+    g.settings_data.language = language;
+    g.data_dir = burndot::read_saved_data_dir();
+    if (!g.data_dir.empty()) {
+        g.settings_data = burndot::load_settings(g.data_dir, language);
+        return;
+    }
+    for (;;) {
+        const int choice = ask_first_run();
+        if (choice == 1) {
+            auto folder = pick_folder(nullptr);
+            if (!folder) continue;
+            std::string error;
+            if (!burndot::write_saved_data_dir(*folder, error)) message_box(nullptr, widen(error), MB_ICONWARNING);
+            g.data_dir = *folder;
+            break;
+        }
+        if (choice == 2) {
+            g.data_dir = burndot::portable_data_dir();
+            std::string error;
+            if (!g.data_dir.empty() && !burndot::write_saved_data_dir(g.data_dir, error)) {
+                message_box(nullptr, widen(error), MB_ICONWARNING);
+            }
+            break;
+        }
+        g.data_dir.clear();
+        break;
+    }
+    if (!g.data_dir.empty()) g.settings_data = burndot::load_settings(g.data_dir, language);
+    if (g.settings_data.opacity_percent < 40 || g.settings_data.opacity_percent > 100)
+        g.settings_data.opacity_percent = 100;
+}
+
+void edit_settings() {
+    g.settings_ui.show(g.ball, g.panel, monitor_for_ball(), dialog_style(), g.settings_data, g.data_dir, g.stats,
+                       {persist_settings, pick_folder, prices_changed});
+    apply_ball(burndot::dialog_closed(g.ball_state, ball_input()));
+    if (g.panel_open) paint_panel();
+}
+
+}  // namespace app
