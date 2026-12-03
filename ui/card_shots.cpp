@@ -17,7 +17,9 @@
 // inactive-open (the same, listed), more-period (Last 30 days picked from More), cost-mode (Logged
 // only), tiny-share (a source under 1%), unpriced (a model without a price, and skipped logs), long
 // (the longest labels and notices, DeepSeek expanded and the inactive sources listed) and compact (a
-// short screen: the rows scroll). cost-mode and inactive-open draw the keyboard focus ring on the
+// short screen: the rows scroll), stable-today and stable-empty-today (Today keeping this week's height).
+// Each card keeps its unexpanded height, as the app does, so an open row scrolls the rows.
+// cost-mode and inactive-open draw the keyboard focus ring on the
 // control they show, and row-expanded the chart's tip for the day under the mouse. periods-today-week,
 // periods-week-month, periods-month-more, rows-hover-focus, inactive-hover-focus, compact-hover-focus and
 // header-hover-focus each show a hover ring next to a focus ring on a neighbouring control. Ball-only
@@ -95,6 +97,9 @@ struct Scene {
     bool ball_only = false;  // Draw only the ball.
     bool tucked = false;     // The ball is half hidden at `edge`.
     burndot::ScreenEdge edge = burndot::ScreenEdge::Right;
+    // The height the card keeps across periods: this scene's own natural height (as the app measures it
+    // over Today, Week and Month) when null, else the natural height of the scene named here.
+    const char* height_of = nullptr;
 };
 
 burndot::AgentUsage agent(burndot::Source source, std::vector<std::pair<const char*, std::int64_t>> models,
@@ -312,6 +317,18 @@ std::vector<Scene> scenes() {
     compact.avail_dip = 420;
     out.push_back(compact);
 
+    // Today is shorter than this week (many-rows) and keeps the week's height: space under the rows,
+    // the tabs and the footer where they were. (row-expanded shows an open row scrolling the rows.)
+    Scene stable_today{"stable-today", many.input};
+    stable_today.input.viewed = many.input.today;
+    stable_today.period = burndot::PanelPeriod::Today;
+    stable_today.chart = true;
+    stable_today.height_of = "many-rows";
+    out.push_back(stable_today);
+    Scene stable_empty{"stable-empty-today", quiet.input};
+    stable_empty.period = burndot::PanelPeriod::Today;
+    stable_empty.height_of = "many-rows";
+    out.push_back(stable_empty);
     // Hover and focus on neighbours at once: one control under the mouse while the next one has the
     // keyboard focus. The three period scenes cover every adjacent pair of segments.
     using Hit = burndot::PanelHit;
@@ -464,9 +481,18 @@ const ExtraScaleScene* extra_scale_scene(std::string_view name) {
     return nullptr;
 }
 
-// Matches prepare_card in app_card.cpp.
+// Matches prepare_card in app_card.cpp: the card keeps the tallest natural height of the periods.
 burndot::PanelLayout card_layout(const burndot::PanelModel& model, const Scene& scene) {
-    return burndot::layout_panel(model, scene.expanded, scene.avail_dip, scene.inactive_open);
+    int fixed = burndot::layout_panel(model, -1, scene.avail_dip, scene.inactive_open).height;
+    if (scene.height_of) {
+        for (const auto& other : scenes()) {
+            if (std::string_view(other.name) != scene.height_of) continue;
+            const auto tall = burndot::build_panel_model(other.input);
+            fixed = burndot::layout_panel(tall, -1, scene.avail_dip, other.inactive_open).height;
+        }
+    }
+    fixed = burndot::stable_card_height({fixed}, scene.avail_dip);
+    return burndot::layout_panel(model, scene.expanded, scene.avail_dip, scene.inactive_open, fixed);
 }
 
 struct Renderer {
