@@ -43,7 +43,10 @@ private:
     std::vector<Caption> captions;
     std::vector<Child> children;
     Host host{};
+    // Folder chosen in the dialog, possibly not applied yet.
     Path pending_dir;
+    // Folder BurnDot reads and writes now. Prices go here, never to an unapplied pending_dir.
+    Path active_dir;
     burndot::ScanStats scan{};
     const burndot::Settings* settings{};
     ScrollArea scroll{0};

@@ -61,8 +61,8 @@ bool persist_settings(HWND owner, const burndot::Settings& draft, const std::fil
     return true;
 }
 
-void prices_changed(const std::filesystem::path& directory) {
-    if (g.data_dir.empty()) g.data_dir = directory;
+void prices_changed(const std::filesystem::path&) {
+    // Settings writes prices only to the applied data folder, which is g.data_dir already.
     start_refresh();
 }
 

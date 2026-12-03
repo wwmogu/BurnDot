@@ -11,6 +11,7 @@ Fixed:
 - A log that could not be read on one scan (for example because another program held it open for a moment, or because it was over the size limit) was stored in the usage cache as read with no rows, so it was never retried, and later growth of a Claude or Grok log was counted only from that point. Such a log is now read again on the next scan. Existing caches are rebuilt once.
 - Windows: quitting during a scan no longer waits for the whole scan to finish; the scan stops before its next log file.
 - Windows: closing Settings while prices are downloading no longer freezes the window until the download ends, and a download whose server name cannot be resolved now fails after about 15 seconds instead of waiting forever.
+- Windows: "Update prices" in Settings saved `prices.json` to a newly browsed data folder even before the change was applied, so the new prices were not used (and with no data folder set, that folder was used for the session even after Cancel). Prices are now saved only to the data folder in use; after browsing to a new folder, Settings asks you to apply it first.
 
 ## 0.5.1 - 2026-12-02
 

@@ -31,7 +31,7 @@ void SettingsWindow::path_caption() {
 }
 void SettingsWindow::price_caption() {
     if (!price_label) return;
-    const bool file = !pending_dir.empty() && std::filesystem::is_regular_file(pending_dir / "prices.json");
+    const bool file = !active_dir.empty() && std::filesystem::is_regular_file(active_dir / "prices.json");
     SetWindowTextW(price_label, label(file ? "priceFile" : "priceBuiltin").c_str());
 }
 void SettingsWindow::source_captions() {
@@ -114,6 +114,8 @@ void SettingsWindow::apply() {
     draft.exclude_cn_holidays = checked(holiday_box);
     const bool relabel = draft.language != settings->language;
     if (!host.persist(hwnd, draft, pending_dir)) return;
+    if (!pending_dir.empty()) active_dir = pending_dir;
+    price_caption();
     if (relabel) {
         SetWindowTextW(hwnd, label("settings").c_str());
         for (const auto& item : captions) SetWindowTextW(item.hwnd, label(item.key).c_str());
@@ -133,13 +135,17 @@ void SettingsWindow::finish_price(bool ok, const std::string& detail) {
     if (!detail.empty()) text += L" " + widen(detail);
     SetWindowTextW(status_label, text.c_str());
     price_caption();
-    if (ok) host.prices_changed(pending_dir);
+    if (ok) host.prices_changed(active_dir);
 }
 void SettingsWindow::update_prices() {
     const auto title = label("title");
     if (updating) return;
-    if (pending_dir.empty()) {
+    if (active_dir.empty() && pending_dir.empty()) {
         MessageBoxW(hwnd, label("notSaving").c_str(), title.c_str(), MB_ICONINFORMATION);
+        return;
+    }
+    if (pending_dir != active_dir) {
+        MessageBoxW(hwnd, label("applyFolderFirst").c_str(), title.c_str(), MB_ICONINFORMATION);
         return;
     }
     if (MessageBoxW(hwnd, label("updateConfirm").c_str(), title.c_str(), MB_YESNO | MB_ICONQUESTION) != IDYES) return;
@@ -151,7 +157,7 @@ void SettingsWindow::update_prices() {
     updating = true;
     SetWindowTextW(update_button, label("updating").c_str());
     EnableWindow(update_button, FALSE);
-    const Path dir = pending_dir;
+    const Path dir = active_dir;
     const HWND window = hwnd;
     price_download_running.store(true);
     try {
@@ -208,6 +214,7 @@ void SettingsWindow::show(HWND owner, HWND panel, HMONITOR monitor, const Dialog
     host = callbacks;
     settings = &data;
     pending_dir = dir;
+    active_dir = dir;
     scan = usage;
     done = false;
     updating = false;
