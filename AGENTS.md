@@ -40,7 +40,9 @@ them local. For a bug report, share counts and error text only.
 | `src/load.cpp` | Scan pipeline, thread pool, `usage-cache.json`. |
 | `src/pricing.cpp` | Price table lookup. No network. |
 | `src/price_update.cpp` | The only network code (one HTTPS GET). Static library `burndot_net`. `burndot_core` does not link it. |
-| `src/report.cpp` | Report building, JSON and text output, `--diagnose`, problem-report scrubbing. |
+| `src/report_aggregation.cpp` | Builds reports and summarizes usage by period. |
+| `src/report_output.cpp` | Formats reports as JSON and text. |
+| `src/report_diagnose.cpp` | Formats `--diagnose` output, builds and scrubs problem reports, and creates GitHub issue links. |
 | `src/time.cpp` | Timestamps, civil dates, embedded tz database. |
 | `src/i18n.cpp` | UI string table (English and Chinese). |
 | `src/paths.cpp` | Data folder pointer file and `settings.json`. |

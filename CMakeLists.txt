@@ -92,7 +92,9 @@ set(CORE_SOURCES
   src/pi.cpp
   src/dsh.cpp
   src/pricing.cpp
-  src/report.cpp
+  src/report_aggregation.cpp
+  src/report_output.cpp
+  src/report_diagnose.cpp
   src/panel_model.cpp
   src/refresh_state.cpp
   src/ball_state.cpp
