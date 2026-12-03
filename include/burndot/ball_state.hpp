@@ -63,7 +63,8 @@ struct BallStep {
 BallStep ball_started(const BallState& state, const BallInput& input);
 BallStep pointer_left(const BallState& state, const BallInput& input);
 
-// The pointer moved onto the ball. Only a fully hidden ball slides back out.
+// The pointer moved onto the ball. A hidden ball, or one sliding toward hidden,
+// slides back out; a shown ball does nothing.
 BallStep pointer_entered(const BallState& state, const BallInput& input);
 
 // The left button went down on the ball (a drag may follow). Stops every
