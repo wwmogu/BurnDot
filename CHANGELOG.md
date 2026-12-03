@@ -22,6 +22,10 @@ Fixed:
 - `burndot-cli --help` and the README now say that `BURNDOT_DATA_DIR` applies to `burndot-cli` only; `burndot.exe` uses the data folder chosen in Settings.
 - Windows: starting `burndot.exe` again while it is already running from the same folder opened a second ball and tray icon that scanned and wrote the same data folder. The second start now opens the running copy's card and quits. Copies in different folders still run side by side.
 
+Changed:
+
+- New application and tray icon: a flat burnt-orange dot with one round bite out of the upper right, on a transparent background. The 16 and 24 px sizes are drawn by hand so the bite and the round outline stay clear on dark and light taskbars.
+
 ## 0.5.1 - 2026-12-02
 
 First public release.

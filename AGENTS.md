@@ -50,7 +50,7 @@ them local. For a bug report, share counts and error text only.
 | `src/paths.cpp` | Data folder pointer file and `settings.json`. `burndot_platform`. |
 | `cli/` | Command-line entry points. |
 | `ui/` | Windows-only window layer. Not built or tested on Linux. |
-| `assets/` | Icon artwork (`burndot.svg` is the source; `ui/burndot.ico` is built from it) and README screenshots (`screenshot-*.png`). |
+| `assets/` | Icon artwork (`burndot.svg` is the source; `ui/burndot.ico` is built from it, except its hand-tuned 16 and 24 px frames) and README screenshots (`screenshot-*.png`). |
 | `tests/` | Unit tests with synthetic logs. Own tiny runner (`TEST`, `CHECK`, `CHECK_EQ`, `CHECK_NEAR`). |
 | `data/` | `model_prices.json` and `tzdata.bin`, embedded at build time. |
 | `scripts/` | Data rebuild, privacy scan, Windows packaging. |
