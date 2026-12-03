@@ -20,20 +20,24 @@ public:
                            static_cast<float>(rect.bottom()));
     }
     virtual void paint(Canvas& canvas, D2D1_RECT_F r, IDWriteTextFormat* font, const Labels&, bool selected) const {
-        if (!caption.empty()) face(canvas, r, font, caption, selected, 6);
+        if (!caption.empty()) face(canvas, r, font, caption, selected, theme::skin.metrics.control_radius);
     }
     void overlay(Canvas& canvas, D2D1_RECT_F r, const Interaction& state) const {
         if (id == state.focus || id == state.press || id == state.hover)
-            canvas.round(r, 5, id == state.press ? theme::accent : id == state.focus ? theme::ink : theme::muted, true);
+            canvas.round(r, 5,
+                         id == state.press   ? Role::Accent
+                         : id == state.focus ? Role::Focus
+                                             : Role::InkMuted,
+                         true);
     }
 
 protected:
     static void face(Canvas& canvas, D2D1_RECT_F r, IDWriteTextFormat* font, std::wstring_view text, bool selected,
                      float radius) {
-        canvas.round(r, radius, selected ? theme::accent : theme::line, !selected);
+        canvas.round(r, radius, selected ? Role::Accent : Role::Border, !selected);
         r.left += 2;
         r.right -= 2;
-        canvas.centered(text, font, r, selected ? theme::card : theme::ink);
+        canvas.centered(text, font, r, selected ? Role::Surface : Role::Ink);
     }
 
 private:
@@ -43,7 +47,7 @@ class Pill : public Button {
 public:
     Pill(int action, burndot::DipRect bounds, size_t index) : Button(action, bounds), index_(index) {}
     void paint(Canvas& c, D2D1_RECT_F r, IDWriteTextFormat* font, const Labels& labels, bool selected) const override {
-        face(c, r, font, labels[index_], selected, 6);
+        face(c, r, font, labels[index_], selected, theme::skin.metrics.control_radius);
     }
 
 private:
@@ -65,7 +69,7 @@ public:
         Segment(int action, burndot::DipRect bounds, size_t index) : Button(action, bounds), index_(index) {}
         void paint(Canvas& c, D2D1_RECT_F r, IDWriteTextFormat* font, const Labels& labels,
                    bool selected) const override {
-            face(c, r, font, labels[index_], selected, 6);
+            face(c, r, font, labels[index_], selected, theme::skin.metrics.control_radius);
         }
 
     private:
@@ -86,7 +90,7 @@ public:
     void paint(Canvas& c, D2D1_RECT_F r, IDWriteTextFormat* font, const Labels& labels, bool) const override {
         badge(c, r, font, text_.empty() ? std::wstring_view(labels[index_]) : std::wstring_view(text_), color_);
     }
-    Chip(burndot::DipRect slot, std::wstring text, unsigned color)
+    Chip(burndot::DipRect slot, std::wstring text, Role color)
         : Button(0, measure(slot)), index_(0), text_(std::move(text)), color_(color) {}
     static burndot::DipRect measure(burndot::DipRect slot) {
         slot.h = std::min(slot.h, 22);
@@ -94,8 +98,8 @@ public:
     }
 
 private:
-    static void badge(Canvas& c, D2D1_RECT_F r, IDWriteTextFormat* font, std::wstring_view text, unsigned color) {
-        c.round(r, 5, theme::line);
+    static void badge(Canvas& c, D2D1_RECT_F r, IDWriteTextFormat* font, std::wstring_view text, Role color) {
+        c.round(r, 5, Role::Border);
         r.left += 5;
         c.text(text, font, r, color);
     }
@@ -103,7 +107,7 @@ private:
 private:
     size_t index_;
     std::wstring text_;
-    unsigned color_ = theme::accent;
+    Role color_ = Role::Accent;
 };
 
 class ScrollArea : public Button {
@@ -149,10 +153,10 @@ public:
         const float travel = height - thumb;
         r.left += 3;
         r.right -= 3;
-        c.round(r, 2, theme::line);
+        c.round(r, 2, Role::Border);
         r.top += travel * static_cast<float>(offset_) / static_cast<float>(std::max(1, content_ - rect.h));
         r.bottom = r.top + thumb;
-        c.round(r, 2, theme::muted);
+        c.round(r, 2, Role::InkMuted);
     }
 
 private:

@@ -23,7 +23,7 @@ bool draw_dialog(HWND hwnd, HDC dc, DialogStyle style, const Draw& draw) {
     bool ok = false;
     if (SUCCEEDED(target->BindDC(dc, &client))) {
         target->BeginDraw();
-        target->Clear(D2D1::ColorF(theme::adapt(theme::card)));
+        target->Clear(D2D1::ColorF(theme::color(Role::Surface)));
         Canvas canvas(target);
         draw(canvas, style.font(), D2D1::RectF(0, 0, dips(client.right, dpi), dips(client.bottom, dpi)));
         ok = SUCCEEDED(target->EndDraw());

@@ -125,24 +125,24 @@ void BallWindow::paint(ID2D1RenderTarget& rt, const burndot::PanelModel& model, 
                        IDWriteTextFormat* caption_font, std::wstring_view value, std::wstring_view caption) {
     using burndot::BallVisual;
     const bool scanning = model.ball == BallVisual::Scanning || model.ball == BallVisual::Refreshing;
-    const auto ring = model.ball == BallVisual::Failed               ? theme::bad
-                      : scanning || model.ball == BallVisual::NoLogs ? theme::line
-                                                                     : theme::good;
+    const auto ring = model.ball == BallVisual::Failed               ? Role::Error
+                      : scanning || model.ball == BallVisual::NoLogs ? Role::Border
+                                                                     : Role::Success;
     ID2D1SolidColorBrush* brush = nullptr;
-    if (FAILED(rt.CreateSolidColorBrush(D2D1::ColorF(theme::adapt(theme::ball)), &brush))) return;
+    if (FAILED(rt.CreateSolidColorBrush(D2D1::ColorF(theme::color(Role::SurfaceRaised)), &brush))) return;
     const D2D1_ELLIPSE face{{32, 32}, 30, 30};
     rt.FillEllipse(face, brush);
-    brush->SetColor(D2D1::ColorF(theme::adapt(ring)));
-    rt.DrawEllipse(face, brush, theme::high_contrast() ? 2.f : 2.5f);
-    brush->SetColor(D2D1::ColorF(theme::adapt(theme::accent)));
+    brush->SetColor(D2D1::ColorF(theme::color(ring)));
+    rt.DrawEllipse(face, brush, theme::high_contrast() ? 2.f : theme::skin.metrics.ball_rim_width);
+    brush->SetColor(D2D1::ColorF(theme::color(Role::Accent)));
     if (scanning && model.progress_total > 0)
         progress_arc(rt, brush, 30,
                      359.f * static_cast<float>(model.progress_done) / static_cast<float>(model.progress_total));
     if (model.ball == BallVisual::Attention) rt.FillEllipse({{53.21f, 10.79f}, 4, 4}, brush);
     brush->Release();
     Canvas canvas(&rt);
-    canvas.text(value, font, {4, model.show_caption ? 16.f : 4.f, 60, model.show_caption ? 40.f : 60.f}, theme::ink);
-    if (model.show_caption) canvas.text(caption, caption_font, {6, 36, 58, 52}, theme::muted);
+    canvas.text(value, font, {4, model.show_caption ? 16.f : 4.f, 60, model.show_caption ? 40.f : 60.f}, Role::Ink);
+    if (model.show_caption) canvas.text(caption, caption_font, {6, 36, 58, 52}, Role::InkMuted);
 }
 
 void BallWindow::present(HWND hwnd, HDC screen, HDC surface, int extent, int opacity_percent) {

@@ -16,8 +16,8 @@ public:
         for (auto entry : colors_) entry.second->Release();
         colors_.clear();
     }
-    ID2D1SolidColorBrush* get(ID2D1RenderTarget* target, unsigned rgb) {
-        rgb = theme::adapt(rgb);
+    ID2D1SolidColorBrush* get(ID2D1RenderTarget* target, Role role) {
+        const unsigned rgb = theme::color(role);
         const auto it = colors_.find(rgb);
         if (it != colors_.end()) return it->second;
         ID2D1SolidColorBrush* brush = nullptr;

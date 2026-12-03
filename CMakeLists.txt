@@ -276,6 +276,7 @@ set(TEST_SOURCES
   tests/test_panel_model.cpp
   tests/test_refresh_state.cpp
   tests/test_ball_state.cpp
+  tests/test_skin.cpp
 )
 if(NOT WIN32)
   list(APPEND TEST_SOURCES tests/test_privacy.cpp)
