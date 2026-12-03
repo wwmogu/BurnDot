@@ -164,6 +164,10 @@ LRESULT CALLBACK ball_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
                 begin_half_hide();
             else if (wparam == kDwellTimer)
                 end_dwell();
+            else if (wparam == kIdleTimer)
+                apply_ball(burndot::idle_elapsed(g.ball_state, ball_input()));
+            else if (wparam == kFadeTimer)
+                fade_ball_tick();
             else if (wparam == kProgressTimer) {
                 if (g.refresh.loading) {
                     paint_ball();

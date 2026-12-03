@@ -12,7 +12,10 @@
 
 namespace burndot {
 
-inline constexpr int kBallHideDelayMs = 2000;  // still and docked this long: slide half out of view
+inline constexpr int kBallHideDelayMs = 800;   // still and docked this long: slide half out of view
+inline constexpr int kBallIdleMs = 4000;       // no pointer interaction this long: fade to the idle opacity
+inline constexpr int kBallWakeMs = 5000;       // a new failure or Attention sign keeps the ball opaque this long
+inline constexpr int kBallFadeMs = 160;        // length of the fade to the idle opacity
 inline constexpr int kBallAnimStepMs = 16;     // period of the animation timer
 inline constexpr int kBallAnimMs = 180;        // length of one slide
 
@@ -21,6 +24,7 @@ struct BallState {
     bool hidden = false;     // the ball is parked half outside its docked edge
     bool animating = false;  // a slide is running
     bool anim_hide = false;  // the running (or last) slide ends half hidden
+    bool idle = false;       // no pointer interaction for kBallIdleMs: drawn at the idle opacity
     int anim_elapsed = 0;    // milliseconds into the running slide
     int anim_x0 = 0;         // slide start
     int anim_y0 = 0;
@@ -50,10 +54,12 @@ struct BallEffects {
     TimerOp hide_timer = TimerOp::Keep;   // kBallHideDelayMs, one shot
     TimerOp dwell_timer = TimerOp::Keep;  // kSnapDwellMs, one shot
     TimerOp anim_timer = TimerOp::Keep;   // kBallAnimStepMs, repeating
+    TimerOp idle_timer = TimerOp::Keep;   // idle_ms, one shot
+    int idle_ms = kBallIdleMs;
     bool move = false;                    // move the ball window to (x, y)
     int x = 0;
     int y = 0;
-    bool repaint = false;            // repaint the ball (its opacity follows `hidden`); with `move`, after moving
+    bool repaint = false;  // repaint the ball (its opacity follows `hidden` and `idle`); with `move`, after moving
     bool remember_position = false;  // save `state.spot` to the settings
 };
 
@@ -86,6 +92,13 @@ BallStep dwell_elapsed(const BallState& state, const BallInput& input, const Res
 // The hide timer fired. `hide_spot` is half_hide_ball(work, state.spot, size).
 // Does nothing while a dialog or the context menu is open; closing it re-arms.
 BallStep hide_elapsed(const BallState& state, const BallInput& input, const BallSpot& hide_spot);
+
+// The idle timer fired: the ball fades unless the pointer is on it, it is dragged, or the card or a
+// menu is open. Any of those ending re-arms the timer.
+BallStep idle_elapsed(const BallState& state, const BallInput& input);
+
+// The ball started showing a failure or the Attention sign: opaque now, then idle after kBallWakeMs.
+BallStep alert_raised(const BallState& state, const BallInput& input);
 
 // The animation timer fired `elapsed_ms` after the previous tick.
 BallStep animation_tick(const BallState& state, const BallInput& input, int elapsed_ms);

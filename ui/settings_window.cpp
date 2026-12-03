@@ -4,6 +4,9 @@
 #include "ui_strings.hpp"
 #include "burndot/zones.hpp"
 #include <windowsx.h>
+#include <cstdlib>
+#include <iterator>
+#include <string>
 #include "burndot/geometry.hpp"
 #include "burndot/ball_readout.hpp"
 #include "burndot/i18n.hpp"
@@ -35,6 +38,8 @@ constexpr int kWeekStart = 13;
 constexpr int kDataPath = 14;
 constexpr int kAlwaysOnTop = 15;
 constexpr int kOpacity = 16;
+// The idle opacity choices; 100% never fades.
+constexpr int kIdleOpacities[] = {100, 85, 70, 55, 40};
 constexpr int kBallFace = 20;
 constexpr int kStatus = 21;
 constexpr int kHolidays = 22;
@@ -145,7 +150,7 @@ void SettingsWindow::apply() {
     if (skin_row >= 0 && static_cast<std::size_t>(skin_row) < skin_entries.size())
         draft.skin = skin_entries[static_cast<std::size_t>(skin_row)].setting;
     const auto opacity = selection(opacity_box);
-    draft.opacity_percent = opacity == 2 ? 60 : opacity == 1 ? 80 : 100;
+    if (opacity >= 0 && opacity < static_cast<int>(std::size(kIdleOpacities))) draft.opacity_percent = kIdleOpacities[opacity];
     draft.always_on_top = checked(top_box);
     const auto face = selection(face_box);
     draft.ball_face = face == 1 ? "todayTokens" : face == 2 ? "weekCost" : "todayCost";
@@ -347,9 +352,14 @@ void SettingsWindow::populate(const burndot::Settings& s) {
                                                           : 0);
     fill_skins(s.skin);
     SendMessageW(opacity_box, CB_RESETCONTENT, 0, 0);
-    for (auto percent : {L"100%", L"80%", L"60%"})
-        SendMessageW(opacity_box, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(percent));
-    SendMessageW(opacity_box, CB_SETCURSEL, s.opacity_percent <= 70 ? 2 : s.opacity_percent <= 90 ? 1 : 0, 0);
+    int nearest = 0;
+    for (int i = 0; i < static_cast<int>(std::size(kIdleOpacities)); ++i) {
+        const std::wstring percent = std::to_wstring(kIdleOpacities[i]) + L"%";
+        SendMessageW(opacity_box, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(percent.c_str()));
+        if (std::abs(kIdleOpacities[i] - s.opacity_percent) < std::abs(kIdleOpacities[nearest] - s.opacity_percent))
+            nearest = i;
+    }
+    SendMessageW(opacity_box, CB_SETCURSEL, nearest, 0);
     auto face = burndot::ball_face_from_name(s.ball_face);
     choices(face_box, {"faceTodayCost", "faceTodayTokens", "faceWeekCost"},
             face == burndot::BallFace::TodayTokens ? 1

@@ -4,6 +4,10 @@ All notable changes are listed here, newest first. Costs are estimates.
 
 ## Unreleased
 
+Changed:
+
+- Windows: a ball docked at a screen edge now tucks away after 0.8 s instead of 2 s. A ball anywhere on the screen fades after 4 s without the mouse on it, and comes back to full opacity as soon as you point at it, or while the card or a menu is open. Settings → "Idle opacity" (was "Opacity when hidden") sets how faint it gets, 40 to 100 % (100 % never fades); the default is 70 %. A value you chose before carries over. A new failure or Attention sign keeps the ball opaque for 5 s. High contrast keeps it opaque, and with Windows animations off it changes without fading.
+
 Added:
 
 - Google Antigravity (the app, the IDE and the `agy` CLI) is a new source. BurnDot reads each conversation's plain-text transcript under `~/.gemini/antigravity*` (`ANTIGRAVITY_DATA_DIR` or `--antigravity` to choose another folder) and prices it with the Gemini rows now in the price snapshot. It never opens Antigravity's sign-in file, its conversation databases or anything else in that folder. Settings and the ball's source list gain an Antigravity entry; a `settings.json` saved before keeps its ball sources, so turn Antigravity on there if you want it on the ball.

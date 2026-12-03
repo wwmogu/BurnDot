@@ -37,6 +37,7 @@ void apply_ball(const burndot::BallStep& step) {
     set_timer(kHideTimer, e.hide_timer, burndot::kBallHideDelayMs);
     set_timer(kDwellTimer, e.dwell_timer, burndot::kSnapDwellMs);
     set_timer(kAnimTimer, e.anim_timer, burndot::kBallAnimStepMs);
+    set_timer(kIdleTimer, e.idle_timer, static_cast<UINT>(e.idle_ms));
     if (e.move)
         move_ball(e.x, e.y, e.repaint);
     else if (e.repaint)
@@ -209,10 +210,49 @@ void paint_ball() {
         g.ball_surface.reset();
         return;
     }
-    const bool interactive =
-        g.ball_ui.hovering || g.ball_ui.dragging || g.panel_open || g.ball_ui.down || !g.ball_state.hidden;
-    const int alpha = burndot::opacity_for_state(g.settings_data.opacity_percent, interactive);
-    ui::BallWindow::present(g.ball, g.screen, g.ball_surface.dc, size, alpha);
+    const bool interactive = g.ball_ui.hovering || g.ball_ui.dragging || g.panel_open || g.ball_ui.down ||
+                             g.menu_open || GetFocus() == g.ball || ui::theme::high_contrast();
+    const bool resting = g.ball_state.hidden || g.ball_state.idle;
+    const int target = burndot::ball_opacity(g.settings_data.opacity_percent, interactive, resting);
+    // Fading out takes kBallFadeMs; coming back is at once. Without Windows animations it jumps.
+    if (target >= g.ball_alpha || !ui::theme::client_animation()) {
+        g.ball_alpha = target;
+        g.fading = false;
+        KillTimer(g.ball, kFadeTimer);
+    } else if (!g.fading || g.fade_to != target) {
+        g.fade_from = g.ball_alpha;
+        g.fade_to = target;
+        g.fade_elapsed = 0;
+        g.fading = true;
+        SetTimer(g.ball, kFadeTimer, burndot::kBallAnimStepMs, nullptr);
+    }
+    ui::BallWindow::present(g.ball, g.screen, g.ball_surface.dc, size, g.ball_alpha);
+
+    // A failure or the Attention sign that was not there before wakes an idle ball for a while. A scan in
+    // progress shows its own face; the look before and after it is what counts.
+    if (model.ball != burndot::BallVisual::Scanning && model.ball != burndot::BallVisual::Refreshing) {
+        const bool alert = model.ball == burndot::BallVisual::Failed || model.ball == burndot::BallVisual::Attention;
+        const bool raise = alert && model.ball != g.last_ball_visual;
+        g.last_ball_visual = model.ball;
+        if (raise) apply_ball(burndot::alert_raised(g.ball_state, ball_input()));
+    }
+}
+
+void fade_ball_tick() {
+    if (!g.ball || !g.fading || !g.ball_surface.dc) {
+        g.fading = false;
+        if (g.ball) KillTimer(g.ball, kFadeTimer);
+        return;
+    }
+    g.fade_elapsed += burndot::kBallAnimStepMs;
+    if (g.fade_elapsed >= burndot::kBallFadeMs) {
+        g.ball_alpha = g.fade_to;
+        g.fading = false;
+        KillTimer(g.ball, kFadeTimer);
+    } else {
+        g.ball_alpha = burndot::ease_position(g.fade_from, g.fade_to, g.fade_elapsed, burndot::kBallFadeMs);
+    }
+    ui::BallWindow::present(g.ball, g.screen, g.ball_surface.dc, ball_size_px(), g.ball_alpha);
 }
 
 }  // namespace app
