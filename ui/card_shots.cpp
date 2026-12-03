@@ -16,6 +16,7 @@
 #include "theme.hpp"
 #include "ui_strings.hpp"
 #include "utf.hpp"
+#include "burndot/i18n.hpp"
 #include "burndot/panel_layout.hpp"
 #include "burndot/panel_model.hpp"
 #include "burndot/record.hpp"
@@ -55,6 +56,7 @@ struct Scene {
     burndot::PanelModelInput input;
     bool loading = false;
     bool failed = false;
+    bool chart = false;  // The 14-day chart has bars only where the scene has usage.
 };
 
 burndot::AgentUsage agent(burndot::Source source, std::vector<std::pair<const char*, std::int64_t>> models,
@@ -94,7 +96,7 @@ void set_status(burndot::PanelModelInput& input, burndot::SourceStatus status) {
     for (int i = 0; i < burndot::kSourceCount; ++i) input.scan.sources[i].status = status;
 }
 
-std::vector<Scene> scenes() {
+std::vector<Scene> scenes(const char* language) {
     using burndot::Source;
     burndot::PanelModelInput base;
     base.have_update = true;
@@ -114,7 +116,15 @@ std::vector<Scene> scenes() {
     });
     many.input.today = bucket({agent(Source::Claude, {{"claude-sonnet-4-5", 2'600'000}}, 1.1)});
     many.input.week = many.input.viewed;
+    many.chart = true;
     out.push_back(many);
+
+    // Usage today and this week, but none in the range being viewed.
+    Scene quiet{"no-usage", base};
+    quiet.input.today = many.input.today;
+    quiet.input.week = many.input.week;
+    quiet.input.viewed = bucket({});
+    out.push_back(quiet);
 
     Scene empty{"empty", base};
     empty.input.today = empty.input.week = empty.input.viewed = bucket({});
@@ -130,21 +140,23 @@ std::vector<Scene> scenes() {
     loading.loading = true;
     out.push_back(loading);
 
-    Scene failed{"failed", base};
+    // A failed refresh keeps the numbers of the last good scan, as the app does.
+    Scene failed{"failed", many.input};
     failed.input.scan_failed = true;
     failed.input.scan.failed = true;
-    failed.input.error_text = "Scan failed";
+    failed.input.error_text = burndot::tr(language, "scanFailed");
     failed.failed = true;
+    failed.chart = true;
     out.push_back(failed);
     return out;
 }
 
-std::vector<burndot::DayPoint> recent_days() {
+std::vector<burndot::DayPoint> recent_days(bool usage) {
     std::vector<burndot::DayPoint> days;
     for (int i = 0; i < 14; ++i) {
         char date[16];
         std::snprintf(date, sizeof(date), "2026-%02d-%02d", i < 7 ? 11 : 12, i < 7 ? 23 + i : i - 6);
-        const double cost = 2.0 + static_cast<double>((i * 37) % 11);
+        const double cost = usage ? 2.0 + static_cast<double>((i * 37) % 11) : 0.0;
         days.push_back({date, cost, static_cast<std::int64_t>(cost * 900'000)});
     }
     return days;
@@ -234,12 +246,12 @@ int wmain(int argc, wchar_t** argv) {
             CoUninitialize();
             return 1;
         }
-        const auto days = recent_days();
         for (const char* language : {"en", "zh"}) {
             auto fonts = ui::create_text_formats(renderer.dwrite.p, ui::theme::family(std::string(language) == "zh"));
             burndot::Settings settings;
             settings.language = language;
-            for (const auto& scene : scenes()) {
+            for (const auto& scene : scenes(language)) {
+                const auto days = recent_days(scene.chart);
                 auto model = burndot::build_panel_model(scene.input);
                 const auto layout = card_layout(model);
                 ui::PanelWindow panel;
