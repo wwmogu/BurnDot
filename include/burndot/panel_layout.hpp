@@ -7,6 +7,7 @@
 #include "burndot/source.hpp"
 
 #include <algorithm>
+#include <initializer_list>
 #include <vector>
 
 namespace burndot {
@@ -17,6 +18,7 @@ enum class PanelHit : int {
     Refresh = 2,
     Settings = 3,
     Close = 4,
+    Header = 5,  // the empty part of the header; dragging it moves the ball and the card (not a focus box)
     RangeToday = 10,
     RangeWeek = 11,
     RangeMonth = 12,
@@ -129,7 +131,10 @@ struct PanelLayout {
 // When at least one source has usage, the active sources are listed in source order and every
 // inactive one folds into a single "Inactive (N)" row. When none has usage (no usage in the
 // period, or a first scan still running) all sources are listed, as before.
-inline PanelLayout layout_panel(const PanelModel& model, int expanded_row, int avail_h, bool inactive_open = false) {
+//
+// fixed_h > 0 makes the card exactly min(fixed_h, avail_h) tall (see stable_card_height).
+inline PanelLayout layout_panel(const PanelModel& model, int expanded_row, int avail_h, bool inactive_open = false,
+                                int fixed_h = 0) {
     const int pad = 16;
     const int inner_w = 400 - pad * 2;
     const int left = pad;
@@ -146,13 +151,14 @@ inline PanelLayout layout_panel(const PanelModel& model, int expanded_row, int a
     }
 
     // rows_block < 0 lays the rows out at full height; otherwise it is the scrolling viewport height.
-    auto place = [&](PanelLayout& layout, CompactLevel level, int rows_block) {
+    // spacer is empty height under the rows, which keeps a short period as tall as a longer one.
+    auto place = [&](PanelLayout& layout, CompactLevel level, int rows_block, int spacer) {
         layout = PanelLayout{};
         layout.compact = level;
         layout.expanded_row = expanded_row;
         layout.show_chart = level == CompactLevel::Full;
         layout.row_height = level == CompactLevel::ShortRows || level == CompactLevel::ScrollRows ? 28 : 30;
-        layout.scroll_rows = level == CompactLevel::ScrollRows;
+        layout.scroll_rows = rows_block >= 0;
         layout.inactive_count = inactive_count;
         layout.inactive_open = inactive_open && inactive_count > 0;
         if (expanded_row >= 0 && expanded_row < row_count)
@@ -247,6 +253,7 @@ inline PanelLayout layout_panel(const PanelModel& model, int expanded_row, int a
             }
             y += content;
         }
+        y += std::max(spacer, 0);
         y += 14;
         if (layout.show_chart) {
             layout.chart = DipRect{left, y, inner_w, 88};
@@ -271,22 +278,78 @@ inline PanelLayout layout_panel(const PanelModel& model, int expanded_row, int a
         layout.height = y;
     };
 
-    PanelLayout full;
-    place(full, CompactLevel::Full, -1);
-    if (avail_h >= full.height) return full;
-    PanelLayout no_chart;
-    place(no_chart, CompactLevel::NoChart, -1);
-    if (avail_h >= no_chart.height) return no_chart;
-    PanelLayout short_rows;
-    place(short_rows, CompactLevel::ShortRows, -1);
-    if (avail_h >= short_rows.height) return short_rows;
-    // Measure everything but the rows, then give the rows what is left.
-    PanelLayout scrolling;
-    place(scrolling, CompactLevel::ScrollRows, 0);
-    const int fixed = scrolling.height - scrolling.row_viewport.h;
-    place(scrolling, CompactLevel::ScrollRows, avail_h - fixed);
-    if (scrolling.height > avail_h) scrolling.height = std::max(avail_h, 200);
-    return scrolling;
+    if (fixed_h <= 0) {
+        PanelLayout full;
+        place(full, CompactLevel::Full, -1, 0);
+        if (avail_h >= full.height) return full;
+        PanelLayout no_chart;
+        place(no_chart, CompactLevel::NoChart, -1, 0);
+        if (avail_h >= no_chart.height) return no_chart;
+        PanelLayout short_rows;
+        place(short_rows, CompactLevel::ShortRows, -1, 0);
+        if (avail_h >= short_rows.height) return short_rows;
+        // Measure everything but the rows, then give the rows what is left.
+        PanelLayout scrolling;
+        place(scrolling, CompactLevel::ScrollRows, 0, 0);
+        const int fixed = scrolling.height - scrolling.row_viewport.h;
+        place(scrolling, CompactLevel::ScrollRows, avail_h - fixed, 0);
+        if (scrolling.height > avail_h) scrolling.height = std::max(avail_h, 200);
+        return scrolling;
+    }
+
+    // A fixed height: the card keeps it whatever the content. Content that is shorter leaves space
+    // under the rows; content that is taller scrolls the rows and keeps the chart while at least two
+    // rows still show, and only then gives up the chart and taller rows as above.
+    const int target = std::min(fixed_h, avail_h);
+    PanelLayout natural = layout_panel(model, expanded_row, target, inactive_open, 0);
+    if (natural.compact == CompactLevel::Full && natural.height <= target) {
+        place(natural, CompactLevel::Full, -1, target - natural.height);
+        return natural;
+    }
+    PanelLayout chart_scroll;
+    place(chart_scroll, CompactLevel::Full, 0, 0);
+    if (!model.no_logs_anywhere) {
+        const int view_h = target - (chart_scroll.height - chart_scroll.row_viewport.h);
+        if (view_h >= 2 * chart_scroll.row_height) {
+            place(chart_scroll, CompactLevel::Full, view_h, 0);
+            // End the viewport between rows, or between the lines of the open row, so the rows show no
+            // half line before they are scrolled; the rest of the height goes under the viewport.
+            int fits = 0;
+            for (const int id : chart_scroll.row_order) {
+                const bool inactive = id == static_cast<int>(PanelHit::Inactive);
+                const int index = id - static_cast<int>(PanelHit::RowBase);
+                const DipRect r = inactive ? chart_scroll.inactive : chart_scroll.rows[static_cast<std::size_t>(index)];
+                if (r.bottom() <= view_h) fits = std::max(fits, r.bottom());
+                if (!inactive && index == expanded_row) {
+                    for (int line = r.y + chart_scroll.row_height + 2 + 14; line <= std::min(r.bottom(), view_h);
+                         line += 14)
+                        fits = std::max(fits, line);
+                }
+            }
+            if (fits > 0 && fits < view_h) place(chart_scroll, CompactLevel::Full, fits, view_h - fits);
+            return chart_scroll;
+        }
+    }
+    if (natural.height < target) {
+        const int spacer = target - natural.height;
+        if (natural.scroll_rows)
+            place(natural, natural.compact, natural.row_viewport.h + spacer, 0);
+        else
+            place(natural, natural.compact, -1, spacer);
+    }
+    return natural;
+}
+
+// The tallest a card grows, in DIPs, before its rows scroll.
+constexpr int kCardMaxHeight = 560;
+
+// The height to keep the card at while it is open: the tallest natural height of the periods it can
+// show (Today, Week and Month, no row expanded), capped at kCardMaxHeight and at what the screen allows.
+// Other periods, an expanded row and a listed Inactive group use this height too.
+inline int stable_card_height(std::initializer_list<int> natural_heights, int avail_h) {
+    int tallest = 0;
+    for (const int h : natural_heights) tallest = std::max(tallest, h);
+    return std::min({tallest, kCardMaxHeight, avail_h});
 }
 
 // The air between a hover or focus ring and the text or dot it surrounds, in DIPs.

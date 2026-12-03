@@ -31,10 +31,10 @@ std::wstring age_text() {
 
 using ui::ymd_text;
 
-burndot::PanelModelInput make_model_input() {
+burndot::PanelModelInput make_model_input(burndot::PanelPeriod view) {
     int week_start = 0;
     burndot::parse_week_start(g.settings_data.start_of_week, week_start);
-    const auto span = burndot::period_span(g.view, g.summary.anchor, week_start, g.custom_from, g.custom_until);
+    const auto span = burndot::period_span(view, g.summary.anchor, week_start, g.custom_from, g.custom_until);
     burndot::PanelModelInput input;
     input.viewed = burndot::summarize_span(g.summary.daily, span);
     input.today = g.summary.today;
@@ -62,10 +62,23 @@ int card_avail_dip() {
     return std::max(200, static_cast<int>(ui::dips(height, g.dpi)) - 2 * kShadow - 8);
 }
 
+void measure_card_height() {
+    const int avail = card_avail_dip();
+    const auto natural = [&](burndot::PanelPeriod view) {
+        return burndot::layout_panel(burndot::build_panel_model(make_model_input(view)), -1, avail, g.inactive_open)
+            .height;
+    };
+    using burndot::PanelPeriod;
+    g.card_fixed_height = burndot::stable_card_height(
+        {natural(PanelPeriod::Today), natural(PanelPeriod::ThisWeek), natural(PanelPeriod::ThisMonth)}, avail);
+}
+
 void prepare_card() {
-    g.panel_model = burndot::build_panel_model(make_model_input());
+    g.panel_model = burndot::build_panel_model(make_model_input(g.view));
     const int expanded = g.expanded == 0 ? -1 : g.expanded - 1;
-    g.card_layout = burndot::layout_panel(g.panel_model, expanded, card_avail_dip(), g.inactive_open);
+    if (g.card_fixed_height <= 0) measure_card_height();
+    g.card_layout =
+        burndot::layout_panel(g.panel_model, expanded, card_avail_dip(), g.inactive_open, g.card_fixed_height);
     g.card.layout(g.card_layout);
 }
 
@@ -94,6 +107,9 @@ ui::AccessItem describe_control(int id) {
             break;
         case Close:
             key = "close";
+            break;
+        case Header:
+            key = "dragHandle";
             break;
         case RangeToday:
             key = "today";
@@ -158,8 +174,8 @@ ui::AccessItem describe_control(int id) {
 void paint_panel() {
     if (!g.panel || !g.panel_open || g.refresh.closing || !g.d2d) return;
     prepare_card();
-    // The card's height follows its content (active sources, notices). When new numbers change it,
-    // resize and place the window again; that paints.
+    // The card keeps one height (measure_card_height) while it is open. When a finished scan or a new
+    // screen changes it, resize and place the window again; that paints.
     if (g.card_layout.height != g.card_placed_height && g.ball) {
         place_panel_window();
         return;
@@ -235,6 +251,7 @@ void show_panel(bool open) {
     if (!g.panel) return;
     if (open) {
         apply_ball(burndot::panel_opened(g.ball_state, ball_input()));
+        measure_card_height();
         place_panel_window();
         ShowWindow(g.panel, SW_SHOW);
         SetForegroundWindow(g.panel);

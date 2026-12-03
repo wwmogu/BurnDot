@@ -85,6 +85,24 @@ TEST(panel_opens_on_the_side_with_room_and_stays_inside) {
     CHECK(tight.outer.y + tight.outer.h <= work.bottom);
 }
 
+TEST(panel_hangs_from_the_ball_so_a_height_change_moves_one_edge) {
+    const burndot::WorkArea work{0, 0, 1000, 800};
+    // Upper half: the top edge stays at the ball's top whatever the height.
+    const auto short_top = burndot::place_panel(work, 900, 100, 64, 420, 300, 12);
+    const auto tall_top = burndot::place_panel(work, 900, 100, 64, 420, 500, 12);
+    CHECK_EQ(short_top.outer.y, 100);
+    CHECK_EQ(tall_top.outer.y, 100);
+    // Lower half: the bottom edge stays at the ball's bottom.
+    const auto short_low = burndot::place_panel(work, 900, 600, 64, 420, 300, 12);
+    const auto tall_low = burndot::place_panel(work, 900, 600, 64, 420, 500, 12);
+    CHECK_EQ(short_low.outer.y + short_low.outer.h, 664);
+    CHECK_EQ(tall_low.outer.y + tall_low.outer.h, 664);
+    // Near an edge it is still clamped into the work area.
+    const auto clamped = burndot::place_panel(work, 900, 380, 64, 420, 700, 12);
+    CHECK(clamped.outer.y >= work.top);
+    CHECK(clamped.outer.y + clamped.outer.h <= work.bottom);
+}
+
 TEST(drag_threshold_and_ease_and_compact_counts) {
     CHECK(!burndot::pointer_is_drag(4, 0, 4));
     CHECK(!burndot::pointer_is_drag(0, -4, 4));
@@ -589,4 +607,61 @@ TEST(restore_and_default_avoid_a_shared_edge) {
     CHECK(!boxed.docked);
     CHECK_EQ(boxed.x, burndot::default_ball(main, size).x);
     CHECK_EQ(boxed.y, burndot::default_ball(main, size).y);
+}
+
+TEST(the_card_keeps_one_height_across_periods) {
+    // Today: one source and an inactive group. Month: every source, a notice.
+    auto today = five_rows({500, 0, 0, 0, 0});
+    auto month = five_rows({500, 400, 300, 200, 100});
+    month.notices.push_back({});
+    const int avail = 900;
+    const int stable = burndot::stable_card_height(
+        {burndot::layout_panel(today, -1, avail).height, burndot::layout_panel(month, -1, avail).height}, avail);
+    CHECK_EQ(stable, std::min(burndot::layout_panel(month, -1, avail).height, burndot::kCardMaxHeight));
+    CHECK(burndot::layout_panel(today, -1, avail).height < stable);
+
+    const auto a = burndot::layout_panel(today, -1, avail, false, stable);
+    const auto b = burndot::layout_panel(month, -1, avail, false, stable);
+    CHECK_EQ(a.height, stable);
+    CHECK_EQ(b.height, stable);
+    // The tabs, the totals and the top of the rows do not move; the footer stays at the bottom.
+    CHECK_EQ(a.periods.y, b.periods.y);
+    CHECK_EQ(a.total.y, b.total.y);
+    CHECK_EQ(a.footer.bottom(), b.footer.bottom());
+    CHECK(a.show_chart && b.show_chart);
+    for (const auto& layout : {a, b}) {
+        if (layout.scroll_rows) continue;
+        for (const auto& box : layout.focus) CHECK(box.rect.inside(layout.width, layout.height));
+        for (std::size_t i = 0; i < layout.focus.size(); ++i)
+            for (std::size_t j = i + 1; j < layout.focus.size(); ++j)
+                CHECK(!layout.focus[i].rect.overlaps(layout.focus[j].rect));
+    }
+
+    // Expanding a row grows the scrolling content, not the card, and the chart stays.
+    const auto open = burndot::layout_panel(month, 0, avail, false, stable);
+    CHECK_EQ(open.height, stable);
+    CHECK(open.scroll_rows);
+    CHECK(open.show_chart);
+    CHECK(open.row_content_height > open.row_viewport.h);
+    CHECK_EQ(open.periods.y, b.periods.y);
+    CHECK(open.row_viewport.inside(open.width, open.height));
+    // The viewport ends on a row edge or between the open row's lines, never through a line.
+    bool on_edge = false;
+    for (std::size_t i = 0; i < open.rows.size(); ++i) {
+        const auto& r = open.rows[i];
+        if (r.h == 0) continue;
+        if (r.bottom() == open.row_viewport.h) on_edge = true;
+        if (static_cast<int>(i) == 0)
+            for (int line = r.y + open.row_height + 2 + 14; line <= r.bottom(); line += 14)
+                if (line == open.row_viewport.h) on_edge = true;
+    }
+    CHECK(on_edge);
+
+    // The cap: never taller than 560 DIPs or the screen.
+    CHECK_EQ(burndot::stable_card_height({900, 300}, 2000), burndot::kCardMaxHeight);
+    CHECK_EQ(burndot::stable_card_height({900, 300}, 450), 450);
+    for (int short_screen : {300, 420, 480}) {
+        const auto fit = burndot::layout_panel(month, 0, short_screen, false, stable);
+        CHECK(fit.height <= std::max(short_screen, 200));
+    }
 }

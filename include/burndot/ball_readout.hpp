@@ -36,6 +36,7 @@ struct BallReadout {
     double cost = 0;
     // Models that contributed tokens but had no price. Shown instead of a silent $0.
     std::string unpriced;
+    int unpriced_count = 0;  // how many names `unpriced` lists
 };
 
 // source_mask bits: 1 Claude, 2 Codex, 4 Grok. The panel is unaffected.
@@ -52,6 +53,7 @@ inline BallReadout ball_readout(BallFace face, int source_mask, const SummaryBuc
             if (!model.missing_pricing || model.model_name.empty()) continue;
             if (!readout.unpriced.empty()) readout.unpriced += ", ";
             readout.unpriced += model.model_name;
+            ++readout.unpriced_count;
         }
     }
     return readout;

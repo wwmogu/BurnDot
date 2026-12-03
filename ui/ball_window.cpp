@@ -1,5 +1,6 @@
 #include "ball_window.hpp"
 #include "bite_mark.hpp"
+#include "dpi.hpp"
 #include "pixel_paint.hpp"
 #include "pixel_text.hpp"
 #include "theme.hpp"
@@ -28,8 +29,7 @@ constexpr float kCaptionMinSize = 7;
 constexpr float kArcRadius = 28;  // just inside the rim
 constexpr float kArcWidth = 2;
 constexpr D2D1_POINT_2F kAttentionCenter{47, 17};
-constexpr float kAttentionStroke = 1.5f;
-constexpr float kAttentionRadius = 3.5f - kAttentionStroke / 2;  // outer radius 3.5
+constexpr float kAttentionRadius = 3.5f;  // a filled dot, 7 DIPs across
 // Half hidden, the sign sits this far from the screen edge, in the middle of the visible half.
 constexpr float kTuckedInset = 14;
 constexpr float kTuckedWidth = 24;
@@ -226,7 +226,7 @@ void paint_tucked(ID2D1RenderTarget& rt, ID2D1SolidColorBrush* brush, const burn
 }
 
 // The pixel style (SkinStyle::Pixel). The same layout as above, built from square cells on whole device
-// pixels with anti-aliasing off. The face, rim, mark and attention ring are on the style's 2 DIP cell
+// pixels with anti-aliasing off. The face, rim, mark and Attention dot are on the style's 2 DIP cell
 // (burndot::pixel_cell_px); the pace cue beside the caption keeps 1 DIP cells, and the value's glyph
 // cells are up to 2 DIP.
 constexpr float kPixelValueHeight = 16;     // the room for the value's seven cell rows
@@ -401,11 +401,13 @@ void paint_pixel(ID2D1RenderTarget& rt, const burndot::PanelModel& model, IDWrit
     }
     pixel_mark(rt, brush, mark_center, kPixelMarkDiameter);
     if (model.ball == BallVisual::Attention) {
-        brush->SetColor(D2D1::ColorF(theme::color(Role::Ink)));
+        // A small solid block of cells in the Warning colour (see the smooth dot below).
+        brush->SetColor(D2D1::ColorF(theme::color(Role::Warning)));
         const int span = kPixelAttentionDiameter * cell;
         const int left = static_cast<int>(std::lround(kAttentionCenter.x * scale - static_cast<float>(span) / 2));
         const int top = static_cast<int>(std::lround(kAttentionCenter.y * scale - static_cast<float>(span) / 2));
-        pixel::fill_runs(rt, brush, burndot::stepped_ring(kPixelAttentionDiameter, 1), left, top, cell, scale);
+        pixel::fill_runs(rt, brush, burndot::stepped_ring(kPixelAttentionDiameter, kPixelAttentionDiameter), left, top,
+                         cell, scale);
     }
     brush->SetColor(D2D1::ColorF(theme::color(model.ball == BallVisual::Failed ? Role::Error : Role::Ink)));
     // The value in pixel glyphs, or in the system font, exactly as the smooth style draws it, when it has a
@@ -464,7 +466,7 @@ LRESULT CALLBACK BallWindow::proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 POINT now{};
                 GetCursorPos(&now);
                 const int dx = now.x - self->pointer_origin.x, dy = now.y - self->pointer_origin.y;
-                if (!self->dragging && burndot::pointer_is_drag(dx, dy, 4)) self->dragging = true;
+                if (!self->dragging && past_drag_threshold(hwnd, dx, dy)) self->dragging = true;
                 if (self->dragging) self->move(self->window_origin.x + dx, self->window_origin.y + dy);
             }
             return 0;
@@ -499,6 +501,13 @@ LRESULT CALLBACK BallWindow::proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         default:
             return self->app_proc(hwnd, msg, wp, lp);
     }
+}
+
+void BallWindow::rebase_drag(HWND hwnd) {
+    GetCursorPos(&pointer_origin);
+    RECT window{};
+    GetWindowRect(hwnd, &window);
+    window_origin = {window.left, window.top};
 }
 
 bool BallWindow::contains(int x, int y, int extent) {
@@ -546,10 +555,11 @@ void BallWindow::paint(ID2D1RenderTarget& rt, const burndot::PanelModel& model, 
         progress_arc(rt, brush, kArcRadius,
                      359.f * static_cast<float>(model.progress_done) / static_cast<float>(model.progress_total));
     if (model.ball == BallVisual::Attention) {
-        // Something needs a look (an unpriced model, partial logs): a small hollow ring in ink, inside
-        // the face at the upper right, so it cannot be taken for a second mark.
-        brush->SetColor(D2D1::ColorF(theme::color(Role::Ink)));
-        rt.DrawEllipse({kAttentionCenter, kAttentionRadius, kAttentionRadius}, brush, kAttentionStroke);
+        // Something needs a look (an unpriced model, partial logs): a small filled dot in the Warning
+        // colour (a system colour in high contrast), inside the face at the upper right. A hollow ring
+        // there read as a second logo. The tooltip and the accessible name start with the cause.
+        brush->SetColor(D2D1::ColorF(theme::color(Role::Warning)));
+        rt.FillEllipse({kAttentionCenter, kAttentionRadius, kAttentionRadius}, brush);
     }
     brush->SetColor(D2D1::ColorF(theme::color(model.ball == BallVisual::Failed ? Role::Error : Role::Ink)));
     fitted_text(rt, brush, font, value, model.show_caption ? kValueCenter : kLoneValueCenter, kValueWidth,

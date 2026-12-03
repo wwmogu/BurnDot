@@ -7,8 +7,11 @@ All notable changes are listed here, newest first. Costs are estimates.
 Changed:
 
 - Windows: Settings is redesigned. It no longer blocks the ball and the card while open, opens beside them instead of over the card, and remembers where you move it until BurnDot quits. Its settings sit on five pages (General, Ball & appearance, Sources, Pricing, About) with BurnDot's own controls in the current skin. Every change applies and saves at once, so there is no Apply button; the time zone applies when you press Enter or leave the box, and a new data folder after you confirm it. The mouse wheel only scrolls; it no longer changes the setting under the pointer. Scrolling no longer smears the window. Only changes to what the numbers mean (cost mode, time zone, week start, language, holidays, data folder) rescan the logs.
+- Windows: drag the empty part of the card's header (the pointer turns into a move cursor) to move the ball and the card together. Dragging the ball moves the open card with it too. While you drag, the card stays on its side of the ball; when you let go it is placed again beside the ball. A drag now starts after the system drag distance instead of a fixed 4 pixels.
 - Windows: the card no longer closes when you click elsewhere, switch windows or drag the ball. It stays open until you click the ball again, press Esc, press its close button or use the tray icon.
 - Windows: a ball docked at a screen edge now tucks away after 0.8 s instead of 2 s. A ball anywhere on the screen fades after 4 s without the mouse on it, and comes back to full opacity as soon as you point at it, or while the card or a menu is open. Settings → "Idle opacity" (was "Opacity when hidden") sets how faint it gets, 40 to 100 % (100 % never fades); the default is 70 %. A value you chose before carries over. A new failure or Attention sign keeps the ball opaque for 5 s. High contrast keeps it opaque, and with Windows animations off it changes without fading.
+- Windows: the card keeps one height when you switch between Today, Week and Month: the tallest of the three, at most 560 DIPs. A shorter period leaves space under its rows, and opening a source row scrolls the rows instead of stretching the card. The card hangs from the ball's top (or stands on its bottom in the lower half of the screen), so the period tabs stay put.
+- Windows: the small hollow ring at the ball's upper right, the Attention sign, is now a small filled dot in the warning colour, so it no longer looks like a second logo. The ball's tooltip and its name for screen readers now start with the reason, for example "Estimate incomplete: 1 model has no price" or "Some logs were only partly read".
 
 Added:
 
@@ -16,6 +19,7 @@ Added:
 
 Fixed:
 
+- Windows: the idle ball did not fade, because it counted as in use while it held the keyboard focus, which it gets at start and whenever it is clicked. Focus no longer keeps it opaque.
 - Windows: the Details window showed, and its **Copy** button copied, the diagnostics with the home folder, log folders and warning paths in full, so pasting it into a public issue leaked the Windows user name. It now shows and copies the same scrubbed text as **Report a problem** (`<home>`, `<path>`, `<user>`).
 - Codex: a rollout log larger than 512 MB (plain, or a `.jsonl.zst` that decompresses past 512 MB) was skipped, so its usage was not counted, and forks of it could not strip the copied parent history and counted it twice. Codex logs are now read as a stream, a chunk at a time, so they are counted at any size with memory bounded by the longest line; a line longer than 64 MB is skipped with a warning.
 - Antigravity: Claude models that Antigravity names with a thinking level (for example `claude-opus-5-5-medium`) had no price and counted as $0. They are now priced as the base model, like Gemini models already were.

@@ -56,6 +56,19 @@ void PanelWindow::layout(const burndot::PanelLayout& l) {
     for (const auto& b : l.bars) widgets.push_back(std::make_shared<Button>(b.id, b.rect));
 }
 int PanelWindow::hit(float x, float y) const { return hit_widget(x - theme::shadow, y - theme::shadow); }
+burndot::DipRect PanelWindow::drag_handle() const {
+    DipRect handle = layout_.header;
+    for (const auto& box : layout_.focus) {
+        if (box.rect.y < handle.bottom() && box.rect.bottom() > handle.y && box.rect.x > handle.x)
+            handle.w = std::min(handle.w, box.rect.x - handle.x);
+    }
+    return handle;
+}
+void PanelWindow::end_header_drag() {
+    const bool dragged = header_drag_;
+    header_down_ = header_drag_ = false;
+    if (dragged && drag_end) drag_end();
+}
 void PanelWindow::tab(bool backwards) {
     focus_next(backwards);
     reveal_focus();
@@ -86,6 +99,17 @@ LRESULT CALLBACK PanelWindow::proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     };
     switch (msg) {
         case WM_MOUSEMOVE: {
+            if (self->header_down_) {
+                POINT now{};
+                GetCursorPos(&now);
+                const int dx = now.x - self->header_origin_.x, dy = now.y - self->header_origin_.y;
+                if (!self->header_drag_ && past_drag_threshold(hwnd, dx, dy)) {
+                    self->header_drag_ = true;
+                    if (self->drag_begin) self->drag_begin();
+                }
+                if (self->header_drag_ && self->drag_move) self->drag_move(dx, dy);
+                return 0;
+            }
             const int id = self->hit_widget(x, y);
             if (id != state.hover) {
                 state.hover = id;
@@ -95,21 +119,56 @@ LRESULT CALLBACK PanelWindow::proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         }
+        case WM_SETCURSOR: {
+            // The move cursor over the header's drag handle says it can be dragged.
+            POINT p{};
+            GetCursorPos(&p);
+            ScreenToClient(hwnd, &p);
+            const float cx = dips(p.x, dpi) - theme::shadow;
+            const float cy = dips(p.y, dpi) - theme::shadow;
+            const DipRect handle = self->drag_handle();
+            if (LOWORD(lp) == HTCLIENT && self->hit_widget(cx, cy) == 0 && cx >= handle.x && cy >= handle.y &&
+                cx < handle.right() && cy < handle.bottom()) {
+                SetCursor(LoadCursorW(nullptr, IDC_SIZEALL));
+                return TRUE;
+            }
+            return DefWindowProcW(hwnd, msg, wp, lp);
+        }
         case WM_MOUSELEAVE:
             state.hover = 0;
             self->repaint();
             return 0;
-        case WM_LBUTTONDOWN:
+        case WM_LBUTTONDOWN: {
+            const DipRect handle = self->drag_handle();
+            if (self->hit_widget(x, y) == 0 && x >= handle.x && y >= handle.y && x < handle.right() &&
+                y < handle.bottom()) {
+                self->header_down_ = true;
+                self->header_drag_ = false;
+                GetCursorPos(&self->header_origin_);
+                SetFocus(hwnd);
+                SetCapture(hwnd);
+                return 0;
+            }
             self->pointer_down(x, y);
             SetFocus(hwnd);
             SetCapture(hwnd);
             self->repaint();
             return 0;
+        }
         case WM_CAPTURECHANGED:
+            if (self->header_down_) self->end_header_drag();
             state.press = 0;
             self->repaint();
             return 0;
         case WM_LBUTTONUP: {
+            if (self->header_down_) {
+                // Clear the press before ReleaseCapture, whose WM_CAPTURECHANGED would end it again.
+                const bool dragged = self->header_drag_;
+                self->header_down_ = self->header_drag_ = false;
+                ReleaseCapture();
+                if (dragged && self->drag_end) self->drag_end();
+                return 0;
+            }
             const int id = self->pointer_up(x, y);
             ReleaseCapture();
             activate(id);
@@ -153,6 +212,7 @@ LRESULT CALLBACK PanelWindow::proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_DPICHANGED:
             suggested_rect(hwnd, lp);
+            if (self->dpi_changed) self->dpi_changed();
             self->repaint();
             return 0;
         case WM_GETOBJECT: {
@@ -176,6 +236,18 @@ void PanelWindow::publish_access(HWND hwnd, std::wstring name, const std::functi
         item.w = widget->rect.w;
         item.h = widget->rect.h;
         items.push_back(std::move(item));
+    }
+    // The drag handle comes last: hit testing takes the first item under the point, and it never
+    // overlaps a control anyway.
+    AccessItem handle = describe(static_cast<int>(burndot::PanelHit::Header));
+    if (!handle.name.empty()) {
+        const DipRect r = drag_handle();
+        if (handle.role == 0) handle.role = ROLE_SYSTEM_GROUPING;
+        handle.x = r.x + theme::shadow;
+        handle.y = r.y + theme::shadow;
+        handle.w = r.w;
+        handle.h = r.h;
+        items.push_back(std::move(handle));
     }
     access_publish(hwnd, std::move(name), ROLE_SYSTEM_PANE, std::move(items));
 }

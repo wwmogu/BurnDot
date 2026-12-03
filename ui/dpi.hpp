@@ -17,6 +17,13 @@ inline UINT window_dpi(HWND hwnd) {
     const UINT dpi = hwnd ? GetDpiForWindow(hwnd) : 0;
     return dpi ? dpi : 96;
 }
+// Whether a pointer that moved (dx, dy) pixels from where the button went down is a drag: past the
+// system drag rectangle (SM_CXDRAG, SM_CYDRAG) at the window's DPI.
+inline bool past_drag_threshold(HWND hwnd, int dx, int dy) {
+    const UINT dpi = window_dpi(hwnd);
+    return burndot::pointer_is_drag(dx, 0, GetSystemMetricsForDpi(SM_CXDRAG, dpi)) ||
+           burndot::pointer_is_drag(0, dy, GetSystemMetricsForDpi(SM_CYDRAG, dpi));
+}
 inline void suggested_rect(HWND hwnd, LPARAM lparam) {
     const auto& r = *reinterpret_cast<const RECT*>(lparam);
     SetWindowPos(hwnd, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE | SWP_NOZORDER);

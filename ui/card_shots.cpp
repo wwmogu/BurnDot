@@ -17,7 +17,9 @@
 // inactive-open (the same, listed), more-period (Last 30 days picked from More), cost-mode (Logged
 // only), tiny-share (a source under 1%), unpriced (a model without a price, and skipped logs), long
 // (the longest labels and notices, DeepSeek expanded and the inactive sources listed) and compact (a
-// short screen: the rows scroll). cost-mode and inactive-open draw the keyboard focus ring on the
+// short screen: the rows scroll), stable-today and stable-empty-today (Today keeping this week's height).
+// Each card keeps its unexpanded height, as the app does, so an open row scrolls the rows.
+// cost-mode and inactive-open draw the keyboard focus ring on the
 // control they show, and row-expanded the chart's tip for the day under the mouse. periods-today-week,
 // periods-week-month, periods-month-more, rows-hover-focus, inactive-hover-focus, compact-hover-focus and
 // header-hover-focus each show a hover ring next to a focus ring on a neighbouring control. Ball-only
@@ -36,6 +38,7 @@
 #include "ball_window.hpp"
 #include "brush_cache.hpp"
 #include "control_kit.hpp"
+#include "draw.hpp"
 #include "panel_paint.hpp"
 #include "settings_window.hpp"
 #include "text_formats.hpp"
@@ -97,6 +100,9 @@ struct Scene {
     bool ball_only = false;  // Draw only the ball.
     bool tucked = false;     // The ball is half hidden at `edge`.
     burndot::ScreenEdge edge = burndot::ScreenEdge::Right;
+    // The height the card keeps across periods: this scene's own natural height (as the app measures it
+    // over Today, Week and Month) when null, else the natural height of the scene named here.
+    const char* height_of = nullptr;
 };
 
 burndot::AgentUsage agent(burndot::Source source, std::vector<std::pair<const char*, std::int64_t>> models,
@@ -314,6 +320,18 @@ std::vector<Scene> scenes() {
     compact.avail_dip = 420;
     out.push_back(compact);
 
+    // Today is shorter than this week (many-rows) and keeps the week's height: space under the rows,
+    // the tabs and the footer where they were. (row-expanded shows an open row scrolling the rows.)
+    Scene stable_today{"stable-today", many.input};
+    stable_today.input.viewed = many.input.today;
+    stable_today.period = burndot::PanelPeriod::Today;
+    stable_today.chart = true;
+    stable_today.height_of = "many-rows";
+    out.push_back(stable_today);
+    Scene stable_empty{"stable-empty-today", quiet.input};
+    stable_empty.period = burndot::PanelPeriod::Today;
+    stable_empty.height_of = "many-rows";
+    out.push_back(stable_empty);
     // Hover and focus on neighbours at once: one control under the mouse while the next one has the
     // keyboard focus. The three period scenes cover every adjacent pair of segments.
     using Hit = burndot::PanelHit;
@@ -431,7 +449,7 @@ bool review_scene(std::string_view name) {
 // The scenes also drawn at 125%, 175% and 200%, in both skins and both palettes, to review how the
 // drawing snaps to device pixels at fractional and high scales. Every scene is drawn in English; `zh` adds
 // the card in Chinese. Balls: the cost face, the tokens face, a scan, a failed scan, a tucked ball and the
-// attention ring. Cards: rows, chips, the chart, notices and an open row (unpriced), the chart's day tip
+// Attention dot. Cards: rows, chips, the chart, notices and an open row (unpriced), the chart's day tip
 // (row-expanded), hover and focus rings on rows (rows-hover-focus), scrolling rows with their scroll bar
 // (compact-hover-focus) and hover and focus rings around the header's icon buttons (header-hover-focus).
 struct ExtraScaleScene {
@@ -466,9 +484,18 @@ const ExtraScaleScene* extra_scale_scene(std::string_view name) {
     return nullptr;
 }
 
-// Matches prepare_card in app_card.cpp.
+// Matches prepare_card in app_card.cpp: the card keeps the tallest natural height of the periods.
 burndot::PanelLayout card_layout(const burndot::PanelModel& model, const Scene& scene) {
-    return burndot::layout_panel(model, scene.expanded, scene.avail_dip, scene.inactive_open);
+    int fixed = burndot::layout_panel(model, -1, scene.avail_dip, scene.inactive_open).height;
+    if (scene.height_of) {
+        for (const auto& other : scenes()) {
+            if (std::string_view(other.name) != scene.height_of) continue;
+            const auto tall = burndot::build_panel_model(other.input);
+            fixed = burndot::layout_panel(tall, -1, scene.avail_dip, other.inactive_open).height;
+        }
+    }
+    fixed = burndot::stable_card_height({fixed}, scene.avail_dip);
+    return burndot::layout_panel(model, scene.expanded, scene.avail_dip, scene.inactive_open, fixed);
 }
 
 struct Renderer {
@@ -626,6 +653,69 @@ int example_skin_pass(Renderer& renderer, const std::filesystem::path& out_dir, 
         }
     }
     ui::release_text_formats(fonts);
+    return failures;
+}
+
+// Pixel text made and released again and again, as the app does when its device resources are lost, must
+// not hold on to GDI objects (a font or bitmap still selected into its DC is not deleted). Returns the
+// failures.
+int pixel_text_release_pass() {
+    const auto cycle = [] {
+        ui::PixelText text;
+        for (const float scale : {1.f, 1.5f, 2.f})
+            (void)text.prepare(L"\x4ECA\x5929 Today", burndot::PixelTextRole::Body, scale, true);
+        text.release();
+    };
+    cycle();  // anything GDI keeps after the first use stays put
+    const DWORD before = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
+    for (int i = 0; i < 20; ++i) cycle();
+    const DWORD after = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
+    if (after <= before) return 0;
+    std::fprintf(stderr, "failed: pixel text kept %lu GDI objects over 20 releases\n",
+                 static_cast<unsigned long>(after - before));
+    return 1;
+}
+
+// Pixel text whose face is missing (the font mapper substitutes another) is not ready, stays not ready on
+// the next call, and a Chinese string then measures and draws with the smooth font while Latin keeps its
+// pixel glyphs. Draws into a bitmap that is not saved. Returns the failures.
+int pixel_text_missing_face_pass(Renderer& renderer) {
+    int failures = 0;
+    const auto fail = [&failures](const char* what) {
+        std::fprintf(stderr, "failed: pixel text without its face: %s\n", what);
+        ++failures;
+    };
+    ui::PixelText text(L"BurnDot Missing Face");
+    if (text.ready()) fail("first probe is ready");
+    if (text.ready()) fail("second probe is ready");
+    if (!text.strikes().empty()) fail("strikes listed");
+    Com<IWICBitmap> bitmap;
+    Com<ID2D1RenderTarget> target;
+    Com<IDWriteTextFormat> font;
+    const auto props = D2D1::RenderTargetProperties(
+        D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
+        144.f, 144.f);
+    if (FAILED(
+            renderer.wic->CreateBitmap(240, 60, GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad, bitmap.put())) ||
+        FAILED(renderer.d2d->CreateWicBitmapRenderTarget(bitmap.p, &props, target.put())) ||
+        FAILED(renderer.dwrite->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_NORMAL,
+                                                 DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 12.f, L"en-us",
+                                                 font.put()))) {
+        fail("no render target");
+        return failures;
+    }
+    const std::wstring_view chinese = L"\x4ECA\x5929 Today";
+    target->BeginDraw();
+    {
+        ui::Canvas canvas(target.p, &text, true);
+        if (text.width(*target.p, font.p, chinese, true)) fail("Chinese measured as pixel text");
+        if (!text.width(*target.p, font.p, L"Today", true)) fail("Latin not measured as pixel text");
+        if (canvas.measure(renderer.dwrite.p, font.p, chinese) <= 0) fail("smooth width of Chinese is zero");
+        canvas.text(chinese, font.p, {0, 0, 160, 40}, ui::Role::Ink);
+        if (text.ready()) fail("ready after drawing");
+    }
+    if (FAILED(target->EndDraw())) fail("drawing failed");
+    text.release();
     return failures;
 }
 
@@ -1040,7 +1130,9 @@ int wmain(int argc, wchar_t** argv) {
         failures += example_skin_pass(renderer, out_dir, written);
         failures += kit_pass(renderer, out_dir, written);
         failures += settings_pass(renderer, out_dir, written);
+        failures += pixel_text_missing_face_pass(renderer);
     }
+    failures += pixel_text_release_pass();
     CoUninitialize();
     std::printf("%d PNG files written, %d failed\n", written, failures);
     return failures == 0 ? 0 : 1;

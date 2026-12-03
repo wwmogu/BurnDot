@@ -58,19 +58,30 @@ void fill_row(ID2D1RenderTarget& rt, ID2D1Brush* brush, int width, int left, int
 
 void PixelText::release() {
     runs_.clear();
+    // GDI does not delete an object that is selected into a DC: put the DC's own font and bitmap back and
+    // delete the DC before the fonts and the bitmap.
+    if (dc_ && old_font_) SelectObject(dc_, old_font_);
+    if (dc_ && old_bitmap_) SelectObject(dc_, old_bitmap_);
+    if (dc_) DeleteDC(dc_);
     for (auto& [size, item] : fonts_)
         if (item.font) DeleteObject(item.font);
     fonts_.clear();
-    if (dc_ && old_bitmap_) SelectObject(dc_, old_bitmap_);
     if (bitmap_) DeleteObject(bitmap_);
-    if (dc_) DeleteDC(dc_);
     dc_ = nullptr;
     bitmap_ = nullptr;
     old_bitmap_ = nullptr;
+    old_font_ = nullptr;
     bits_ = nullptr;
     bits_width_ = bits_height_ = 0;
     strikes_.clear();
     probed_ = false;
+}
+
+// Frees what the probe made and remembers that it failed, so that ready() stays false until release().
+bool PixelText::give_up() {
+    release();
+    probed_ = true;
+    return false;
 }
 
 bool PixelText::ready() {
@@ -79,19 +90,16 @@ bool PixelText::ready() {
     dc_ = CreateCompatibleDC(nullptr);
     if (!dc_) return false;
     // SimSun itself, not a substitute the font mapper picked, and the sizes its EBLC table has bitmaps for.
-    const Strike* probe = strike(12);
-    if (!probe) return false;
+    if (!strike(12)) return give_up();
     wchar_t face[LF_FACESIZE] = {};
     GetTextFaceW(dc_, LF_FACESIZE, face);
-    if (std::wstring_view(face) != L"SimSun" && std::wstring_view(face) != L"\x5B8B\x4F53") {
-        strikes_.clear();
-        return true;
-    }
+    const std::wstring_view got(face);
+    if (got != face_ && !(face_ == L"SimSun" && got == L"\x5B8B\x4F53")) return give_up();
     const DWORD tag = 'E' | ('B' << 8) | ('L' << 16) | (static_cast<DWORD>('C') << 24);
     const DWORD size = GetFontData(dc_, tag, 0, nullptr, 0);
-    if (size == GDI_ERROR || size < 8) return true;
+    if (size == GDI_ERROR || size < 8) return give_up();
     std::vector<std::uint8_t> table(size);
-    if (GetFontData(dc_, tag, 0, table.data(), size) != size) return true;
+    if (GetFontData(dc_, tag, 0, table.data(), size) != size) return give_up();
     const auto u32 = [&](std::size_t at) {
         return (static_cast<std::uint32_t>(table[at]) << 24) | (static_cast<std::uint32_t>(table[at + 1]) << 16) |
                (static_cast<std::uint32_t>(table[at + 2]) << 8) | table[at + 3];
@@ -104,6 +112,7 @@ bool PixelText::ready() {
         const int ppem = table[record + 45];
         if (table[record + 46] == 1 && ppem > 0) strikes_.push_back(ppem);
     }
+    if (strikes_.empty()) return give_up();
     std::sort(strikes_.begin(), strikes_.end());
     strikes_.erase(std::unique(strikes_.begin(), strikes_.end()), strikes_.end());
     return true;
@@ -115,15 +124,17 @@ std::span<const int> PixelText::strikes() {
 }
 
 const PixelText::Strike* PixelText::strike(int ppem) {
+    if (!dc_) return nullptr;
     const auto found = fonts_.find(ppem);
     if (found != fonts_.end()) {
         SelectObject(dc_, found->second.font);
         return &found->second;
     }
     HFONT font = CreateFontW(-ppem, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, GB2312_CHARSET, OUT_DEFAULT_PRECIS,
-                             CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, FF_DONTCARE, L"SimSun");
+                             CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, FF_DONTCARE, face_.c_str());
     if (!font) return nullptr;
-    SelectObject(dc_, font);
+    const HGDIOBJ previous = SelectObject(dc_, font);
+    if (!old_font_) old_font_ = previous;
     TEXTMETRICW metrics{};
     GetTextMetricsW(dc_, &metrics);
     Strike made{font, static_cast<int>(metrics.tmAscent), static_cast<int>(metrics.tmDescent)};

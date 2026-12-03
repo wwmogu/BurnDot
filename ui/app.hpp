@@ -107,6 +107,12 @@ struct App {
     UINT dpi = 96;
     ui::BallWindow ball_ui;
     bool panel_open = false;
+    // The ball and the card are being dragged from the card's header.
+    bool pair_dragging = false;
+    POINT pair_ball_origin{};  // the ball window's position when that drag began
+    POINT pair_last{};         // the pointer offset of its last move
+    // While either window is dragged, the card keeps this offset from the ball (no side flip).
+    POINT card_offset{};
     bool menu_open = false;
     burndot::RefreshState refresh;
     // Copy of refresh.generation that the worker thread reads.
@@ -119,6 +125,8 @@ struct App {
     bool inactive_open = false;
     // The card height, in DIPs, that the panel window was last sized for.
     int card_placed_height = -1;
+    // The height the card keeps for every period (measure_card_height); 0 until first measured.
+    int card_fixed_height = 0;
 
     std::atomic<Snapshot*> pending{nullptr};
     std::atomic<int> prog_done[burndot::kSourceCount];
@@ -222,6 +230,16 @@ burndot::MonitorRects other_monitors(HMONITOR current);
 void apply_ball(const burndot::BallStep& step);
 void show_ball_fully();
 void release_ball();
+// The ball is pressed (a drag may follow): stop its timers, and remember where the card sits.
+void press_ball();
+// Dragging the ball and the card from the card's header.
+void begin_pair_drag();
+void move_pair(int dx, int dy);
+void end_pair_drag();
+// The card window changed DPI and took the rect Windows suggested.
+void card_dpi_changed();
+// The ball window changed DPI (WM_DPICHANGED with the new DPI).
+void ball_dpi_changed(UINT dpi);
 void begin_half_hide();
 void end_dwell();
 void move_ball(int x, int y, bool paint_after);
@@ -239,6 +257,8 @@ int progress_done();
 int progress_total();
 std::wstring age_text();
 void prepare_card();
+// Sets card_fixed_height from the Today, Week and Month layouts of the current numbers.
+void measure_card_height();
 void paint_panel();
 void place_panel_window();
 void show_panel(bool open);
