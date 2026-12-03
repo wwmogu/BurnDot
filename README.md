@@ -62,6 +62,8 @@ On first launch BurnDot asks where to keep its cache and price snapshot: choose 
 
 **Theme.** The ball, the card and BurnDot's windows have a light and a dark look. Settings → Theme picks Follow system (the Windows app mode, the default), Dark, or Light. Settings → Skin picks BITE (the default) or Pixel, a warm paper-and-ink palette with square corners; each has a light and a dark version. Windows high contrast always uses the system colours.
 
+**Your own skins.** Put a `skin.json` in `<data folder>/skins/<name>/` (the folder name is 1 to 32 characters of lower-case `a`-`z`, `0`-`9`, `-` and `_`), then pick it in Settings → Skin. A skin is data only: colours, three sizes and a pixel mark, no code, images or addresses. BurnDot reads it only from that folder, at start, when Settings opens and when you press Apply; it never downloads skins and never writes into `skins`. A skin that fails a check (for example text colours with too little contrast) is not used: BITE is shown and Settings names the reason. [docs/skins.md](docs/skins.md) describes the format, and [docs/examples/skins/pixel/skin.json](docs/examples/skins/pixel/skin.json) is the Pixel skin as a file to start from.
+
 **Command line** (`burndot-cli.exe` on Windows, `burndot` on Linux):
 
 ```text
@@ -101,6 +103,7 @@ Exit codes: `0` ok (no logs is ok), `1` bad arguments, `2` bad timezone, mode, o
 - **Offline by default.** The price table is embedded in the program (a subset of LiteLLM's public price list, MIT).
 - **The only network request** happens when you ask for it: `--update-prices`, or Settings → Update prices. It is an HTTPS GET of the public price list from `raw.githubusercontent.com` (default `https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json`; you can pass another `https` URL with `--price-url`). That server, and anything on the network path, can see your IP address and that a BurnDot client fetched the file. Nothing about your usage is sent. The download is capped at 32 MB and is checked for usable price rows before it replaces `prices.json`.
 - **Local files.** Nothing is written until you choose a data folder or portable mode. Then it writes `usage-cache.json`, `settings.json`, and `prices.json` there, plus a `burndot-home.txt` pointer next to the program. It does not fall back to AppData or `~/.config`. Delete the folder and the pointer file to remove everything.
+- **Skins are data only.** A local skin is a JSON file of colours and sizes that you put in `skins` in the data folder. BurnDot only reads it, does not follow links or junctions there, and never downloads skins or writes into that folder.
 - **Your logs are only read**, never modified. Symlinks and junctions inside log folders are not followed (a log folder that is itself a link, such as a linked `~/.claude`, is read). Files that look like credentials (`auth.json`, cookies, tokens, keys) are not opened, and Codex `config.toml` is not read.
 - **Report a problem** builds a diagnostic on your machine, removes your home directory, other full paths, the account name, and transcript-like lines, and shows the text for you to edit. BurnDot never posts it; it only opens the GitHub issue page in your browser if you press the button.
 

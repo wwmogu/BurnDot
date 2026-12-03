@@ -33,6 +33,7 @@ RULES = (
         exceptions=(
             "src/files.cpp",  # burndot_platform: native directory traversal and file opening.
             "src/paths.cpp",  # burndot_platform: native executable path lookup.
+            "src/skin_store.cpp",  # burndot_platform: opening local skin files without following links.
             "src/price_update.cpp",  # burndot_net: native HTTP client selection.
         ),
     ),

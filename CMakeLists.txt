@@ -164,6 +164,7 @@ add_library(burndot_platform STATIC
   src/files.cpp
   src/paths.cpp
   src/load.cpp
+  src/skin_store.cpp
 )
 target_link_libraries(burndot_platform PUBLIC burndot_core)
 target_include_directories(burndot_platform PRIVATE src third_party/yyjson)
@@ -284,6 +285,7 @@ set(TEST_SOURCES
   tests/test_ball_state.cpp
   tests/test_skin.cpp
   tests/test_skin_file.cpp
+  tests/test_skin_store.cpp
   tests/test_pixel.cpp
 )
 if(NOT WIN32)
@@ -345,10 +347,11 @@ if(WIN32)
   add_executable(burndot_card_shots
     ui/card_shots.cpp ui/ball_window.cpp ui/panel_window.cpp ui/panel_paint.cpp ui/source_row.cpp
     ui/access.cpp ui/dpi.cpp)
-  target_link_libraries(burndot_card_shots PRIVATE burndot_core
+  target_link_libraries(burndot_card_shots PRIVATE burndot_platform
     d2d1 dwrite windowscodecs ole32 oleaut32 uuid gdi32 user32)
   target_compile_definitions(burndot_card_shots PRIVATE
-    NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE _WIN32_WINNT=0x0A00)
+    NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE _WIN32_WINNT=0x0A00
+    BURNDOT_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
   if(MSVC)
     target_compile_options(burndot_card_shots PRIVATE /W4)
   else()

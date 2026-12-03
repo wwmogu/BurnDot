@@ -64,6 +64,8 @@ Read https://raw.githubusercontent.com/wwmogu/BurnDot/main/AGENTS.md and help me
 
 **主题：** 小球、卡片和 BurnDot 的窗口有浅色和深色两种外观。“设置 → 主题”可选跟随系统（Windows 的应用模式，默认）、深色或浅色。“设置 → 皮肤”可选 BITE（默认）或像素：暖色纸墨配色、方角，每种皮肤都有浅色和深色版本。Windows 高对比度模式下始终使用系统颜色。
 
+**自定义皮肤：** 把 `skin.json` 放进 `<数据文件夹>/skins/<名称>/`（文件夹名为 1 到 32 个字符，只能是小写 `a`-`z`、`0`-`9`、`-` 和 `_`），然后在“设置 → 皮肤”中选择。皮肤只是数据：颜色、三个尺寸和一个像素标志，不含代码、图片或网址。BurnDot 只从这个文件夹读取，且只在启动、打开设置和点“应用”时读取；不会下载皮肤，也不会往 `skins` 里写任何东西。没通过检查的皮肤（例如文字颜色对比度不足）不会被使用：显示 BITE，并在设置里说明原因。格式见英文文档 [docs/skins.md](docs/skins.md)，[docs/examples/skins/pixel/skin.json](docs/examples/skins/pixel/skin.json) 是写成文件的像素皮肤，可以从它改起。
+
 **命令行：** Windows 用 `burndot-cli.exe`，Linux 用 `burndot`。常用示例：
 
 ```text
@@ -82,6 +84,7 @@ burndot-cli --data-dir C:\path\to\folder --update-prices
 - **默认离线。** 价格表已嵌入程序（LiteLLM 公开价格表的子集，MIT）。
 - **唯一的网络请求**只在你主动要求时发生：`--update-prices`，或“设置 → 更新价格”。它通过 HTTPS 从 `raw.githubusercontent.com` 下载公开价格表（默认地址 `https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json`，也可用 `--price-url` 指定其他 `https` 地址）。该服务器以及网络路径上的设备能看到你的 IP 地址，以及有一个 BurnDot 客户端取了这个文件；不会发送任何用量信息。下载上限 32 MB，且会先检查是否含可用价格再替换 `prices.json`。
 - **本地文件：** 你选择数据文件夹或便携模式之前不会写任何东西。之后会在该文件夹写 `usage-cache.json`、`settings.json`、`prices.json`，并在程序旁写一个 `burndot-home.txt` 指针文件。不会退回写到 AppData 或 `~/.config`。删除文件夹和指针文件即可清除全部。
+- **皮肤只是数据：** 本地皮肤是你放在数据文件夹 `skins` 中的 JSON 文件，只含颜色和尺寸。BurnDot 只读取它，不跟随那里的符号链接和目录联接，不会下载皮肤，也不会往该文件夹写任何东西。
 - **只读日志，不修改。** 不跟随日志文件夹内部的符号链接和目录联接（日志文件夹本身是链接时，例如链接过去的 `~/.claude`，仍会读取）。看起来像凭据的文件（`auth.json`、cookie、token、密钥）不会被打开，Codex 的 `config.toml` 也不读取。
 - **“报告问题”** 在本机生成诊断文本，去掉主目录、其他完整路径、账户名和类似对话内容的行，并让你先编辑；BurnDot 不会自动发送，只有你点按钮才会在浏览器中打开 GitHub issue 页面。
 
