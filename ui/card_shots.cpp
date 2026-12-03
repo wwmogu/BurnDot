@@ -16,7 +16,6 @@
 #include "theme.hpp"
 #include "ui_strings.hpp"
 #include "utf.hpp"
-#include "burndot/i18n.hpp"
 #include "burndot/panel_layout.hpp"
 #include "burndot/panel_model.hpp"
 #include "burndot/record.hpp"
@@ -96,7 +95,7 @@ void set_status(burndot::PanelModelInput& input, burndot::SourceStatus status) {
     for (int i = 0; i < burndot::kSourceCount; ++i) input.scan.sources[i].status = status;
 }
 
-std::vector<Scene> scenes(const char* language) {
+std::vector<Scene> scenes() {
     using burndot::Source;
     burndot::PanelModelInput base;
     base.have_update = true;
@@ -140,11 +139,11 @@ std::vector<Scene> scenes(const char* language) {
     loading.loading = true;
     out.push_back(loading);
 
-    // A failed refresh keeps the numbers of the last good scan, as the app does.
+    // A scan that threw keeps the numbers of the last good scan, as the app does. Its summary has no
+    // error text of its own; that only comes from a report error or a worker that could not start.
     Scene failed{"failed", many.input};
     failed.input.scan_failed = true;
     failed.input.scan.failed = true;
-    failed.input.error_text = burndot::tr(language, "scanFailed");
     failed.failed = true;
     failed.chart = true;
     out.push_back(failed);
@@ -250,7 +249,7 @@ int wmain(int argc, wchar_t** argv) {
             auto fonts = ui::create_text_formats(renderer.dwrite.p, ui::theme::family(std::string(language) == "zh"));
             burndot::Settings settings;
             settings.language = language;
-            for (const auto& scene : scenes(language)) {
+            for (const auto& scene : scenes()) {
                 const auto days = recent_days(scene.chart);
                 auto model = burndot::build_panel_model(scene.input);
                 const auto layout = card_layout(model);
