@@ -7,6 +7,7 @@ All notable changes are listed here, newest first. Costs are estimates.
 Fixed:
 
 - `settings.json`, the data-folder pointer file `burndot-home.txt`, and `usage-cache.json` are now written to a temporary file and renamed into place, so a crash or power loss while saving can no longer leave a truncated file and lose the settings or the data-folder choice.
+- A plain `.jsonl` log larger than 512 MB is now skipped with a warning, like a `.jsonl.zst` log that decompresses to more than 512 MB, instead of being read whole into memory.
 
 ## 0.5.1 - 2026-12-02
 

@@ -869,3 +869,24 @@ TEST(save_settings_writes_through_a_temp_file) {
     CHECK_EQ(burndot::load_settings(root).language, "zh");
     std::filesystem::remove_all(root);
 }
+
+TEST(plain_log_over_512mb_is_skipped_with_a_warning) {
+    auto root = scratch("huge-log");
+    const auto path = root / "huge.jsonl";
+    write_file(path, "");
+    // resize_file makes a sparse file on Linux, so the test does not write 512 MB.
+    std::filesystem::resize_file(path, 512ull * 1024ull * 1024ull + 1);
+    burndot::LogFile file;
+    file.path = path;
+    file.source = burndot::Source::Claude;
+    auto parsed = burndot::parse_log_file(file, 0);
+    CHECK(parsed.records.empty());
+    CHECK_EQ(parsed.warnings.size(), 1u);
+    if (!parsed.warnings.empty()) {
+        auto warning = parsed.warnings[0];
+        CHECK(warning.message.find("larger than 512MB") != std::string::npos);
+        burndot::classify_warning(warning);
+        CHECK(warning.kind == burndot::WarningKind::Skipped);
+    }
+    std::filesystem::remove_all(root);
+}

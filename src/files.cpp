@@ -37,6 +37,9 @@
 namespace burndot {
 namespace {
 
+// Largest log BurnDot holds in memory: a plain log on disk, or a .jsonl.zst log after decompression.
+constexpr std::uintmax_t kMaxLogBytes = 512ull * 1024ull * 1024ull;
+
 std::string lower_copy(std::string text) {
     for (char& c : text) {
         if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
@@ -443,6 +446,11 @@ std::string read_file_bytes(const std::filesystem::path& path, std::uintmax_t of
 #endif
     }
     const auto remaining = static_cast<std::uintmax_t>(length) - offset;
+    if (remaining > kMaxLogBytes) {
+        std::fclose(file);
+        error = "Skipped: log is larger than 512MB";
+        return {};
+    }
     std::string bytes(static_cast<std::size_t>(remaining), '\0');
     std::size_t got = 0;
     while (got < bytes.size()) {
@@ -664,7 +672,7 @@ ZstdResult decompress_zstd(std::string_view compressed) {
             decoded.error = ZSTD_getErrorName(result);
             return decoded;
         }
-        if (produced > 512ull * 1024ull * 1024ull) {
+        if (produced > kMaxLogBytes) {
             ZSTD_freeDCtx(context);
             decoded.error = "Decompressed log is larger than 512MB";
             return decoded;
