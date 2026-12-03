@@ -282,18 +282,40 @@ TEST(pointer_entering_a_shown_ball_does_nothing) {
     CHECK(no_effects(burndot::pointer_entered(state, idle_at(state))));
 }
 
-TEST(pointer_entering_during_a_hide_slide_does_not_reverse_it) {
-    // Kept as is (looks like a bug): only a fully hidden ball reacts to the pointer,
-    // so the slide finishes and the ball ends hidden under the pointer.
+TEST(pointer_entering_during_a_hide_slide_reverses_it) {
     const auto state = docked_right();
     auto step = burndot::hide_elapsed(state, idle_at(state), hide_spot(state));
-    step = burndot::animation_tick(step.state, idle_at(state), burndot::kBallAnimStepMs);
+    step = burndot::animation_tick(step.state, idle_at(state), burndot::kBallAnimStepMs * 3);
     auto input = idle_at(state);
     input.hovering = true;
+    input.window_x = step.effects.x;
+    input.window_y = step.effects.y;
     const auto entered = burndot::pointer_entered(step.state, input);
+    CHECK(entered.state.animating);
+    CHECK(!entered.state.anim_hide);
+    CHECK(!entered.state.hidden);
+    CHECK_EQ(entered.state.anim_elapsed, 0);
+    CHECK_EQ(entered.state.anim_x0, step.effects.x);
+    CHECK_EQ(entered.state.anim_x1, state.spot.x);
+    CHECK(entered.effects.hide_timer == TimerOp::Stop);
+    CHECK(entered.effects.anim_timer == TimerOp::Start);
+    // The ball ends fully shown under the pointer and does not re-arm hiding while hovered.
+    const auto end = run_slide(entered.state, input);
+    CHECK(!end.state.hidden);
+    CHECK_EQ(end.effects.x, state.spot.x);
+    CHECK_EQ(end.effects.y, state.spot.y);
+    CHECK(end.effects.hide_timer == TimerOp::Stop);
+}
+
+TEST(pointer_entering_during_a_show_slide_does_not_restart_it) {
+    const auto hidden = hidden_right();
+    auto out = burndot::show_requested(hidden, idle_at(hidden));
+    out = burndot::animation_tick(out.state, idle_at(hidden), burndot::kBallAnimStepMs);
+    auto input = idle_at(hidden);
+    input.hovering = true;
+    const auto entered = burndot::pointer_entered(out.state, input);
     CHECK(no_effects(entered));
-    CHECK(entered.state.anim_hide);
-    CHECK(run_slide(entered.state, input).state.hidden);
+    CHECK_EQ(entered.state.anim_elapsed, out.state.anim_elapsed);
 }
 
 TEST(show_request_during_a_hide_slide_reverses_it) {

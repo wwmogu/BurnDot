@@ -6,6 +6,7 @@ All notable changes are listed here, newest first. Costs are estimates.
 
 Fixed:
 
+- Windows: moving the pointer onto the floating ball while it slides into its half-hidden spot now slides it back out. Before, it finished hiding and stayed half hidden under the pointer.
 - The problem report removed the home folder only when its spelling matched exactly. A home folder written with other letter case or other slashes (for example `c:/users/...` for `C:\Users\...`) is now also replaced with `<home>`.
 - The problem report now also replaces a user name with non-ASCII letters (for example a Chinese Windows account name) with `<user>` where it appears on its own, not only inside the home folder path.
 - `settings.json`, the data-folder pointer file `burndot-home.txt`, and `usage-cache.json` are now written to a temporary file and renamed into place, so a crash or power loss while saving can no longer leave a truncated file and lose the settings or the data-folder choice.
