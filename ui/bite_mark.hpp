@@ -7,8 +7,8 @@ namespace ui {
 // disc has centre (128, 128) and radius 112, and the bite is a circle with centre (192, 32) and
 // radius 60. `center` is the disc's centre and `diameter` its width, both in DIPs.
 //
-// This is the one place that draws the mark (the ball today, the card header later). A skin that
-// supplies its own mark will be drawn from here too.
+// This is the one place that draws the BITE mark (the ball and the card header). A skin that supplies
+// its own mark mask is drawn by ui::pixel::draw_mark in pixel_paint.hpp instead.
 inline void draw_bite_mark(ID2D1RenderTarget& rt, ID2D1Brush* brush, D2D1_POINT_2F center, float diameter) {
     if (!brush || diameter <= 0) return;
     constexpr float disc_x = 128, disc_y = 128, disc_r = 112;

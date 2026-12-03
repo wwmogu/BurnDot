@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 
 namespace burndot {
@@ -43,8 +44,52 @@ inline constexpr SkinRole source_role(Source source) {
     return static_cast<SkinRole>(static_cast<int>(SkinRole::SourceClaude) + static_cast<int>(source));
 }
 
-// How shapes are drawn. Only Smooth is implemented; Pixel draws like Smooth for now.
+// How shapes are drawn. The ball draws Pixel from square cells on whole device pixels; the card still
+// draws Pixel like Smooth.
 enum class SkinStyle : std::uint8_t { Smooth, Pixel };
+
+// A skin's own mark: a square on/off mask of cells, drawn in the accent role where the BITE mark
+// would be. `size` is 0 (no mask: the BITE mark is drawn), 8 or 16.
+struct SkinMark {
+    static constexpr int kMaxSize = 16;
+    int size = 0;
+    // Bit (size - 1 - x) of rows[y] is the cell in column x of row y.
+    std::array<std::uint16_t, kMaxSize> rows{};
+
+    constexpr bool empty() const { return size == 0; }
+    constexpr bool on(int x, int y) const {
+        if (x < 0 || y < 0 || x >= size || y >= size) return false;
+        return ((rows[static_cast<std::size_t>(y)] >> (size - 1 - x)) & 1u) != 0;
+    }
+};
+
+// Reads a mark from rows of '#' (on) and '.' (off) separated by '\n'. Empty unless there are 8 or 16
+// rows, every row has as many cells as there are rows, only '#' and '.' appear, and at least one
+// cell is on.
+inline constexpr std::optional<SkinMark> skin_mark_from_rows(std::string_view text) {
+    SkinMark mark;
+    int y = 0, x = 0, width = -1;
+    bool any = false;
+    for (std::size_t i = 0; i <= text.size(); ++i) {
+        const char c = i < text.size() ? text[i] : '\n';
+        if (c == '\n') {
+            if (width < 0) width = x;
+            if (x != width || y >= SkinMark::kMaxSize) return std::nullopt;
+            ++y;
+            x = 0;
+            continue;
+        }
+        if ((c != '#' && c != '.') || x >= SkinMark::kMaxSize) return std::nullopt;
+        if (c == '#') any = true;
+        if (y < SkinMark::kMaxSize)
+            mark.rows[static_cast<std::size_t>(y)] =
+                static_cast<std::uint16_t>((mark.rows[static_cast<std::size_t>(y)] << 1) | (c == '#' ? 1 : 0));
+        ++x;
+    }
+    if (y != width || (y != 8 && y != 16) || !any) return std::nullopt;
+    mark.size = y;
+    return mark;
+}
 
 // Opaque 0xRRGGBB colours indexed by role.
 struct SkinPalette {
@@ -67,6 +112,7 @@ struct Skin {
     SkinPalette dark;
     SkinPalette light;
     SkinMetrics metrics;
+    SkinMark mark;  // empty: the BITE mark
 };
 
 // The built-in skins, in the order the Settings window lists them. BITE is the default.
@@ -134,11 +180,21 @@ inline constexpr Skin builtin_skin() {
     return skin;
 }
 
-// Pixel: a warm paper-and-ink palette with square corners and a heavier rim. Its own drawing style
-// (SkinStyle::Pixel) is not implemented yet, so the painters draw it with smooth shapes.
+// Pixel: a warm paper-and-ink palette with square corners, a heavier rim and an 8x8 bitten-dot mark.
+// The ball draws it from square cells (SkinStyle::Pixel); the card still draws it with smooth shapes.
 inline constexpr Skin pixel_skin() {
     Skin skin;
     skin.style = SkinStyle::Pixel;
+    skin.mark = skin_mark_from_rows(
+                    "..###...\n"
+                    ".####...\n"
+                    "#####..#\n"
+                    "########\n"
+                    "########\n"
+                    "########\n"
+                    ".######.\n"
+                    "..####..")
+                    .value_or(SkinMark{});
     auto& dark = skin.dark;
     dark.set(SkinRole::Surface, 0x1B1D22);
     dark.set(SkinRole::SurfaceRaised, 0x262932);
