@@ -107,17 +107,11 @@ bool write_saved_data_dir(const std::filesystem::path& dir, std::string& error) 
         error = "Could not find the program path, so the data folder cannot be remembered";
         return false;
     }
-    std::ofstream output(file, std::ios::binary | std::ios::trunc);
-    if (!output) {
+    const std::string text =
+        !portable_data_dir().empty() && dir == portable_data_dir() ? "portable\n" : path_to_utf8(dir) + "\n";
+    std::string write_error;
+    if (!write_file_atomic(file, text, write_error)) {
         error = "Could not write " + path_to_utf8(file) + ". Choose a writable program folder or portable mode.";
-        return false;
-    }
-    if (!portable_data_dir().empty() && dir == portable_data_dir())
-        output << "portable\n";
-    else
-        output << path_to_utf8(dir) << "\n";
-    if (!output) {
-        error = "Could not finish writing the data-folder pointer";
         return false;
     }
     return true;
@@ -216,17 +210,12 @@ bool save_settings(const std::filesystem::path& data_dir, const Settings& settin
         error = "Could not encode settings";
         return false;
     }
-    const auto file = data_dir / "settings.json";
-    std::ofstream output(file, std::ios::binary | std::ios::trunc);
-    if (!output) {
-        std::free(written);
-        error = "Could not write settings.json";
-        return false;
-    }
-    output.write(written, static_cast<std::streamsize>(length));
+    const std::string_view text(written, length);
+    std::string write_error;
+    const bool saved = write_file_atomic(data_dir / "settings.json", text, write_error);
     std::free(written);
-    if (!output) {
-        error = "Could not finish writing settings.json";
+    if (!saved) {
+        error = "Could not write settings.json";
         return false;
     }
     return true;

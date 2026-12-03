@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <cerrno>
 #include <cstring>
 #include <fstream>
 #include <sstream>
@@ -911,6 +912,70 @@ ParseResult parse_log_file(const LogFile& file, std::uintmax_t offset) {
         }
     }
     return parsed;
+}
+
+bool write_file_atomic(const std::filesystem::path& file, std::string_view data, std::string& error) {
+    // Write a sibling temp file, flush it to disk, then rename it over the target. A crash or power
+    // loss leaves either the old file or the new one, never a truncated mix.
+    std::filesystem::path temp = file;
+    temp += ".tmp";
+#if defined(_WIN32)
+    const std::wstring temp_api = win_api_path(temp);
+    HANDLE handle =
+        CreateFileW(temp_api.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) {
+        error = "Could not create the temporary file";
+        return false;
+    }
+    bool ok = true;
+    std::size_t done = 0;
+    while (ok && done < data.size()) {
+        const std::size_t chunk = std::min<std::size_t>(data.size() - done, 1u << 30);
+        DWORD wrote = 0;
+        ok = WriteFile(handle, data.data() + done, static_cast<DWORD>(chunk), &wrote, nullptr) && wrote > 0;
+        done += wrote;
+    }
+    if (ok) ok = FlushFileBuffers(handle) != 0;
+    if (!CloseHandle(handle)) ok = false;
+    if (!ok) {
+        DeleteFileW(temp_api.c_str());
+        error = "Could not write the temporary file";
+        return false;
+    }
+    if (!MoveFileExW(temp_api.c_str(), win_api_path(file).c_str(),
+                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        DeleteFileW(temp_api.c_str());
+        error = "Could not replace the file";
+        return false;
+    }
+#else
+    const int fd = ::open(temp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+    if (fd < 0) {
+        error = "Could not create the temporary file";
+        return false;
+    }
+    bool ok = true;
+    std::size_t done = 0;
+    while (ok && done < data.size()) {
+        const ssize_t wrote = ::write(fd, data.data() + done, data.size() - done);
+        if (wrote < 0 && errno == EINTR) continue;
+        ok = wrote > 0;
+        if (ok) done += static_cast<std::size_t>(wrote);
+    }
+    if (ok) ok = ::fsync(fd) == 0;
+    if (::close(fd) != 0) ok = false;
+    if (!ok) {
+        ::unlink(temp.c_str());
+        error = "Could not write the temporary file";
+        return false;
+    }
+    if (::rename(temp.c_str(), file.c_str()) != 0) {
+        ::unlink(temp.c_str());
+        error = "Could not replace the file";
+        return false;
+    }
+#endif
+    return true;
 }
 
 }  // namespace burndot
