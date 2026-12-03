@@ -84,7 +84,7 @@ void SettingsWindow::source_captions() {
         const auto& scan_row = scan.sources[slot];
         std::wstring status = label("folderMissing");
         if (scan_row.status == burndot::SourceStatus::Ok)
-            status = fill_n(label("filesCount"), scan_row.files);
+            status = widen(burndot::tr_count(settings->language, "filesCount", scan_row.files));
         else if (scan_row.status == burndot::SourceStatus::NoLogs)
             status = label("noLogsYet");
         else if (scan_row.status == burndot::SourceStatus::NoHome)

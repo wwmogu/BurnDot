@@ -18,6 +18,7 @@ Added:
 
 Fixed:
 
+- Windows: the card's notices and the Settings source list now use the singular for a count of one: "1 model has no price. Its cost shows as $0.", "1 log was skipped", "1 log was only partly read" and "1 file" instead of "1 models have no price", "1 logs ..." and "1 files".
 - Windows: the idle ball did not fade, because it counted as in use while it held the keyboard focus, which it gets at start and whenever it is clicked. Focus no longer keeps it opaque.
 - Windows: the Details window showed, and its **Copy** button copied, the diagnostics with the home folder, log folders and warning paths in full, so pasting it into a public issue leaked the Windows user name. It now shows and copies the same scrubbed text as **Report a problem** (`<home>`, `<path>`, `<user>`).
 - Codex: a rollout log larger than 512 MB (plain, or a `.jsonl.zst` that decompresses past 512 MB) was skipped, so its usage was not counted, and forks of it could not strip the copied parent history and counted it twice. Codex logs are now read as a stream, a chunk at a time, so they are counted at any size with memory bounded by the longest line; a line longer than 64 MB is skipped with a warning.
