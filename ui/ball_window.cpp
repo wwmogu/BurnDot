@@ -24,6 +24,9 @@ constexpr float kValueMinSize = 9;
 constexpr float kCaptionMinSize = 7;
 constexpr float kArcRadius = 28;  // just inside the rim
 constexpr float kArcWidth = 2;
+constexpr D2D1_POINT_2F kAttentionCenter{47, 17};
+constexpr float kAttentionStroke = 1.5f;
+constexpr float kAttentionRadius = 3.5f - kAttentionStroke / 2;  // outer radius 3.5
 // Half hidden, the sign sits this far from the screen edge, in the middle of the visible half.
 constexpr float kTuckedInset = 14;
 constexpr float kTuckedWidth = 24;
@@ -228,7 +231,12 @@ void BallWindow::paint(ID2D1RenderTarget& rt, const burndot::PanelModel& model, 
     if (scanning && model.progress_total > 0)
         progress_arc(rt, brush, kArcRadius,
                      359.f * static_cast<float>(model.progress_done) / static_cast<float>(model.progress_total));
-    if (model.ball == BallVisual::Attention) rt.FillEllipse({{53.21f, 10.79f}, 4, 4}, brush);
+    if (model.ball == BallVisual::Attention) {
+        // Something needs a look (an unpriced model, partial logs): a small hollow ring in ink, inside
+        // the face at the upper right, so it cannot be taken for a second mark.
+        brush->SetColor(D2D1::ColorF(theme::color(Role::Ink)));
+        rt.DrawEllipse({kAttentionCenter, kAttentionRadius, kAttentionRadius}, brush, kAttentionStroke);
+    }
     brush->SetColor(D2D1::ColorF(theme::color(model.ball == BallVisual::Failed ? Role::Error : Role::Ink)));
     fitted_text(rt, brush, font, value, model.show_caption ? kValueCenter : kLoneValueCenter, kValueWidth,
                 kValueMinSize);
