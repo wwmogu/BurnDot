@@ -109,6 +109,7 @@ set(CORE_SOURCES
   src/report_output.cpp
   src/report_diagnose.cpp
   src/panel_model.cpp
+  src/pace.cpp
   src/refresh_state.cpp
   src/ball_state.cpp
   src/scan_plan.cpp
@@ -274,6 +275,7 @@ set(TEST_SOURCES
   tests/test_sources.cpp
   tests/test_fixes.cpp
   tests/test_panel_model.cpp
+  tests/test_pace.cpp
   tests/test_refresh_state.cpp
   tests/test_ball_state.cpp
   tests/test_skin.cpp

@@ -33,6 +33,15 @@ constexpr float kTuckedWidth = 24;
 constexpr float kTuckedMarkDiameter = 11;  // alone on the face, the mark can be a little larger
 // Cap height of Segoe UI as a share of the font size (1434 / 2048 units). Microsoft YaHei UI is close.
 constexpr float kCapHeight = 0.7f;
+// x-height of Segoe UI as a share of the font size (1024 / 2048 units).
+constexpr float kXHeight = 0.5f;
+// The pace cue after the caption: a small arrow or level bar drawn as lines, not a glyph. It is
+// centred on the middle of the caption's x-height, and the caption and cue are centred together.
+constexpr float kCueHeight = 7;
+constexpr float kCueWidth = 7;       // an arrow; its arms run at 45 degrees
+constexpr float kLevelCueWidth = 5;  // the level bar, a little shorter than an arrow is wide
+constexpr float kCueGap = 3;
+constexpr float kCueStroke = 1.2f;  // rounded to whole device pixels
 
 void progress_arc(ID2D1RenderTarget& rt, ID2D1Brush* brush, float radius, float degrees) {
     if (degrees <= 0.5f) return;
@@ -67,24 +76,37 @@ IDWriteFactory* text_factory() {
     return factory;
 }
 
+// Where fitted_text put its line.
+struct FittedLine {
+    bool drawn = false;
+    float right = 0;     // right edge of the text, clipped to its room
+    float baseline = 0;  // on a whole device pixel
+    float size = 0;      // the font size used
+};
+
 // One line of text with its cap height centred on `center`. Text wider than `max_width` is drawn
 // smaller, down to `min_size`, and only then clipped. The baseline sits on a whole device pixel.
-void fitted_text(ID2D1RenderTarget& rt, ID2D1Brush* brush, IDWriteTextFormat* font, std::wstring_view text,
-                 D2D1_POINT_2F center, float max_width, float min_size) {
+// `trailer` DIPs at the right of `max_width` are kept free for something drawn after the text; the
+// text and that space are centred on `center` together.
+FittedLine fitted_text(ID2D1RenderTarget& rt, ID2D1Brush* brush, IDWriteTextFormat* font, std::wstring_view text,
+                       D2D1_POINT_2F center, float max_width, float min_size, float trailer = 0) {
+    FittedLine out;
     IDWriteFactory* factory = text_factory();
-    if (!factory || !font || text.empty()) return;
+    if (!factory || !font || text.empty()) return out;
     constexpr float box = 400;  // the format centres the line in the box
     const auto length = static_cast<UINT32>(text.size());
     IDWriteTextLayout* layout = nullptr;
-    if (FAILED(factory->CreateTextLayout(text.data(), length, font, box, box, &layout))) return;
+    if (FAILED(factory->CreateTextLayout(text.data(), length, font, box, box, &layout))) return out;
     float size = font->GetFontSize();
     DWRITE_TEXT_METRICS metrics{};
     layout->GetMetrics(&metrics);
-    if (metrics.width > max_width && size > min_size) {
-        size = std::max(min_size, size * max_width / metrics.width);
+    const float room = max_width - trailer;
+    if (metrics.width + trailer > max_width && size > min_size) {
+        size = std::max(min_size, size * room / metrics.width);
         layout->SetFontSize(size, {0, length});
         layout->GetMetrics(&metrics);
     }
+    const float text_center = center.x - trailer / 2;  // the text and the trailer centred as one group
     DWRITE_LINE_METRICS line{};
     UINT32 lines = 0;
     layout->GetLineMetrics(&line, 1, &lines);
@@ -92,13 +114,85 @@ void fitted_text(ID2D1RenderTarget& rt, ID2D1Brush* brush, IDWriteTextFormat* fo
     rt.GetDpi(&dpi_x, &dpi_y);
     const float pixel = 96.f / dpi_y;
     const float baseline = std::round((center.y + kCapHeight * size / 2) / pixel) * pixel;
-    const D2D1_POINT_2F origin{center.x - box / 2, baseline - metrics.top - line.baseline};
-    rt.PushAxisAlignedClip(
-        {center.x - max_width / 2, center.y - 2 * size, center.x + max_width / 2, center.y + 2 * size},
-        D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    const D2D1_POINT_2F origin{text_center - box / 2, baseline - metrics.top - line.baseline};
+    const float clip_left = center.x - max_width / 2;
+    const float clip_right = clip_left + room;
+    rt.PushAxisAlignedClip({clip_left, center.y - 2 * size, clip_right, center.y + 2 * size},
+                           D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     rt.DrawTextLayout(origin, layout, brush);
     rt.PopAxisAlignedClip();
     layout->Release();
+    out.drawn = true;
+    out.right = std::min(clip_right, text_center + metrics.width / 2);
+    out.baseline = baseline;
+    out.size = size;
+    return out;
+}
+
+// Snaps a coordinate so that a line `stroke_px` device pixels wide centred on it covers whole pixels.
+float snap_line(float at, float pixel, int stroke_px) {
+    const float offset = stroke_px % 2 == 1 ? 0.5f : 0.f;
+    return (std::floor(at / pixel) + offset) * pixel;
+}
+
+float cue_width(burndot::Pace pace) {
+    if (pace == burndot::Pace::Unknown) return 0;
+    return pace == burndot::Pace::Near ? kLevelCueWidth : kCueWidth;
+}
+
+// The pace cue: a small up arrow (above the usual pace) or down arrow (below), kCueWidth wide and
+// kCueHeight tall, or a level bar (near), drawn as lines with the left edge at `left` and the middle at
+// `middle_y`.
+void pace_cue(ID2D1RenderTarget& rt, ID2D1Brush* brush, burndot::Pace pace, float left, float middle_y) {
+    if (pace == burndot::Pace::Unknown) return;
+    float dpi_x = 96, dpi_y = 96;
+    rt.GetDpi(&dpi_x, &dpi_y);
+    const float pixel = 96.f / dpi_y;
+    const int stroke_px = std::max(1, static_cast<int>(std::lround(kCueStroke / pixel)));
+    const float stroke = static_cast<float>(stroke_px) * pixel;
+    if (pace == burndot::Pace::Near) {
+        const float y = snap_line(middle_y, pixel, stroke_px);
+        const float x = std::round(left / pixel) * pixel;
+        rt.DrawLine({x, y}, {x + kLevelCueWidth, y}, brush, stroke);
+        return;
+    }
+    const float x = snap_line(left + kCueWidth / 2, pixel, stroke_px);
+    const float half = kCueWidth / 2;
+    ID2D1Factory* factory = nullptr;
+    rt.GetFactory(&factory);
+    ID2D1StrokeStyle* style = nullptr;
+    ID2D1PathGeometry* path = nullptr;
+    const HRESULT made =
+        factory->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND,
+                                                               D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND),
+                                   nullptr, 0, &style);
+    const HRESULT made_path = SUCCEEDED(made) ? factory->CreatePathGeometry(&path) : made;
+    factory->Release();
+    if (FAILED(made_path)) {
+        if (style) style->Release();
+        return;
+    }
+    // The tip at one end, the tail at the other; the head's arms reach back half the width.
+    const float inset = stroke / 2;  // keep the round caps inside the cue's box
+    const float tip =
+        pace == burndot::Pace::Above ? middle_y - kCueHeight / 2 + inset : middle_y + kCueHeight / 2 - inset;
+    const float tail =
+        pace == burndot::Pace::Above ? middle_y + kCueHeight / 2 - inset : middle_y - kCueHeight / 2 + inset;
+    const float back = pace == burndot::Pace::Above ? half - inset : inset - half;
+    ID2D1GeometrySink* sink = nullptr;
+    if (SUCCEEDED(path->Open(&sink))) {
+        sink->BeginFigure({x, tail}, D2D1_FIGURE_BEGIN_HOLLOW);
+        sink->AddLine({x, tip});
+        sink->EndFigure(D2D1_FIGURE_END_OPEN);
+        sink->BeginFigure({x - half + inset, tip + back}, D2D1_FIGURE_BEGIN_HOLLOW);
+        sink->AddLine({x, tip});
+        sink->AddLine({x + half - inset, tip + back});
+        sink->EndFigure(D2D1_FIGURE_END_OPEN);
+        if (SUCCEEDED(sink->Close())) rt.DrawGeometry(path, brush, stroke, style);
+        sink->Release();
+    }
+    path->Release();
+    style->Release();
 }
 
 // The face while the ball is parked half outside a screen edge: no text that the edge would cut,
@@ -242,7 +336,11 @@ void BallWindow::paint(ID2D1RenderTarget& rt, const burndot::PanelModel& model, 
                 kValueMinSize);
     if (model.show_caption) {
         brush->SetColor(D2D1::ColorF(theme::color(Role::InkMuted)));
-        fitted_text(rt, brush, caption_font, caption, kCaptionCenter, kCaptionWidth, kCaptionMinSize);
+        const float cue = cue_width(model.ball_pace);
+        const FittedLine line = fitted_text(rt, brush, caption_font, caption, kCaptionCenter, kCaptionWidth,
+                                            kCaptionMinSize, cue > 0 ? kCueGap + cue : 0);
+        if (cue > 0 && line.drawn)
+            pace_cue(rt, brush, model.ball_pace, line.right + kCueGap, line.baseline - kXHeight * line.size / 2);
     }
     brush->Release();
 }

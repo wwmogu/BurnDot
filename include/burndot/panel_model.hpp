@@ -5,6 +5,7 @@
 
 #include "burndot/ball_readout.hpp"
 #include "burndot/geometry.hpp"
+#include "burndot/pace.hpp"
 #include "burndot/record.hpp"
 #include "burndot/report.hpp"
 #include "burndot/scan.hpp"
@@ -60,6 +61,9 @@ struct PanelModel {
     bool ball_show_tokens = false;
     const char* ball_caption_key = "capToday";
     bool show_caption = true;
+    // Today against the usual pace, for the value the ball shows. Unknown (nothing drawn or said) on
+    // the week face and while the ball shows a scan, a failure or no logs instead of a value.
+    Pace ball_pace = Pace::Unknown;
     int progress_done = 0;
     int progress_total = 0;
     // Set by the window layer, not by build_panel_model: the ball is parked (or sliding to park) half
@@ -81,6 +85,7 @@ struct PanelModelInput {
     SummaryBucket viewed;
     SummaryBucket today;
     SummaryBucket week;
+    PaceHistory pace;  // Summary::pace
     ScanStats scan;
     std::vector<Warning> warnings;
     BallFace face = BallFace::TodayCost;

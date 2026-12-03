@@ -1,4 +1,5 @@
 #include "burndot/i18n.hpp"
+#include "burndot/pace.hpp"
 #include "burndot/pricing.hpp"
 #include "burndot/record.hpp"
 #include "burndot/report.hpp"
@@ -9,6 +10,7 @@
 #include "json_util.hpp"
 
 #include <algorithm>
+#include <array>
 #include <limits>
 #include <set>
 #include <unordered_map>
@@ -229,9 +231,63 @@ PeriodRow to_row(Bucket bucket) {
 
 int ymd_of(CivilDate date) { return date.year * 10000 + date.month * 100 + date.day; }
 
-}  // namespace
+// What one record adds to its period's cost, as add_record counts it.
+double record_cost(const UsageRecord& record, const Decision& decision) {
+    if (decision.use_stored && record.stored_cost_usd) return *record.stored_cost_usd;
+    if (decision.calculate && decision.quote.found) return decision.quote.usd;
+    return 0;
+}
 
-Report build_report(const std::vector<UsageRecord>& records, const PriceTable& prices, const ReportOptions& options) {
+constexpr std::int64_t kDayMs = 86'400'000;
+
+// Milliseconds since local midnight, on the wall clock.
+std::int64_t local_time_of_day(const TimeZone& zone, std::int64_t epoch_ms) {
+    const std::int64_t local = epoch_ms + static_cast<std::int64_t>(zone.offset_seconds(epoch_ms)) * 1000;
+    return ((local % kDayMs) + kDayMs) % kDayMs;
+}
+
+// Fills a PaceHistory during build_report's pass over the records.
+struct PaceAcc {
+    PaceHistory* history = nullptr;
+    std::int64_t now_ms = 0;
+    CivilDate today;
+    std::int64_t now_time_of_day = 0;
+    // Local dates of history->previous, [0] is yesterday.
+    std::array<CivilDate, kPaceHistoryDays> days{};
+
+    void add(const TimeZone& zone, const UsageRecord& record, CivilDate date, const Decision& decision) {
+        PaceSlice* slice = nullptr;
+        bool counted = false;
+        const auto source = static_cast<std::size_t>(record.source);
+        if (source >= static_cast<std::size_t>(kSourceCount)) return;
+        if (date == today) {
+            if (record.timestamp_ms > now_ms) return;
+            slice = &history->today.sources[source];
+            counted = true;
+        } else {
+            for (std::size_t i = 0; i < days.size(); ++i) {
+                if (!(days[i] == date)) continue;
+                slice = &history->previous[i].sources[source];
+                counted = local_time_of_day(zone, record.timestamp_ms) <= now_time_of_day;
+                break;
+            }
+            if (!slice) return;
+        }
+        const double cost = record_cost(record, decision);
+        const std::int64_t tokens = total_tokens(record);
+        if (tokens != 0 || cost != 0.0) slice->used = true;
+        if ((decision.calculate && !decision.quote.found) || decision.name_unpriced) {
+            // Today counts only what happened so far; a previous day counts the whole day.
+            if (counted || !(date == today)) slice->unpriced = true;
+        }
+        if (!counted) return;
+        slice->cost += cost;
+        if (!checked_add(slice->tokens, tokens)) slice->overflow = true;
+    }
+};
+
+Report build_report_impl(const std::vector<UsageRecord>& records, const PriceTable& prices,
+                         const ReportOptions& options, PaceAcc* pace) {
     Report report;
     report.mode = options.mode;
     report.start_of_week = options.start_of_week;
@@ -248,6 +304,13 @@ Report build_report(const std::vector<UsageRecord>& records, const PriceTable& p
         return report;
     }
     report.start_of_week = week_start_name(week_start);
+    if (pace) {
+        pace->today = zone.to_local_date(pace->now_ms);
+        pace->now_time_of_day = local_time_of_day(zone, pace->now_ms);
+        for (std::size_t i = 0; i < pace->days.size(); ++i)
+            pace->days[i] = add_days(pace->today, -static_cast<int>(i) - 1);
+        pace->history->valid = true;
+    }
 
     std::unordered_map<std::string, Bucket> daily;
     std::unordered_map<std::string, Bucket> weekly;
@@ -303,6 +366,7 @@ Report build_report(const std::vector<UsageRecord>& records, const PriceTable& p
         apply(ensure(sessions, session_key, false, record.source));
         sessions[session_key].period = record.session_id;
         add_record(totals, record, decision, token_overflow);
+        if (pace) pace->add(zone, record, date, decision);
 
         const std::string& model = record.model;
         if ((decision.calculate && !decision.quote.found) || decision.name_unpriced) unpriced.insert(model);
@@ -347,10 +411,19 @@ Report build_report(const std::vector<UsageRecord>& records, const PriceTable& p
     return report;
 }
 
+}  // namespace
+
+Report build_report(const std::vector<UsageRecord>& records, const PriceTable& prices, const ReportOptions& options) {
+    return build_report_impl(records, prices, options, nullptr);
+}
+
 Summary summarize_current(const std::vector<UsageRecord>& records, const PriceTable& prices,
                           const ReportOptions& options, std::int64_t now_ms) {
     Summary summary;
-    Report report = build_report(records, prices, options);
+    PaceAcc pace;
+    pace.history = &summary.pace;
+    pace.now_ms = now_ms;
+    Report report = build_report_impl(records, prices, options, &pace);
     summary.error = report.error;
     summary.notes = report.notes;
     if (!report.error.empty()) return summary;

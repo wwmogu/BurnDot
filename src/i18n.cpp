@@ -171,6 +171,9 @@ const Line kLines[] = {
     {"capWeek", "week", "本周"},
     {"capTokens", "tokens", "令牌"},
     {"capFailed", "failed", "失败"},
+    {"paceAbove", "Above your usual by this time of day.", "高于平时此时的用量。"},
+    {"paceNear", "Near your usual by this time of day.", "与平时此时的用量相近。"},
+    {"paceBelow", "Below your usual by this time of day.", "低于平时此时的用量。"},
     {"noLogs", "no logs", "无日志"},
     {"folderMissing", "Folder not found", "未找到文件夹"},
     {"noLogsYet", "No logs yet", "暂无日志"},
@@ -234,7 +237,8 @@ std::span<const char* const> panel_string_ids() {
         "statusOk",     "statusNoHome",    "statusMissing",  "statusNoLogs", "today",      "week",
         "month",        "moreRanges",      "details",        "refresh",      "settings",   "close",
         "chart",        "input",           "output",         "cacheRead",    "cacheWrite", "footer",
-        "unpriced",     "tokenShare",      "inactiveCount",  "costMode",     "refreshing", "updated"};
+        "unpriced",     "tokenShare",      "inactiveCount",  "costMode",     "refreshing", "updated",
+        "paceAbove",    "paceNear",        "paceBelow"};
     return ids;
 }
 

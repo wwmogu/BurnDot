@@ -17,7 +17,9 @@
 // control they show, and row-expanded the chart's tip for the day under the mouse. periods-today-week,
 // periods-week-month, periods-month-more, rows-hover-focus, inactive-hover-focus and compact-hover-focus
 // each show a hover ring next to a focus ring on a neighbouring control. Ball-only scenes, which have no card
-// picture: tokens (the tokens face), long-cost, attention, refreshing, and docked-left, docked-right, docked-top,
+// picture: tokens (the tokens face), long-cost, attention, refreshing, pace-above, pace-near and pace-below (today
+// against the usual pace on the cost face; pace-above-tokens and so on on the tokens face), docked-left,
+// docked-right, docked-top,
 // docked-right-failed, docked-right-loading and docked-right-empty. A docked ball is parked half outside that screen
 // edge; its picture is the whole 64 DIP window, of which only the half away from the edge is on screen. Windows high
 // contrast mode changes the colours, exactly as it does in the app.
@@ -113,6 +115,24 @@ burndot::SummaryBucket bucket(std::vector<burndot::AgentUsage> agents) {
     }
     out.agents = std::move(agents);
     return out;
+}
+
+// Seven earlier days with the same usage by this time of day, and today at `ratio` times that.
+burndot::PaceHistory pace_history(double ratio) {
+    burndot::PaceHistory history;
+    history.valid = true;
+    const auto claude = static_cast<std::size_t>(burndot::Source::Claude);
+    for (int i = 0; i < 7; ++i) {
+        auto& slice = history.previous[static_cast<std::size_t>(i)].sources[claude];
+        slice.used = true;
+        slice.tokens = 2'000'000;
+        slice.cost = 2.0;
+    }
+    auto& today = history.today.sources[claude];
+    today.used = true;
+    today.tokens = static_cast<std::int64_t>(2'000'000 * ratio);
+    today.cost = 2.0 * ratio;
+    return history;
 }
 
 void set_status(burndot::PanelModelInput& input, burndot::SourceStatus status) {
@@ -319,6 +339,23 @@ std::vector<Scene> scenes() {
     attention.input.today = bucket({agent(Source::Claude, {{"claude-sonnet-4-5", 2'600'000}}, 1.1), unpriced});
     attention.ball_only = true;
     out.push_back(attention);
+
+    // Today against the usual pace by this time of day, on the cost face and on the tokens face.
+    struct PaceScene {
+        const char* name;
+        double ratio;
+        bool tokens_face;
+    };
+    for (const PaceScene& item :
+         {PaceScene{"pace-above", 1.6, false}, PaceScene{"pace-near", 1.0, false}, PaceScene{"pace-below", 0.4, false},
+          PaceScene{"pace-above-tokens", 1.6, true}, PaceScene{"pace-near-tokens", 1.0, true},
+          PaceScene{"pace-below-tokens", 0.4, true}}) {
+        Scene pace{item.name, many.input};
+        pace.input.pace = pace_history(item.ratio);
+        if (item.tokens_face) pace.input.face = burndot::BallFace::TodayTokens;
+        pace.ball_only = true;
+        out.push_back(pace);
+    }
 
     // A scan after the first one keeps the numbers and shows its progress.
     Scene refreshing{"refreshing", many.input};

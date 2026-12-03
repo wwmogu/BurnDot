@@ -2,6 +2,7 @@
 
 // Reports and summaries by period, and their JSON and text output.
 
+#include "burndot/pace.hpp"
 #include "burndot/pricing.hpp"
 #include "burndot/record.hpp"
 #include "burndot/source.hpp"
@@ -112,6 +113,9 @@ struct Summary {
     std::vector<PeriodRow> daily;
     // Local date of the "now" used to build the calendar buckets.
     CivilDate anchor;
+    // Usage so far today and by the same time of day on recent days, for classify_pace. Not part of
+    // the JSON or text output.
+    PaceHistory pace;
     std::vector<std::string> unpriced_models;
     std::vector<std::string> notes;
     std::string error;
