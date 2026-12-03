@@ -18,7 +18,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $cmake = Get-Content (Join-Path $root "CMakeLists.txt") -Raw
 if ($cmake -notmatch 'project\(burndot VERSION ([0-9]+\.[0-9]+\.[0-9]+)') { throw "Could not read the version from CMakeLists.txt" }
 $version = $Matches[1]
-$header = Get-Content (Join-Path $root "include\burndot\burndot.hpp") -Raw
+$header = Get-Content (Join-Path $root "include\burndot\version.hpp") -Raw
 if ($header -notmatch 'kVersion = "([0-9]+\.[0-9]+\.[0-9]+)"') { throw "Could not read kVersion" }
 if ($Matches[1] -ne $version) { throw "Version mismatch: CMakeLists.txt $version, kVersion $($Matches[1])" }
 

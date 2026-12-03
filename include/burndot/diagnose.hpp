@@ -1,0 +1,29 @@
+#pragma once
+
+// The diagnose text, problem reports, and GitHub issue links.
+
+#include "burndot/record.hpp"
+#include "burndot/scan.hpp"
+#include "burndot/version.hpp"
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace burndot {
+
+struct IssueLink {
+    bool prefilled = false;
+    std::string url;
+};
+
+std::string format_diagnose(const ScanStats& scan, const std::vector<Warning>& warnings, std::string_view language);
+// Replaces the home directory, other absolute paths, the home's last segment, and transcript-like lines.
+std::string scrub_problem_report(std::string_view text, std::string_view home);
+std::string build_problem_report(const ScanStats& scan, const std::vector<Warning>& warnings, std::string_view language,
+                                 std::string_view os_name);
+// If the pre-filled URL would be longer than limit, url is the blank issue page and prefilled is false.
+IssueLink github_issue_link(std::string_view issue_page, std::string_view title, std::string_view body,
+                            int limit = kGithubUrlLimit);
+
+}  // namespace burndot

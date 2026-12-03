@@ -1,0 +1,33 @@
+#pragma once
+
+// Paths as UTF-8, atomic file writes, the program folder, and the data-folder pointer file.
+
+#include <filesystem>
+#include <string>
+#include <string_view>
+
+namespace burndot {
+
+// UTF-8 text for a path and back. Use these wherever a path becomes or comes from a std::string:
+// on Windows path::string() and path(std::string) use the ANSI code page and can throw.
+// Neither function throws for any input.
+std::string path_to_utf8(const std::filesystem::path& path);
+std::filesystem::path path_from_utf8(std::string_view text);
+
+// Replaces file with data: writes file + ".tmp", flushes it to disk, then renames it over file.
+// A crash leaves the old or the new content, never a truncated file. On failure the old file is
+// untouched, the temp file is removed, and error holds a short reason.
+bool write_file_atomic(const std::filesystem::path& file, std::string_view data, std::string& error);
+
+std::filesystem::path executable_path();
+std::filesystem::path portable_data_dir();
+// Name of the per-session mutex that keeps one burndot.exe running per program folder. Copies in
+// different folders have their own burndot-home.txt and data folder, so they may run side by side.
+// The folder is compared without regard to ASCII case, slash direction or a trailing slash.
+std::string single_instance_name(const std::filesystem::path& program_dir);
+// Reads the pointer file beside the executable. Missing file yields empty. Never creates it.
+std::filesystem::path read_saved_data_dir();
+// Writes the pointer file beside the executable. This is an explicit user choice.
+bool write_saved_data_dir(const std::filesystem::path& dir, std::string& error);
+
+}  // namespace burndot

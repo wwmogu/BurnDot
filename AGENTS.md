@@ -32,7 +32,8 @@ them local. For a bug report, share counts and error text only.
 
 | Path | Contents |
 | --- | --- |
-| `include/burndot/burndot.hpp` | Public API of the portable core. Start here. |
+| `include/burndot/burndot.hpp` | Umbrella header for the public API of the core and platform libraries. Start here. |
+| `include/burndot/<module>.hpp` | One header per module (`source`, `record`, `parse`, `report`, `scan`, `paths`, ...). Each compiles on its own; the build checks this. |
 | `include/burndot/{geometry,panel_layout,panel_model,refresh_state,zones}.hpp` | Pure layout, view-model, and refresh-state logic shared by the UI and the tests. No Win32 types. |
 | `src/names.cpp` | Source registry (`kSources`), cost-mode and speed-tier names. |
 | `src/files.cpp` | Log discovery (one discover function per source), the credential-name block list, file reading, zstd. Static library `burndot_platform`. |
@@ -220,7 +221,7 @@ Rules:
 `kSources` (`src/names.cpp`): its key, label, mask bit, cost rule, environment variables, and its
 parse, dedup and discover functions. Write the parser and dedup in a new `src/<name>.cpp` and the
 discover function next to the others in `src/files.cpp`, which holds the folder-walking helpers, and
-declare all three in `include/burndot/burndot.hpp`. Then add a label in `src/i18n.cpp`, synthetic
+declare them in `include/burndot/parse.hpp` and `include/burndot/discover.hpp`. Then add a label in `src/i18n.cpp`, synthetic
 tests, a CLI path flag if wanted, and a row in the README source tables. `parse_log_file`,
 `discover_logs` and `load_usage` loop over the registry and need no change. `settings.json` stores a
 bit mask per source, so existing bit positions must not move.
@@ -235,7 +236,7 @@ the holiday-cn data set); run it each autumn when the next year's notice is out 
 list. The DeepSeek rates live in `src/pricing.cpp` and are dated; update the README when they change.
 
 **Change the version.** Only maintainers do this. The version lives in `CMakeLists.txt`
-(`project(... VERSION ...)`) and `kVersion` in `include/burndot/burndot.hpp`. The "Releasing
+(`project(... VERSION ...)`) and `kVersion` in `include/burndot/version.hpp`. The "Releasing
 (maintainers)" section of `CONTRIBUTING.md` has the versioning rules (Semantic Versioning).
 
 ## Do not
