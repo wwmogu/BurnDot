@@ -45,9 +45,11 @@ struct Settings {
     std::optional<int> ball_x;
     std::optional<int> ball_y;
     bool always_on_top = true;
-    // 40 to 100. Used only while the ball is auto-hidden. Hover, drag, and an open panel stay fully opaque.
-    // Applied in memory even when no data folder is selected.
-    int opacity_percent = 100;
+    // The idle opacity, 40 to 100 (100: never fade). Used while the ball rests: tucked at an edge, or
+    // after kBallIdleMs without interaction. Hover, focus, drag, an open card or menu and high contrast stay
+    // fully opaque. Saved as "idleOpacity"; a file with only the older "opacity" key keeps a value under
+    // 100 and otherwise starts at 70. Applied in memory even when no data folder is selected.
+    int opacity_percent = 70;
     // todayCost, todayTokens, or weekCost. A saved "icon" or any other value loads as todayCost.
     std::string ball_face = "todayCost";
     // Bits follow source_registry() mask_bit. A 0.2.2 file that stored 7 still means

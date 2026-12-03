@@ -7,6 +7,7 @@
 
 #include "json_util.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
@@ -172,11 +173,13 @@ Settings load_settings(const std::filesystem::path& data_dir, std::string_view d
     if (auto x = jint_key(root, "ballX")) settings.ball_x = static_cast<int>(*x);
     if (auto y = jint_key(root, "ballY")) settings.ball_y = static_cast<int>(*y);
     if (yyjson_obj_get(root, "alwaysOnTop")) settings.always_on_top = jbool(root, "alwaysOnTop");
-    if (auto opacity = jint_key(root, "opacity")) {
-        int value = static_cast<int>(*opacity);
-        if (value < 40) value = 40;
-        if (value > 100) value = 100;
-        settings.opacity_percent = value;
+    // "opacity" (0.5.x and earlier) was the tucked ball only, and 100 was its default, not a choice: carry over
+    // a value below 100 and let an untouched 100 take the new idle default.
+    if (auto idle = jint_key(root, "idleOpacity")) {
+        settings.opacity_percent = std::clamp(static_cast<int>(*idle), 40, 100);
+    } else if (auto opacity = jint_key(root, "opacity")) {
+        const int value = std::clamp(static_cast<int>(*opacity), 40, 100);
+        if (value < 100) settings.opacity_percent = value;
     }
     if (const char* face = jstr(root, "ballFace")) settings.ball_face = face;
     if (auto sources = jint_key(root, "ballSources")) {
@@ -222,10 +225,7 @@ bool save_settings(const std::filesystem::path& data_dir, const Settings& settin
     if (settings.ball_x) yyjson_mut_obj_add_int(doc, root, "ballX", *settings.ball_x);
     if (settings.ball_y) yyjson_mut_obj_add_int(doc, root, "ballY", *settings.ball_y);
     yyjson_mut_obj_add_bool(doc, root, "alwaysOnTop", settings.always_on_top);
-    int opacity = settings.opacity_percent;
-    if (opacity < 40) opacity = 40;
-    if (opacity > 100) opacity = 100;
-    yyjson_mut_obj_add_int(doc, root, "opacity", opacity);
+    yyjson_mut_obj_add_int(doc, root, "idleOpacity", std::clamp(settings.opacity_percent, 40, 100));
     yyjson_mut_obj_add_strcpy(doc, root, "ballFace", ball_face_name(ball_face_from_name(settings.ball_face)));
     int sources = settings.ball_sources;
     if (sources < 0) sources = 0;
