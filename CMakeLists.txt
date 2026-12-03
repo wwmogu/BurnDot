@@ -90,14 +90,15 @@ add_custom_command(
   VERBATIM
 )
 
-# The price client is the only network code. OFF builds burndot_core and the tests
+# The price client is the only network code. OFF builds burndot_core, burndot_platform and the tests
 # that do not call it, with no libcurl and no WinHTTP.
 option(BURNDOT_WITH_NET "Build the price-update client (burndot_net)" ON)
 
+# Pure logic: text and data in, data out. No OS headers, no file system walking, no threads.
+# scripts/check_layers.py reads this list.
 set(CORE_SOURCES
   src/names.cpp
   src/time.cpp
-  src/files.cpp
   src/claude.cpp
   src/codex.cpp
   src/grok.cpp
@@ -110,9 +111,8 @@ set(CORE_SOURCES
   src/panel_model.cpp
   src/refresh_state.cpp
   src/ball_state.cpp
-  src/load.cpp
+  src/scan_plan.cpp
   src/i18n.cpp
-  src/paths.cpp
   third_party/yyjson/yyjson.c
 )
 add_library(burndot_core STATIC ${CORE_SOURCES})
@@ -126,10 +126,6 @@ add_custom_target(embed_tz DEPENDS ${EMBEDDED_TZ_INC})
 set_source_files_properties(src/pricing.cpp PROPERTIES OBJECT_DEPENDS ${EMBEDDED_PRICES_INC})
 set_source_files_properties(src/time.cpp PROPERTIES OBJECT_DEPENDS ${EMBEDDED_TZ_INC})
 target_link_libraries(burndot_core PUBLIC burndot_zstd)
-if(NOT WIN32)
-  find_package(Threads REQUIRED)
-  target_link_libraries(burndot_core PUBLIC Threads::Threads)
-endif()
 if(MSVC)
   target_compile_options(burndot_core PRIVATE /W4)
 else()
@@ -140,11 +136,30 @@ if(MSVC)
   set_source_files_properties(third_party/yyjson/yyjson.c PROPERTIES COMPILE_OPTIONS "/W0")
 endif()
 
-# Depends on burndot_core. The core does not depend on this library.
+# File IO on top of the core: log discovery and reading, paths and settings files, the usage
+# cache and the scan driver with its thread pool. Depends on burndot_core, never the reverse.
+add_library(burndot_platform STATIC
+  src/files.cpp
+  src/paths.cpp
+  src/load.cpp
+)
+target_link_libraries(burndot_platform PUBLIC burndot_core)
+target_include_directories(burndot_platform PRIVATE src third_party/yyjson)
+if(NOT WIN32)
+  find_package(Threads REQUIRED)
+  target_link_libraries(burndot_platform PUBLIC Threads::Threads)
+endif()
+if(MSVC)
+  target_compile_options(burndot_platform PRIVATE /W4)
+else()
+  target_compile_options(burndot_platform PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# Depends on burndot_platform. Neither the core nor the platform library depends on this one.
 # WinHTTP and libcurl are linked here and nowhere else.
 if(BURNDOT_WITH_NET)
   add_library(burndot_net STATIC src/price_update.cpp)
-  target_link_libraries(burndot_net PUBLIC burndot_core)
+  target_link_libraries(burndot_net PUBLIC burndot_platform)
   target_include_directories(burndot_net PRIVATE src third_party/yyjson)
   if(MSVC)
     target_compile_options(burndot_net PRIVATE /W4)
@@ -194,14 +209,14 @@ elseif(BURNDOT_WITH_NET)
   add_executable(burndot cli/cli.cpp cli/posix_main.cpp)
 endif()
 if(BURNDOT_WITH_NET)
-  target_link_libraries(burndot PRIVATE burndot_core burndot_net)
+  target_link_libraries(burndot PRIVATE burndot_platform burndot_net)
   target_include_directories(burndot PRIVATE src third_party/yyjson)
   if(WIN32)
     target_compile_definitions(burndot PRIVATE
       NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE _WIN32_WINNT=0x0A00
     )
     target_link_libraries(burndot PRIVATE d2d1 dwrite windowscodecs ole32 oleaut32 uuid shell32 comctl32 gdi32 user32 uxtheme dwmapi)
-    target_link_libraries(burndot-cli PRIVATE burndot_core burndot_net shell32)
+    target_link_libraries(burndot-cli PRIVATE burndot_platform burndot_net shell32)
     target_include_directories(burndot-cli PRIVATE src third_party/yyjson)
     target_compile_definitions(burndot-cli PRIVATE
       NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE _WIN32_WINNT=0x0A00
@@ -252,7 +267,7 @@ if(NOT WIN32)
   endif()
 endif()
 add_executable(burndot_tests ${TEST_SOURCES})
-target_link_libraries(burndot_tests PRIVATE burndot_core burndot_zstd_compress)
+target_link_libraries(burndot_tests PRIVATE burndot_platform burndot_zstd_compress)
 target_include_directories(burndot_tests PRIVATE ${CMAKE_CURRENT_BINARY_DIR} tests)
 target_compile_definitions(burndot_tests PRIVATE BURNDOT_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 if(MSVC)
@@ -282,7 +297,7 @@ if(BURNDOT_WITH_NET)
   # omitted with the price client.
   add_executable(burndot_golden_cli tests/golden_fixture.cpp cli/cli.cpp)
   target_include_directories(burndot_golden_cli PRIVATE cli)
-  target_link_libraries(burndot_golden_cli PRIVATE burndot_core burndot_net burndot_zstd_compress)
+  target_link_libraries(burndot_golden_cli PRIVATE burndot_platform burndot_net burndot_zstd_compress)
   if(MSVC)
     target_compile_options(burndot_golden_cli PRIVATE /W4)
   else()

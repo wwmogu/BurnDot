@@ -811,6 +811,22 @@ void discover_dsh_logs(SourceDiscovery& d) {
     }
 }
 
+SourceDiscoverFn discover_function(Source source) {
+    switch (source) {
+        case Source::Claude:
+            return discover_claude_logs;
+        case Source::Codex:
+            return discover_codex_logs;
+        case Source::Grok:
+            return discover_grok_logs;
+        case Source::Pi:
+            return discover_pi_logs;
+        case Source::Dsh:
+            return discover_dsh_logs;
+    }
+    return nullptr;
+}
+
 DiscoverResult discover_logs(const DiscoverOptions& options) {
     DiscoverResult result;
     result.home = path_to_utf8(options.home);
@@ -840,7 +856,7 @@ DiscoverResult discover_logs(const DiscoverOptions& options) {
                                       dir.files = static_cast<int>(result.files.size()) - before;
                                       result.searched.push_back(std::move(dir));
                                   }};
-        spec.discover(discovery);
+        discover_function(spec.id)(discovery);
         result.discover_ms[slot] = millis(start);
         note(label + " files " + std::to_string(static_cast<int>(result.files.size()) - files_before) + " not_opened " +
              std::to_string(result.not_opened[slot]));

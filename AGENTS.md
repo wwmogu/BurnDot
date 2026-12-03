@@ -35,9 +35,10 @@ them local. For a bug report, share counts and error text only.
 | `include/burndot/burndot.hpp` | Public API of the portable core. Start here. |
 | `include/burndot/{geometry,panel_layout,panel_model,refresh_state,zones}.hpp` | Pure layout, view-model, and refresh-state logic shared by the UI and the tests. No Win32 types. |
 | `src/names.cpp` | Source registry (`kSources`), cost-mode and speed-tier names. |
-| `src/files.cpp` | Log discovery, the credential-name block list, file reading, zstd. |
+| `src/files.cpp` | Log discovery (one discover function per source), the credential-name block list, file reading, zstd. Static library `burndot_platform`. |
 | `src/{claude,codex,grok,pi,dsh}.cpp` | One parser and one dedup function per source. |
-| `src/load.cpp` | Scan pipeline, thread pool, `usage-cache.json`. |
+| `src/load.cpp` | Scan driver: discovery, reading logs, thread pool, `usage-cache.json`. `burndot_platform`. |
+| `src/scan_plan.cpp` | The pure scan steps `load_usage` calls: per-source counts and status, cache decision, dedup across sources, row statistics. |
 | `src/pricing.cpp` | Price table lookup. No network. |
 | `src/price_update.cpp` | The only network code (one HTTPS GET). Static library `burndot_net`. `burndot_core` does not link it. |
 | `src/report_aggregation.cpp` | Builds reports and summarizes usage by period. |
@@ -45,7 +46,7 @@ them local. For a bug report, share counts and error text only.
 | `src/report_diagnose.cpp` | Formats `--diagnose` output, builds and scrubs problem reports, and creates GitHub issue links. |
 | `src/time.cpp` | Timestamps, civil dates, embedded tz database. |
 | `src/i18n.cpp` | UI string table (English and Chinese). |
-| `src/paths.cpp` | Data folder pointer file and `settings.json`. |
+| `src/paths.cpp` | Data folder pointer file and `settings.json`. `burndot_platform`. |
 | `cli/` | Command-line entry points. |
 | `ui/` | Windows-only window layer. Not built or tested on Linux. |
 | `assets/` | Icon artwork (`burndot.svg` is the source; `ui/burndot.ico` is built from it) and README screenshots (`screenshot-*.png`). |
@@ -99,7 +100,10 @@ there must be described as hand-checked or unchecked. Never claim a Windows chan
 only built on Linux.
 
 The layer check runs as the `layers` CTest test and checks include boundaries between the core,
-public headers, and UI.
+public headers, and UI. Libraries depend one way: `burndot_core` (pure logic, no OS headers) <-
+`burndot_platform` (`src/files.cpp`, `src/paths.cpp`, `src/load.cpp`) <- `burndot_net` <- the
+programs; the check also fails if `CORE_SOURCES` in `CMakeLists.txt` lists a file that may use OS
+headers.
 
 Before you finish a change, run the unit tests, privacy scan, and layer check, and keep the build
 free of warnings (`-Wall -Wextra -Wpedantic`, `/W4` on MSVC).
