@@ -21,7 +21,7 @@ Added:
 
 Fixed:
 
-- The problem report kept the folder names under a Windows home folder, such as a project folder in a log path (`<home>\.claude\projects\<project>\...`). The rest of such a path is now removed like any other full path.
+- The problem report kept some folder names: those under a Windows home folder, such as a project folder in a log path (`<home>\.claude\projects\<project>\...`), and folder names in Chinese, starting with `-` or `(`, or holding a space. The folders searched and the paths of warnings are now written as `<home>\<path>` or `<path>`, keeping only a file's extension, and the same paths quoted in a warning's message are replaced the same way.
 - Windows: for a `skin.json` that starts with a byte order mark, the Settings line for a JSON syntax error, extra text, a comment or a bad number gave a byte position 3 too small. Positions now count from the start of the file, as `docs/skins.md` says.
 - Windows: the idle ball did not fade, because it counted as in use while it held the keyboard focus, which it gets at start and whenever it is clicked. Focus no longer keeps it opaque.
 - Windows: the Details window showed, and its **Copy** button copied, the diagnostics with the home folder, log folders and warning paths in full, so pasting it into a public issue leaked the Windows user name. It now shows and copies the same scrubbed text as **Report a problem** (`<home>`, `<path>`, `<user>`).

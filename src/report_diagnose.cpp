@@ -6,6 +6,7 @@
 #include "burndot/time.hpp"
 #include "burndot/version.hpp"
 
+#include <algorithm>
 #include <cstdio>
 
 namespace burndot {
@@ -66,11 +67,15 @@ std::string replace_absolute_paths(std::string_view text) {
                            ((text[i] >= 'A' && text[i] <= 'Z') || (text[i] >= 'a' && text[i] <= 'z')) &&
                            text[i + 1] == ':' && (text[i + 2] == '\\' || text[i + 2] == '/');
         const bool unc = i + 1 < text.size() && text[i] == '\\' && text[i + 1] == '\\';
+        // Right after <home>, a separator starts a path whatever the next character is.
+        const bool after_home = (text[i] == '/' || text[i] == '\\') && i + 1 < text.size() &&
+                                path_char(static_cast<unsigned char>(text[i + 1])) && out.size() >= 6 &&
+                                out.compare(out.size() - 6, 6, "<home>") == 0;
         // A path that starts with a slash: POSIX, or what is left of a Windows path after <home>.
         const bool posix = (text[i] == '/' || text[i] == '\\') && i + 1 < text.size() &&
                            ((text[i + 1] >= 'A' && text[i + 1] <= 'Z') || (text[i + 1] >= 'a' && text[i + 1] <= 'z') ||
                             (text[i + 1] >= '0' && text[i + 1] <= '9') || text[i + 1] == '.' || text[i + 1] == '_');
-        if (drive || unc || posix) {
+        if (drive || unc || posix || after_home) {
             std::size_t end = i + (unc ? 2 : drive ? 3 : 1);
             while (end < text.size() && path_char(static_cast<unsigned char>(text[end]))) ++end;
             out += "<path>";
@@ -118,7 +123,12 @@ std::string replace_username(std::string_view text, std::string_view user) {
 
 namespace {
 
-std::string source_note_text(const ScanStats& scan, const SourceScan& source, std::string_view language) {
+// How a folder or file path is written: as it is (--diagnose), or scrubbed (a problem report).
+using PathOut = std::string (*)(std::string_view path, std::string_view home);
+std::string path_as_is(std::string_view path, std::string_view) { return std::string(path); }
+
+std::string source_note_text(const ScanStats& scan, const SourceScan& source, std::string_view language,
+                             PathOut path_out) {
     switch (source.note) {
         case SourceNote::None:
             return {};
@@ -133,7 +143,7 @@ std::string source_note_text(const ScanStats& scan, const SourceScan& source, st
     for (const auto& dir : scan.searched) {
         if (dir.source != source.source) continue;
         if (!where.empty()) where += ", ";
-        where += dir.path;
+        where += path_out(dir.path, scan.home);
         if (!dir.exists) {
             where += " ";
             where += tr(language, "missingDir");
@@ -145,7 +155,9 @@ std::string source_note_text(const ScanStats& scan, const SourceScan& source, st
 
 }  // namespace
 
-std::string format_diagnose(const ScanStats& scan, const std::vector<Warning>& warnings, std::string_view language) {
+namespace {
+std::string diagnose_text(const ScanStats& scan, const std::vector<Warning>& warnings, std::string_view language,
+                          PathOut path_out) {
     std::string out;
     out += tr(language, "diagnoseTitle");
     out += "\n";
@@ -154,7 +166,7 @@ std::string format_diagnose(const ScanStats& scan, const std::vector<Warning>& w
     if (scan.home_missing || scan.home.empty())
         out += tr(language, "homeMissing");
     else
-        out += scan.home;
+        out += path_out == path_as_is ? scan.home : std::string("<home>");
     out += "\n";
     out += tr(language, "cutoffLabel");
     out += ": ";
@@ -224,7 +236,7 @@ std::string format_diagnose(const ScanStats& scan, const std::vector<Warning>& w
             out += "  ";
             out += tr(language, "searched");
             out += " ";
-            out += dir.path.empty() ? std::string(tr(language, "homeMissing")) : dir.path;
+            out += dir.path.empty() ? std::string(tr(language, "homeMissing")) : path_out(dir.path, scan.home);
             out += dir.exists ? "  " : "  ";
             out += dir.exists ? tr(language, "existsYes") : tr(language, "missingDir");
             out += "  ";
@@ -238,7 +250,7 @@ std::string format_diagnose(const ScanStats& scan, const std::vector<Warning>& w
             out += tr(language, "noHome");
             out += "\n";
         }
-        if (const std::string note = source_note_text(scan, source, language); !note.empty()) {
+        if (const std::string note = source_note_text(scan, source, language, path_out); !note.empty()) {
             out += "  ";
             out += note;
             out += "\n";
@@ -274,7 +286,7 @@ std::string format_diagnose(const ScanStats& scan, const std::vector<Warning>& w
     for (const auto& warning : warnings) {
         out += "  ";
         if (!warning.path.empty()) {
-            out += warning.path;
+            out += path_out(warning.path, scan.home);
             out += ": ";
         }
         out += warning.message;
@@ -295,6 +307,33 @@ std::string format_diagnose(const ScanStats& scan, const std::vector<Warning>& w
             crlf.push_back(c);
     }
     return crlf;
+}
+}  // namespace
+
+std::string format_diagnose(const ScanStats& scan, const std::vector<Warning>& warnings, std::string_view language) {
+    return diagnose_text(scan, warnings, language, path_as_is);
+}
+
+std::string scrub_known_path(std::string_view path, std::string_view home) {
+    if (path.empty()) return {};
+    // Under the home folder: "<home>" and the separator after it; elsewhere nothing of the path at all.
+    std::string out = "<path>";
+    if (home.size() >= 2 && path.size() > home.size()) {
+        bool under = true;
+        for (std::size_t i = 0; under && i < home.size(); ++i) under = path_fold(path[i]) == path_fold(home[i]);
+        const char sep = path[home.size()];
+        if (under && (sep == '/' || sep == '\\')) out = std::string("<home>") + sep + "<path>";
+    }
+    // A file keeps its extension (".jsonl", ".zst"): letters and digits only, at most 8 of them.
+    const std::size_t dot = path.find_last_of('.');
+    const std::size_t slash = path.find_last_of("/\\");
+    if (dot != std::string_view::npos && (slash == std::string_view::npos || dot > slash + 1)) {
+        const std::string_view ext = path.substr(dot + 1);
+        bool plain = !ext.empty() && ext.size() <= 8;
+        for (char c : ext) plain = plain && ascii_word_byte(static_cast<unsigned char>(c)) && c != '_';
+        if (plain) out += "." + std::string(ext);
+    }
+    return out;
 }
 
 std::string scrub_problem_report(std::string_view text, std::string_view home) {
@@ -332,9 +371,27 @@ std::string scrub_problem_report(std::string_view text, std::string_view home) {
     return kept;
 }
 
+namespace {
+// Known paths (searched folders, warning paths) are written scrubbed where they are printed. A warning
+// message may quote one of them too: those are replaced by the same scrubbed text before the pattern pass,
+// which stays as the backstop for any other path in free text.
+std::string scrubbed_diagnose(const ScanStats& scan, const std::vector<Warning>& warnings, std::string_view language,
+                              std::string text) {
+    std::vector<std::string> known;
+    for (const auto& dir : scan.searched)
+        if (!dir.path.empty()) known.push_back(dir.path);
+    for (const auto& warning : warnings)
+        if (!warning.path.empty()) known.push_back(warning.path);
+    std::sort(known.begin(), known.end(), [](const std::string& a, const std::string& b) { return a.size() > b.size(); });
+    for (const auto& path : known) replace_path(text, path, scrub_known_path(path, scan.home));
+    (void)language;
+    return scrub_problem_report(text, scan.home);
+}
+}  // namespace
+
 std::string format_diagnose_scrubbed(const ScanStats& scan, const std::vector<Warning>& warnings,
                                      std::string_view language) {
-    return scrub_problem_report(format_diagnose(scan, warnings, language), scan.home);
+    return scrubbed_diagnose(scan, warnings, language, diagnose_text(scan, warnings, language, scrub_known_path));
 }
 
 std::string build_problem_report(const ScanStats& scan, const std::vector<Warning>& warnings, std::string_view language,
@@ -346,8 +403,8 @@ std::string build_problem_report(const ScanStats& scan, const std::vector<Warnin
     header += "\r\nLanguage: ";
     header += language;
     header += "\r\n";
-    header += format_diagnose(scan, warnings, language);
-    return scrub_problem_report(header, scan.home);
+    header += diagnose_text(scan, warnings, language, scrub_known_path);
+    return scrubbed_diagnose(scan, warnings, language, header);
 }
 
 std::string percent_encode(std::string_view text) {

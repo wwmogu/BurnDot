@@ -657,3 +657,50 @@ TEST(problem_report_never_holds_the_home_user_or_project_names_in_any_language) 
         }
     }
 }
+
+TEST(problem_report_drops_folder_names_that_are_not_plain_ascii_words) {
+    // Paths whose folder names start with a non-ASCII letter or punctuation, or hold spaces (#201).
+    struct Case {
+        std::string home, path;
+        std::vector<std::string> secrets;
+    };
+    const std::vector<Case> cases = {
+        {"C:\\Users\\alice", "C:\\Users\\alice\\\xE9\xA1\xB9\xE7\x9B\xAE\\\xE5\xAE\xA2\xE6\x88\xB7\\a.jsonl",
+         {"\xE9\xA1\xB9\xE7\x9B\xAE", "\xE5\xAE\xA2\xE6\x88\xB7"}},
+        {"C:\\Users\\alice", "C:\\Users\\alice\\-draft\\a.jsonl", {"draft"}},
+        {"C:\\Users\\alice", "C:\\Users\\alice\\(client)\\a.jsonl", {"client"}},
+        {"C:\\Users\\alice", "C:\\Users\\alice\\My Projects\\secret app\\a.jsonl", {"Projects", "secret", "app"}},
+        {"C:\\Users\\alice", "D:\\Client Work\\acme\\a.jsonl", {"Client", "Work", "acme"}},
+        {"/home/alice", "/home/alice/My Projects/secret/a.jsonl", {"Projects", "secret"}},
+    };
+    for (const auto& c : cases) {
+        burndot::ScanStats scan;
+        scan.home = c.home;
+        for (int i = 0; i < burndot::kSourceCount; ++i) scan.sources[i].source = static_cast<burndot::Source>(i);
+        const std::string folder = c.path.substr(0, c.path.find_last_of("/\\"));
+        scan.searched.push_back({burndot::Source::Claude, folder, true, 1});
+        burndot::Warning in_path{c.path, "line 2 is cut short", burndot::WarningKind::Partial};
+        burndot::Warning in_message{"", "cannot open " + c.path + " (access denied)", burndot::WarningKind::Failed};
+        for (const char* language : {"en", "zh"}) {
+            const std::string report =
+                burndot::build_problem_report(scan, {in_path, in_message}, language, "Windows");
+            const std::string details = burndot::format_diagnose_scrubbed(scan, {in_path, in_message}, language);
+            for (const std::string* text : {&report, &details}) {
+                for (const auto& secret : c.secrets) CHECK(text->find(secret) == std::string::npos);
+                CHECK(text->find("alice") == std::string::npos);
+                CHECK(text->find(".jsonl") != std::string::npos);  // the kind of file stays
+                CHECK(text->find("access denied") != std::string::npos);
+            }
+        }
+    }
+}
+
+TEST(scrub_known_path_keeps_only_the_home_marker_and_the_extension) {
+    CHECK_EQ(burndot::scrub_known_path("C:\\Users\\alice\\.claude\\projects", "C:\\Users\\alice"),
+             std::string("<home>\\<path>"));
+    CHECK_EQ(burndot::scrub_known_path("c:/users/ALICE/x/chat.jsonl", "C:\\Users\\alice"),
+             std::string("<home>/<path>.jsonl"));
+    CHECK_EQ(burndot::scrub_known_path("/home/alice/a.zst", "/home/bob"), std::string("<path>.zst"));
+    CHECK_EQ(burndot::scrub_known_path("D:\\logs\\run.my_odd_ext", "C:\\Users\\alice"), std::string("<path>"));
+    CHECK_EQ(burndot::scrub_known_path("", "/home/alice"), std::string());
+}
