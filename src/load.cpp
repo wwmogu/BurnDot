@@ -421,18 +421,22 @@ LoadOutput load_usage(const LoadOptions& options) {
                 }
             }
         };
-        auto publish = [&](bool recent_done, bool done) {
-            if (!options.on_snapshot) return;
-            std::vector<Warning> ignored;
-            const std::vector<UsageRecord> view = dedup_sources(raw, ignored);
+        auto notify = [&](const std::vector<UsageRecord>& rows, bool recent_done, bool done) {
             ScanUpdate update;
             update.recent_complete = recent_done;
             update.done = done;
             try {
-                options.on_snapshot(view, output.prices, output.scan, update);
+                options.on_snapshot(rows, output.prices, output.scan, update);
             } catch (const std::exception& ex) {
                 output.warnings.push_back({"", ex.what(), WarningKind::Info});
             }
+        };
+        // A partial view while files are still being read. The finished rows are published once,
+        // after the final dedup, from output.records (raw is moved out by then).
+        auto publish = [&](bool recent_done) {
+            if (!options.on_snapshot) return;
+            std::vector<Warning> ignored;
+            notify(dedup_sources(raw, ignored), recent_done, false);
         };
 
         bool any_deferred = false;
@@ -444,9 +448,9 @@ LoadOutput load_usage(const LoadOptions& options) {
             absorb(recent[slot], slot);
             output.scan.sources[slot].parse_ms +=
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - parse_started).count();
-            publish(false, false);
+            publish(false);
         }
-        publish(true, !any_deferred);
+        publish(true);
         if (any_deferred) {
             for (int slot = 0; slot < kSourceCount; ++slot) {
                 check_cancel();
@@ -455,7 +459,7 @@ LoadOutput load_usage(const LoadOptions& options) {
                 absorb(deferred[slot], slot);
                 output.scan.sources[slot].parse_ms +=
                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - parse_started).count();
-                publish(true, false);
+                publish(true);
             }
         }
 
@@ -466,7 +470,7 @@ LoadOutput load_usage(const LoadOptions& options) {
         cache.retain(discovered.files);
         output.scan.wrote_cache = cache.enabled && cache.dirty;
         cache.save(output.warnings);
-        publish(true, true);
+        if (options.on_snapshot) notify(output.records, true, true);
     } catch (const ScanCancelled&) {
         output.cancelled = true;
         output.records.clear();

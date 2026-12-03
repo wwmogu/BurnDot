@@ -970,6 +970,32 @@ TEST(a_log_that_could_not_be_read_is_retried_not_cached) {
     std::filesystem::remove_all(root);
 }
 
+TEST(the_done_snapshot_carries_the_finished_rows) {
+    auto root = scratch("done-snapshot");
+    const auto projects = root / ".claude" / "projects" / "-home-alice-acme";
+    write_file(projects / "a.jsonl", claude_line("a", 10, 5) + claude_line("b", 20, 5));
+    burndot::LoadOptions options;
+    options.discover.roots_of(burndot::Source::Claude) = {root / ".claude"};
+    for (auto source : {burndot::Source::Codex, burndot::Source::Grok, burndot::Source::Pi, burndot::Source::Dsh})
+        options.discover.set_loaded(source, false);
+    int done_snapshots = 0;
+    std::size_t done_rows = 0;
+    std::int64_t done_tokens = 0;
+    options.on_snapshot = [&](const std::vector<burndot::UsageRecord>& rows, const burndot::PriceTable&,
+                              const burndot::ScanStats&, burndot::ScanUpdate update) {
+        if (!update.done) return;
+        ++done_snapshots;
+        done_rows = rows.size();
+        done_tokens = token_sum(rows);
+    };
+    const auto output = burndot::load_usage(options);
+    CHECK_EQ(output.records.size(), 2u);
+    CHECK_EQ(done_snapshots, 1);
+    CHECK_EQ(done_rows, output.records.size());
+    CHECK_EQ(done_tokens, token_sum(output.records));
+    std::filesystem::remove_all(root);
+}
+
 TEST(a_cancelled_scan_stops_and_writes_no_cache) {
     auto root = scratch("cancel");
     const auto projects = root / ".claude" / "projects" / "-home-alice-acme";
