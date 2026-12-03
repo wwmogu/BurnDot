@@ -468,7 +468,20 @@ int wmain(int argc, wchar_t** argv) {
             CoUninitialize();
             return 1;
         }
-        for (const char* language : {"en", "zh"}) {
+        // BITE is drawn in both languages and both scales. Other skins are drawn in English at 100% only, to
+        // keep the run short, with the skin id in the file name: many-rows-en-100-pixel-dark-card.png.
+        struct Pass {
+            burndot::SkinChoice skin;
+            const char* language;
+        };
+        static_assert(burndot::kBuiltinSkins.size() == 2, "add a pass for each built-in skin");
+        for (const Pass& pass : {Pass{burndot::SkinChoice::Bite, "en"}, Pass{burndot::SkinChoice::Bite, "zh"},
+                                 Pass{burndot::SkinChoice::Pixel, "en"}}) {
+            const auto skin = pass.skin;
+            const char* language = pass.language;
+            const bool bite = skin == burndot::SkinChoice::Bite;
+            ui::theme::use_skin(skin);
+            const std::string skin_part = bite ? "" : std::string("-") + burndot::skin_id(skin);
             auto fonts = ui::create_text_formats(renderer.dwrite.p, ui::theme::family(std::string(language) == "zh"));
             for (const auto& scene : scenes()) {
                 burndot::Settings settings;
@@ -487,10 +500,12 @@ int wmain(int argc, wchar_t** argv) {
                 const std::wstring caption = ui::widen(ui::ui_string(language, model.ball_caption_key));
                 const std::wstring age = L"12" + ui::widen(ui::ui_string(language, "secondsAgo"));
                 for (const UINT dpi : {96u, 144u}) {
+                    if (!bite && dpi != 96u) continue;
                     for (const bool light : {false, true}) {
                         ui::theme::use_light(light);
                         const std::string stem = std::string(scene.name) + "-" + language + "-" +
-                                                 std::to_string(dpi * 100 / 96) + (light ? "-light" : "-dark");
+                                                 std::to_string(dpi * 100 / 96) + skin_part +
+                                                 (light ? "-light" : "-dark");
                         ui::BrushCache colors;
                         bool card_ok = true;
                         if (!scene.ball_only)

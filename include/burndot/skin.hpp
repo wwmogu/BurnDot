@@ -2,7 +2,7 @@
 
 // The skin: the colours and the few sizes the ball and card painters read. Pure data, no Win32
 // types, so the UI and the tests share it. Painters ask for a colour by role, never by RGB value.
-// Skins are not loaded from files yet; builtin_skin() is the only one.
+// Skins are not loaded from files yet; the built-in ones are BITE (the default) and Pixel.
 
 #include "burndot/source.hpp"
 
@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 namespace burndot {
 
@@ -42,7 +43,7 @@ inline constexpr SkinRole source_role(Source source) {
     return static_cast<SkinRole>(static_cast<int>(SkinRole::SourceClaude) + static_cast<int>(source));
 }
 
-// How shapes are drawn. Only Smooth is implemented; Pixel is reserved and draws like Smooth.
+// How shapes are drawn. Only Smooth is implemented; Pixel draws like Smooth for now.
 enum class SkinStyle : std::uint8_t { Smooth, Pixel };
 
 // Opaque 0xRRGGBB colours indexed by role.
@@ -67,6 +68,26 @@ struct Skin {
     SkinPalette light;
     SkinMetrics metrics;
 };
+
+// The built-in skins, in the order the Settings window lists them. BITE is the default.
+enum class SkinChoice : std::uint8_t { Bite, Pixel };
+inline constexpr std::array<SkinChoice, 2> kBuiltinSkins{SkinChoice::Bite, SkinChoice::Pixel};
+
+// The stable id stored in settings.json as "skin".
+inline constexpr const char* skin_id(SkinChoice choice) {
+    switch (choice) {
+        case SkinChoice::Pixel:
+            return "pixel";
+        case SkinChoice::Bite:
+            break;
+    }
+    return "bite";
+}
+
+// A missing, unknown or differently cased id is BITE.
+inline constexpr SkinChoice skin_from_id(std::string_view id) {
+    return id == "pixel" ? SkinChoice::Pixel : SkinChoice::Bite;
+}
 
 // The built-in skin: BITE, a quiet near-neutral palette with one burnt orange accent, in a dark and
 // a light version. The UI picks the version that matches the Windows app mode.
@@ -111,6 +132,56 @@ inline constexpr Skin builtin_skin() {
     light.set(SkinRole::BallRim, 0x8A8D90);
     skin.metrics = {8, 4, 1};
     return skin;
+}
+
+// Pixel: a warm paper-and-ink palette with square corners and a heavier rim. Its own drawing style
+// (SkinStyle::Pixel) is not implemented yet, so the painters draw it with smooth shapes.
+inline constexpr Skin pixel_skin() {
+    Skin skin;
+    skin.style = SkinStyle::Pixel;
+    auto& dark = skin.dark;
+    dark.set(SkinRole::Surface, 0x1B1D22);
+    dark.set(SkinRole::SurfaceRaised, 0x262932);
+    dark.set(SkinRole::Border, 0x4A4F5C);
+    dark.set(SkinRole::Ink, 0xF2EFE6);
+    dark.set(SkinRole::InkMuted, 0xA9A79F);
+    dark.set(SkinRole::Accent, 0xFF9B54);
+    dark.set(SkinRole::Focus, 0xF2EFE6);
+    dark.set(SkinRole::ChartBar, 0x5B606D);
+    dark.set(SkinRole::Success, 0x70C59A);
+    dark.set(SkinRole::Warning, 0xEDBD65);
+    dark.set(SkinRole::Error, 0xFF938C);
+    dark.set(SkinRole::SourceClaude, 0xDB9875);
+    dark.set(SkinRole::SourceCodex, 0x65BBA4);
+    dark.set(SkinRole::SourceGrok, 0xA49CDD);
+    dark.set(SkinRole::SourcePi, 0x75B9D9);
+    dark.set(SkinRole::SourceDsh, 0xD397B5);
+    // Lighter than Border: a rim in the border colour vanished on grey desktops.
+    dark.set(SkinRole::BallRim, 0x9AA0AE);
+    auto& light = skin.light;
+    light.set(SkinRole::Surface, 0xF3EFE3);
+    light.set(SkinRole::SurfaceRaised, 0xFFFDF6);
+    light.set(SkinRole::Border, 0xC9C2AE);
+    light.set(SkinRole::Ink, 0x23221E);
+    light.set(SkinRole::InkMuted, 0x5A574E);
+    light.set(SkinRole::Accent, 0x9A4212);
+    light.set(SkinRole::Focus, 0x23221E);
+    light.set(SkinRole::ChartBar, 0xBDB6A2);
+    light.set(SkinRole::Success, 0x236644);
+    light.set(SkinRole::Warning, 0x805500);
+    light.set(SkinRole::Error, 0xA32F31);
+    light.set(SkinRole::SourceClaude, 0xA45431);
+    light.set(SkinRole::SourceCodex, 0x297864);
+    light.set(SkinRole::SourceGrok, 0x6858A3);
+    light.set(SkinRole::SourcePi, 0x35718C);
+    light.set(SkinRole::SourceDsh, 0x965476);
+    light.set(SkinRole::BallRim, 0x8C8778);
+    skin.metrics = {2, 0, 2};
+    return skin;
+}
+
+inline constexpr Skin builtin_skin(SkinChoice choice) {
+    return choice == SkinChoice::Pixel ? pixel_skin() : builtin_skin();
 }
 
 // WCAG 2 contrast ratio of two opaque 0xRRGGBB colours, from 1 (same) to 21 (black on white).

@@ -7,7 +7,14 @@ using Role = burndot::SkinRole;
 }
 
 namespace ui::theme {
-inline constexpr burndot::Skin skin = burndot::builtin_skin();
+// The skin in use. burndot.exe sets it from the Skin setting; burndot_card_shots sets it for each
+// picture. BITE until set. Painters read its colours and metrics on every paint.
+inline burndot::SkinChoice skin_choice = burndot::SkinChoice::Bite;
+inline burndot::Skin skin = burndot::builtin_skin();
+inline void use_skin(burndot::SkinChoice choice) {
+    skin_choice = choice;
+    skin = burndot::builtin_skin(choice);
+}
 
 inline constexpr int ball_dip = 64;
 inline constexpr int shadow = 14;

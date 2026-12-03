@@ -11,6 +11,7 @@
 #include "burndot/record.hpp"
 #include "burndot/scan.hpp"
 #include "burndot/settings.hpp"
+#include "burndot/skin.hpp"
 #include "burndot/source.hpp"
 #include "burndot/time.hpp"
 
@@ -35,6 +36,7 @@ constexpr int kBallFace = 20;
 constexpr int kStatus = 21;
 constexpr int kHolidays = 22;
 constexpr int kTheme = 23;
+constexpr int kSkin = 24;
 constexpr int kSourceCheck = 30;  // one per source, in Source order
 constexpr int kZoneError = 40;
 constexpr int kPriceStatus = 41;
@@ -135,6 +137,7 @@ void SettingsWindow::apply() {
     draft.start_of_week = selection(week_box) == 1 ? "sunday" : "monday";
     const auto theme_choice = selection(theme_box);
     draft.theme = theme_choice == 1 ? "dark" : theme_choice == 2 ? "light" : "system";
+    draft.skin = burndot::skin_id(selection(skin_box) == 1 ? burndot::SkinChoice::Pixel : burndot::SkinChoice::Bite);
     const auto opacity = selection(opacity_box);
     draft.opacity_percent = opacity == 2 ? 60 : opacity == 1 ? 80 : 100;
     draft.always_on_top = checked(top_box);
@@ -333,6 +336,8 @@ void SettingsWindow::populate(const burndot::Settings& s) {
             theme_choice == burndot::ThemeChoice::Dark    ? 1
             : theme_choice == burndot::ThemeChoice::Light ? 2
                                                           : 0);
+    static_assert(burndot::kBuiltinSkins.size() == 2, "add each built-in skin to the Skin list and to apply()");
+    choices(skin_box, {"skinBite", "skinPixel"}, burndot::skin_from_id(s.skin) == burndot::SkinChoice::Pixel ? 1 : 0);
     SendMessageW(opacity_box, CB_RESETCONTENT, 0, 0);
     for (auto percent : {L"100%", L"80%", L"60%"})
         SendMessageW(opacity_box, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(percent));
@@ -491,30 +496,31 @@ void SettingsWindow::create_fields(const Add& add, const DialogStyle& style) {
     zone_error = add(L"STATIC", L"", 0, 200, 96, 274, 18, kZoneError);
     week_box = combo("weekStarts", 118, 160, kWeekStart);
     theme_box = combo("theme", 154, 160, kTheme);
-    group("groupCost", 192);
-    mode_box = combo("costMode", 216, 200, kCostMode);
+    skin_box = combo("skin", 190, 160, kSkin);
+    group("groupCost", 228);
+    mode_box = combo("costMode", 252, 200, kCostMode);
     constexpr DWORD check = BS_AUTOCHECKBOX | WS_TABSTOP;
-    holiday_box = caption(true, "holidayLong", check, 16, 252, 460, 36, kHolidays);
-    price_label = add(L"STATIC", L"", 0, 16, 294, 460, 22, kPriceStatus);
-    update_button = caption(true, "updatePrices", WS_TABSTOP, 16, 320, 220, 28, kUpdatePrices);
-    group("groupBall", 364);
-    face_box = combo("ballFace", 388, 160, kBallFace);
-    top_box = caption(true, "alwaysOnTop", check, 16, 424, 220, 24, kAlwaysOnTop);
-    opacity_box = combo("opacity", 454, 160, kOpacity);
-    caption(false, "onBall", 0, 16, 490, 200, 22, kNoId);
+    holiday_box = caption(true, "holidayLong", check, 16, 288, 460, 36, kHolidays);
+    price_label = add(L"STATIC", L"", 0, 16, 330, 460, 22, kPriceStatus);
+    update_button = caption(true, "updatePrices", WS_TABSTOP, 16, 356, 220, 28, kUpdatePrices);
+    group("groupBall", 400);
+    face_box = combo("ballFace", 424, 160, kBallFace);
+    top_box = caption(true, "alwaysOnTop", check, 16, 460, 220, 24, kAlwaysOnTop);
+    opacity_box = combo("opacity", 490, 160, kOpacity);
+    caption(false, "onBall", 0, 16, 526, 200, 22, kNoId);
     for (int i = 0; i < burndot::kSourceCount; ++i) {
-        const int y = 516 + i * 28;
+        const int y = 552 + i * 28;
         source_checks[i] = add(L"BUTTON", L"", check, 16, y, 240, 24, kSourceCheck + i);
         style_control(source_checks[i], style, true);
         source_status[i] = add(L"STATIC", L"", 0, 270, y, 200, 24, kSourceStatus + i);
     }
-    group("groupData", 664);
-    caption(false, "dataFolder", 0, 16, 688, 180, 22, kNoId);
-    path_label = add(L"STATIC", L"", 0, 16, 712, 460, 36, kDataPath);
-    caption(true, "browse", WS_TABSTOP, 16, 754, 140, 28, kBrowse);
-    status_label = add(L"STATIC", L"", 0, 16, 792, 460, 36, kStatus);
-    caption(true, "apply", WS_TABSTOP | BS_DEFPUSHBUTTON, 260, 840, 100, 30, kApply);
-    caption(true, "close", WS_TABSTOP, 370, 840, 100, 30, kClose);
-    content_dip = 884;
+    group("groupData", 700);
+    caption(false, "dataFolder", 0, 16, 724, 180, 22, kNoId);
+    path_label = add(L"STATIC", L"", 0, 16, 748, 460, 36, kDataPath);
+    caption(true, "browse", WS_TABSTOP, 16, 790, 140, 28, kBrowse);
+    status_label = add(L"STATIC", L"", 0, 16, 828, 460, 36, kStatus);
+    caption(true, "apply", WS_TABSTOP | BS_DEFPUSHBUTTON, 260, 876, 100, 30, kApply);
+    caption(true, "close", WS_TABSTOP, 370, 876, 100, 30, kClose);
+    content_dip = 920;
 }
 }  // namespace ui

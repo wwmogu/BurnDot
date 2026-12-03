@@ -1,6 +1,7 @@
 #include "burndot/ball_readout.hpp"
 #include "burndot/paths.hpp"
 #include "burndot/settings.hpp"
+#include "burndot/skin.hpp"
 #include "burndot/source.hpp"
 #include "burndot/time.hpp"
 
@@ -187,6 +188,8 @@ Settings load_settings(const std::filesystem::path& data_dir, std::string_view d
     if (yyjson_obj_get(root, "excludeCnHolidays")) settings.exclude_cn_holidays = jbool(root, "excludeCnHolidays");
     if (const char* theme = jstr(root, "theme")) settings.theme = theme;
     settings.theme = theme_choice_name(theme_choice_from_name(settings.theme));
+    if (const char* skin = jstr(root, "skin")) settings.skin = skin;
+    settings.skin = skin_id(skin_from_id(settings.skin));
     if (ball_face_from_name(settings.ball_face) == BallFace::TodayCost && settings.ball_face != "todayCost") {
         settings.ball_face = "todayCost";
     }
@@ -230,6 +233,7 @@ bool save_settings(const std::filesystem::path& data_dir, const Settings& settin
     yyjson_mut_obj_add_int(doc, root, "ballSources", sources);
     yyjson_mut_obj_add_bool(doc, root, "excludeCnHolidays", settings.exclude_cn_holidays);
     yyjson_mut_obj_add_strcpy(doc, root, "theme", theme_choice_name(theme_choice_from_name(settings.theme)));
+    yyjson_mut_obj_add_strcpy(doc, root, "skin", skin_id(skin_from_id(settings.skin)));
     size_t length = 0;
     char* written = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY, &length);
     yyjson_mut_doc_free(doc);
