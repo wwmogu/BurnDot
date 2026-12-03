@@ -150,7 +150,8 @@ void SettingsWindow::apply() {
     if (skin_row >= 0 && static_cast<std::size_t>(skin_row) < skin_entries.size())
         draft.skin = skin_entries[static_cast<std::size_t>(skin_row)].setting;
     const auto opacity = selection(opacity_box);
-    if (opacity >= 0 && opacity < static_cast<int>(std::size(kIdleOpacities))) draft.opacity_percent = kIdleOpacities[opacity];
+    if (opacity >= 0 && opacity < static_cast<int>(std::size(kIdleOpacities)))
+        draft.opacity_percent = kIdleOpacities[opacity];
     draft.always_on_top = checked(top_box);
     const auto face = selection(face_box);
     draft.ball_face = face == 1 ? "todayTokens" : face == 2 ? "weekCost" : "todayCost";

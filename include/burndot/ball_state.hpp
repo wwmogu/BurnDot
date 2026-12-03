@@ -12,12 +12,12 @@
 
 namespace burndot {
 
-inline constexpr int kBallHideDelayMs = 800;   // still and docked this long: slide half out of view
-inline constexpr int kBallIdleMs = 4000;       // no pointer interaction this long: fade to the idle opacity
-inline constexpr int kBallWakeMs = 5000;       // a new failure or Attention sign keeps the ball opaque this long
-inline constexpr int kBallFadeMs = 160;        // length of the fade to the idle opacity
-inline constexpr int kBallAnimStepMs = 16;     // period of the animation timer
-inline constexpr int kBallAnimMs = 180;        // length of one slide
+inline constexpr int kBallHideDelayMs = 800;  // still and docked this long: slide half out of view
+inline constexpr int kBallIdleMs = 4000;      // no pointer interaction this long: fade to the idle opacity
+inline constexpr int kBallWakeMs = 5000;      // a new failure or Attention sign keeps the ball opaque this long
+inline constexpr int kBallFadeMs = 160;       // length of the fade to the idle opacity
+inline constexpr int kBallAnimStepMs = 16;    // period of the animation timer
+inline constexpr int kBallAnimMs = 180;       // length of one slide
 
 struct BallState {
     BallSpot spot;           // where the ball rests when fully shown
@@ -55,11 +55,11 @@ struct BallEffects {
     TimerOp dwell_timer = TimerOp::Keep;  // kSnapDwellMs, one shot
     TimerOp anim_timer = TimerOp::Keep;   // kBallAnimStepMs, repeating
     TimerOp idle_timer = TimerOp::Keep;   // idle_ms, one shot
-    int idle_ms = kBallIdleMs;
+    int idle_ms = kBallIdleMs;            // the idle timer's length when it starts
     bool move = false;                    // move the ball window to (x, y)
     int x = 0;
     int y = 0;
-    bool repaint = false;  // repaint the ball (its opacity follows `hidden` and `idle`); with `move`, after moving
+    bool repaint = false;            // repaint the ball (opacity follows `hidden`, `idle`); with `move`, after it
     bool remember_position = false;  // save `state.spot` to the settings
 };
 

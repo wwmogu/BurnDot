@@ -586,7 +586,8 @@ TEST(the_ball_tucks_sooner_and_fades_after_four_seconds) {
 TEST(start_and_pointer_left_arm_the_idle_timer_even_off_an_edge) {
     BallState state;
     state.spot = BallSpot{600, 300, ScreenEdge::Right, false};
-    for (const auto& step : {burndot::ball_started(state, idle_at(state)), burndot::pointer_left(state, idle_at(state))}) {
+    for (const auto& step :
+         {burndot::ball_started(state, idle_at(state)), burndot::pointer_left(state, idle_at(state))}) {
         CHECK(step.effects.idle_timer == TimerOp::Start);
         CHECK_EQ(step.effects.idle_ms, burndot::kBallIdleMs);
     }
