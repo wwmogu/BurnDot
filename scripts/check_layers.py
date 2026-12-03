@@ -82,7 +82,7 @@ CPP_STANDARD_HEADERS = {
     "locale", "map", "mdspan", "memory",
     "memory_resource", "mutex", "new", "numbers", "numeric", "optional", "ostream",
     "print", "queue", "random", "ranges", "ratio", "regex", "scoped_allocator", "semaphore",
-    "set", "shared_mutex", "source_location", "span", "sstream", "stack",
+    "set", "shared_mutex", "source_location", "span", "spanstream", "sstream", "stack",
     "stacktrace", "stdexcept", "stdfloat", "stop_token", "streambuf", "string",
     "string_view", "strstream", "syncstream", "system_error", "thread", "tuple", "typeindex",
     "typeinfo", "type_traits", "unordered_map", "unordered_set", "utility", "valarray",
