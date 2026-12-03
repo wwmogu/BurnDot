@@ -30,12 +30,14 @@
 // contrast mode changes the colours, exactly as it does in the app.
 // Last, a few scenes are drawn with the example skin file (docs/examples/skins/pixel/skin.json) loaded through the
 // local skin store, and the run fails unless each picture is byte-identical to the built-in Pixel one (see
-// example_skin_pass). Then the Settings control kit draws a sample page (see kit_pass).
+// example_skin_pass). Then the Settings control kit draws a sample page (see kit_pass), and the Settings
+// window draws each of its pages (see settings_pass).
 
 #include "ball_window.hpp"
 #include "brush_cache.hpp"
 #include "control_kit.hpp"
 #include "panel_paint.hpp"
+#include "settings_window.hpp"
 #include "text_formats.hpp"
 #include "theme.hpp"
 #include "ui_strings.hpp"
@@ -853,6 +855,76 @@ int kit_pass(Renderer& renderer, const std::filesystem::path& out_dir, int& writ
     return failures;
 }
 
+// ---- The Settings window's pages (ui/settings_pages.cpp) ----
+//
+// Each page as the window builds it, with the keyboard focus on its entry in the page list, as
+// settings-<page>-<language>-<percent>[-pixel]-<dark|light>.png at 100% and 150%. The time zone box on the
+// General page is a native control that is not drawn here; a plain box with its text marks its place. The
+// Sources page uses synthetic scan counts.
+
+int settings_pass(Renderer& renderer, const std::filesystem::path& out_dir, int& written) {
+    int failures = 0;
+    burndot::ScanStats scan;
+    const int files[] = {42, 7, 0, 0, 0, 3};
+    for (int i = 0; i < burndot::kSourceCount; ++i) {
+        scan.sources[i].files = files[i];
+        scan.sources[i].status = files[i] ? burndot::SourceStatus::Ok
+                                 : i == 2 ? burndot::SourceStatus::NoLogs
+                                 : i == 3 ? burndot::SourceStatus::NoHome
+                                          : burndot::SourceStatus::FolderMissing;
+    }
+    const char* pages[] = {"general", "ball", "sources", "pricing", "about"};
+    for (const char* language : {"en", "zh"}) {
+        const bool chinese = std::string_view(language) == "zh";
+        auto formats = ui::create_text_formats(renderer.dwrite.p, ui::theme::family(chinese));
+        const ui::kit::Fonts fonts{formats.body, formats.strong, formats.detail};
+        burndot::Settings settings;
+        settings.language = language;
+        for (const auto skin : burndot::kBuiltinSkins) {
+            ui::theme::use_skin(skin);
+            const std::string skin_part =
+                skin == burndot::SkinChoice::Bite ? "" : std::string("-") + burndot::skin_id(skin);
+            for (int index = 0; index < 5; ++index) {
+                ui::SettingsWindow window;
+                // A data folder that does not exist: the pages show it and read no skin from it.
+                const std::filesystem::path dir = out_dir / "no-such-data-folder";
+                auto page = window.preview(index, settings, scan, dir);
+                page.set_focus(1 + index);
+                for (const UINT dpi : kBaseDpis) {
+                    for (const bool light : {false, true}) {
+                        ui::theme::use_light(light);
+                        const std::string stem = std::string("settings-") + pages[index] + "-" + language + "-" +
+                                                 std::to_string(dpi * 100 / 96) + skin_part +
+                                                 (light ? "-light" : "-dark");
+                        const bool ok = renderer.shoot(
+                            out_dir / (stem + ".png"), 640, 480, dpi, [&](ID2D1RenderTarget& target) {
+                                ui::Canvas c(&target);
+                                c.fill(D2D1::RectF(0, 0, 640, 480), ui::Role::Surface);
+                                c.fill(D2D1::RectF(180, 0, 181, 480), ui::Role::Border);
+                                c.fill(D2D1::RectF(181, 424, 640, 425), ui::Role::Border);
+                                if (index == 0) {
+                                    // Where the native time zone box is.
+                                    const auto box = D2D1::RectF(384, 100, 616, 128);
+                                    c.fill(box, ui::Role::SurfaceRaised);
+                                    c.round(box, 0, ui::Role::Border, true);
+                                    c.aligned(kit_text(language, "systemZoneLong"), formats.body,
+                                              D2D1::RectF(390, 100, 610, 128), ui::Role::Ink,
+                                              DWRITE_TEXT_ALIGNMENT_LEADING);
+                                }
+                                page.paint(target, fonts, &renderer.pixel_text, chinese);
+                            });
+                        ok ? ++written : ++failures;
+                        if (!ok) std::fprintf(stderr, "failed: %s\n", stem.c_str());
+                    }
+                }
+            }
+        }
+        ui::release_text_formats(formats);
+    }
+    ui::theme::use_skin(burndot::SkinChoice::Bite);
+    return failures;
+}
+
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
@@ -967,6 +1039,7 @@ int wmain(int argc, wchar_t** argv) {
         }
         failures += example_skin_pass(renderer, out_dir, written);
         failures += kit_pass(renderer, out_dir, written);
+        failures += settings_pass(renderer, out_dir, written);
     }
     CoUninitialize();
     std::printf("%d PNG files written, %d failed\n", written, failures);

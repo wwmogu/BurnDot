@@ -231,7 +231,7 @@ tests, a CLI path flag if wanted, and a row in the README source tables. `parse_
 bit mask per source, so existing bit positions must not move.
 
 **Add a setting.** Add the field to `Settings`, read and write it in `src/paths.cpp`, add the control
-in `ui/settings_window.cpp`, and add its strings as described above.
+in `ui/settings_pages.cpp` and apply it in `SettingsWindow::change` (`ui/settings_window.cpp`), and add its strings as described above.
 
 **Refresh embedded data.** `scripts/refresh_prices.py` rebuilds `data/model_prices.json` from the
 LiteLLM list. `scripts/build_tzdata.py` rebuilds `data/tzdata.bin` from the system zoneinfo.

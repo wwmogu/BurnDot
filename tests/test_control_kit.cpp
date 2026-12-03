@@ -177,3 +177,50 @@ TEST(kit_scroll_thumb) {
 }
 
 }  // namespace
+
+#include "burndot/geometry.hpp"
+#include "burndot/settings.hpp"
+
+namespace {
+TEST(settings_open_beside_the_ball_and_card) {
+    const burndot::WorkArea work{0, 0, 1920, 1040};
+    // Ball and card on the right: Settings opens on the left, its top level with them.
+    auto placed = burndot::place_beside(work, {1400, 300, 460, 500}, 640, 520, 12);
+    CHECK_EQ(placed.outer.x, 1400 - 12 - 640);
+    CHECK_EQ(placed.outer.y, 300);
+    // On the left: opens on the right.
+    placed = burndot::place_beside(work, {20, 300, 460, 500}, 640, 520, 12);
+    CHECK_EQ(placed.outer.x, 20 + 460 + 12);
+    // Low on the screen: clamped up into the work area.
+    placed = burndot::place_beside(work, {1400, 900, 64, 64}, 640, 520, 12);
+    CHECK_EQ(placed.outer.y, 1040 - 520);
+    // Less room on the right, but only the right fits.
+    placed = burndot::place_beside({0, 0, 1300, 1040}, {200, 100, 300, 500}, 640, 520, 12);
+    CHECK_EQ(placed.outer.x, 512);
+    // Fits on neither side: centred.
+    placed = burndot::place_beside({0, 0, 1000, 800}, {300, 100, 400, 500}, 640, 520, 12);
+    CHECK_EQ(placed.outer.x, 180);
+    CHECK_EQ(placed.outer.y, 140);
+}
+
+TEST(only_report_settings_rescan) {
+    const burndot::Settings base;
+    auto look = base;
+    look.theme = "dark";
+    look.skin = "pixel";
+    look.ball_face = "todayTokens";
+    look.ball_sources = 1;
+    look.opacity_percent = 40;
+    look.always_on_top = false;
+    CHECK(!burndot::settings_need_rescan(base, look));
+    for (int i = 0; i < 5; ++i) {
+        auto changed = base;
+        if (i == 0) changed.cost_mode = "calculate";
+        if (i == 1) changed.timezone = "UTC";
+        if (i == 2) changed.start_of_week = "sunday";
+        if (i == 3) changed.language = "zh";
+        if (i == 4) changed.exclude_cn_holidays = true;
+        CHECK(burndot::settings_need_rescan(base, changed));
+    }
+}
+}  // namespace
