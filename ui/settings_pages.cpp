@@ -319,8 +319,8 @@ void SettingsWindow::build_pricing(int& y) {
         y += 24;
     };
 
-    // The price table in use, and the explicit download.
-    section(kVendorBase, label("priceTable"));
+    // The price table in use, and the explicit download. The page title already says Pricing, so this
+    // first group has no header of its own.
     const Path file_path = active_dir.empty() ? Path() : active_dir / "prices.json";
     std::error_code error;
     const bool file = !file_path.empty() && std::filesystem::is_regular_file(file_path, error);
@@ -332,7 +332,8 @@ void SettingsWindow::build_pricing(int& y) {
         const std::string date = burndot::builtin_price_date();
         table = date.empty() ? label("priceBuiltin") : fill(label("priceBuiltinDate"), L"{d}", widen(date));
     }
-    page.captions.push_back({{kLeft, y, kFieldX - kLeft - 12, kRow}, table});
+    page.captions.push_back({{kLeft, y, kRight - kLeft, kRow}, table});
+    y += kStep - 8;
     kit::Control update;
     update.kind = KitKind::Button;
     update.id = kUpdatePrices;
