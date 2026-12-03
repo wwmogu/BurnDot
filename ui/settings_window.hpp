@@ -1,6 +1,9 @@
 #pragma once
 #include "dialog_paint.hpp"
-#include "burndot/burndot.hpp"
+#include "burndot/price_update.hpp"
+#include "burndot/scan.hpp"
+#include "burndot/settings.hpp"
+#include "burndot/source.hpp"
 #include <atomic>
 #include <filesystem>
 #include <functional>

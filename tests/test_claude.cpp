@@ -1,6 +1,9 @@
 #include "test_runner.hpp"
 
-#include "burndot/burndot.hpp"
+#include "burndot/discover.hpp"
+#include "burndot/parse.hpp"
+#include "burndot/source.hpp"
+#include "burndot/time.hpp"
 
 #include <filesystem>
 #include <fstream>

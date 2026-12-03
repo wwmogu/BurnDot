@@ -2,6 +2,9 @@
 #include "theme.hpp"
 #include "utf.hpp"
 #include "view_text.hpp"
+#include "burndot/i18n.hpp"
+#include "burndot/record.hpp"
+#include "burndot/source.hpp"
 
 namespace ui {
 void paint_row(Canvas& c, IDWriteFactory* factory, RowFonts font, const burndot::PanelModelRow& row, D2D1_RECT_F r,

@@ -32,7 +32,7 @@ them local. For a bug report, share counts and error text only.
 
 | Path | Contents |
 | --- | --- |
-| `include/burndot/burndot.hpp` | Umbrella header for the public API of the core and platform libraries. Start here. |
+| `include/burndot/burndot.hpp` | Umbrella header for the public API of the core and platform libraries. Start here to read the API; code in this repository includes the module headers it uses instead. |
 | `include/burndot/<module>.hpp` | One header per module (`source`, `record`, `parse`, `report`, `scan`, `paths`, ...). Each compiles on its own; the build checks this. |
 | `include/burndot/{geometry,panel_layout,panel_model,refresh_state,zones}.hpp` | Pure layout, view-model, and refresh-state logic shared by the UI and the tests. No Win32 types. |
 | `src/names.cpp` | Source registry (`kSources`), cost-mode and speed-tier names. |

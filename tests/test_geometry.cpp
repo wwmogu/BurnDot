@@ -3,7 +3,12 @@
 #include "burndot/geometry.hpp"
 #include "burndot/panel_layout.hpp"
 #include "burndot/zones.hpp"
-#include "burndot/burndot.hpp"
+#include "burndot/diagnose.hpp"
+#include "burndot/discover.hpp"
+#include "burndot/i18n.hpp"
+#include "burndot/record.hpp"
+#include "burndot/scan.hpp"
+#include "burndot/source.hpp"
 
 #include <string>
 

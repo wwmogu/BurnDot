@@ -4,7 +4,9 @@
 // then assistant/chunk. A fork counts only events with seq after the last
 // session/end-seed whose data.inherited is true. A seeded file with no such
 // marker is skipped. An end-seed without inherited does not drop earlier events.
-#include "burndot/burndot.hpp"
+#include "burndot/parse.hpp"
+#include "burndot/record.hpp"
+#include "burndot/source.hpp"
 
 #include "json_util.hpp"
 

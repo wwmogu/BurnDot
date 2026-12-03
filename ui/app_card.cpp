@@ -1,6 +1,11 @@
 // The card (panel): its view model, painting, placement, and the actions behind its controls.
 
 #include "app.hpp"
+#include "burndot/ball_readout.hpp"
+#include "burndot/report.hpp"
+#include "burndot/settings.hpp"
+#include "burndot/source.hpp"
+#include "burndot/time.hpp"
 
 namespace app {
 

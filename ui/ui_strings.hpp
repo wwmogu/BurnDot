@@ -1,5 +1,5 @@
 #pragma once
-#include "burndot/burndot.hpp"
+#include "burndot/i18n.hpp"
 namespace ui {
 inline const char* ui_string(std::string_view language, std::string_view key) {
     struct Entry {

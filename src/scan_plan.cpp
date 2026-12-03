@@ -1,6 +1,9 @@
 // The steps of a scan that need no file system, threads or clock (see load_usage in src/load.cpp).
 
-#include "burndot/burndot.hpp"
+#include "burndot/discover.hpp"
+#include "burndot/record.hpp"
+#include "burndot/scan.hpp"
+#include "burndot/source.hpp"
 
 #include "json_util.hpp"
 

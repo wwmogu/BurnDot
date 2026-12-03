@@ -1,6 +1,14 @@
 #include "cli.hpp"
 
-#include "burndot/burndot.hpp"
+#include "burndot/diagnose.hpp"
+#include "burndot/discover.hpp"
+#include "burndot/paths.hpp"
+#include "burndot/price_update.hpp"
+#include "burndot/report.hpp"
+#include "burndot/scan.hpp"
+#include "burndot/source.hpp"
+#include "burndot/time.hpp"
+#include "burndot/version.hpp"
 
 #include <chrono>
 #include <cstdlib>

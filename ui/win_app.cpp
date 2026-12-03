@@ -1,4 +1,6 @@
 #include "app.hpp"
+#include "burndot/paths.hpp"
+#include "burndot/version.hpp"
 
 #include <cwchar>
 

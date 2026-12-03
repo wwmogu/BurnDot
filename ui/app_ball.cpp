@@ -1,6 +1,7 @@
 // The ball window's glue: performs the ball state's effects, places it on the monitors, and paints it.
 
 #include "app.hpp"
+#include "burndot/settings.hpp"
 
 namespace app {
 

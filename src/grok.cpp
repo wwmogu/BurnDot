@@ -1,4 +1,7 @@
-#include "burndot/burndot.hpp"
+#include "burndot/parse.hpp"
+#include "burndot/record.hpp"
+#include "burndot/source.hpp"
+#include "burndot/time.hpp"
 
 #include "json_util.hpp"
 

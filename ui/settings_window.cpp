@@ -5,6 +5,14 @@
 #include "burndot/zones.hpp"
 #include <windowsx.h>
 #include "burndot/geometry.hpp"
+#include "burndot/ball_readout.hpp"
+#include "burndot/i18n.hpp"
+#include "burndot/price_update.hpp"
+#include "burndot/record.hpp"
+#include "burndot/scan.hpp"
+#include "burndot/settings.hpp"
+#include "burndot/source.hpp"
+#include "burndot/time.hpp"
 
 namespace ui {
 namespace {

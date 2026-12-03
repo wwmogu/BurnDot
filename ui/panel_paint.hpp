@@ -2,6 +2,8 @@
 #include "panel_window.hpp"
 #include "source_row.hpp"
 #include "brush_cache.hpp"
+#include "burndot/report.hpp"
+#include "burndot/settings.hpp"
 namespace ui {
 struct CardScene {
     const burndot::PanelModel& model;
