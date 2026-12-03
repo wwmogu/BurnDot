@@ -736,4 +736,28 @@ TEST(scrub_known_path_keeps_only_the_home_marker_and_the_extension) {
     CHECK_EQ(burndot::scrub_known_path("/home/alice/a.zst", "/home/bob"), std::string("<path>.zst"));
     CHECK_EQ(burndot::scrub_known_path("D:\\logs\\run.my_odd_ext", "C:\\Users\\alice"), std::string("<path>"));
     CHECK_EQ(burndot::scrub_known_path("", "/home/alice"), std::string());
+    // Only the kinds of file BurnDot reads keep their extension; a dot in a folder name is not one.
+    CHECK_EQ(burndot::scrub_known_path("D:\\Work\\acme.client", "C:\\Users\\alice"), std::string("<path>"));
+    CHECK_EQ(burndot::scrub_known_path("C:\\Users\\alice\\proj.secret", "C:\\Users\\alice"),
+             std::string("<home>\\<path>"));
+    CHECK_EQ(burndot::scrub_known_path("C:\\Users\\alice\\x\\s.JSONL", "C:\\Users\\alice"),
+             std::string("<home>\\<path>.jsonl"));
+}
+
+TEST(problem_report_scrubs_dotted_folders_and_a_known_path_inside_a_longer_one) {
+    burndot::ScanStats scan;
+    scan.home = "C:\\Users\\alice";
+    for (int i = 0; i < burndot::kSourceCount; ++i) scan.sources[i].source = static_cast<burndot::Source>(i);
+    scan.searched.push_back({burndot::Source::Claude, "C:\\Users\\alice\\proj.secret", false, 0});
+    scan.searched.push_back({burndot::Source::Codex, "C:\\Users\\alice\\proj", true, 1});
+    burndot::Warning folder{"D:\\Work\\acme.client", "Could not read directory", burndot::WarningKind::Skipped};
+    // A known folder that is the front of a longer path must not be replaced inside it.
+    burndot::Warning longer{"C:/Users/alice/project secret/b c.jsonl", "cut short", burndot::WarningKind::Partial};
+    for (const char* language : {"en", "zh"}) {
+        const std::string report = burndot::build_problem_report(scan, {folder, longer}, language, "Windows");
+        for (const char* secret : {"secret", "client", "acme", "ect ", "b c", "alice"})
+            CHECK(report.find(secret) == std::string::npos);
+        CHECK(report.find("<home>/<path>.jsonl") != std::string::npos);
+        CHECK(report.find("Could not read directory") != std::string::npos);
+    }
 }

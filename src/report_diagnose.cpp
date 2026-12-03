@@ -37,8 +37,11 @@ char path_fold(char c) {
     return c == '\\' ? '/' : c;
 }
 
-// Replaces every occurrence of path, ignoring ASCII case and slash direction.
-void replace_path(std::string& text, std::string_view path, std::string_view to) {
+bool path_char(unsigned char c);
+
+// Replaces every occurrence of path, ignoring ASCII case and slash direction. With `whole`, only where the
+// path ends there: at the end of the text, a separator, or a character that cannot be in a path.
+void replace_path(std::string& text, std::string_view path, std::string_view to, bool whole = false) {
     if (path.empty()) return;
     std::string out;
     out.reserve(text.size());
@@ -46,6 +49,10 @@ void replace_path(std::string& text, std::string_view path, std::string_view to)
     while (i < text.size()) {
         bool match = i + path.size() <= text.size();
         for (std::size_t j = 0; match && j < path.size(); ++j) match = path_fold(text[i + j]) == path_fold(path[j]);
+        if (match && whole && i + path.size() < text.size()) {
+            const char next = text[i + path.size()];
+            match = next == '/' || next == '\\' || !path_char(static_cast<unsigned char>(next));
+        }
         if (match) {
             out.append(to);
             i += path.size();
@@ -324,14 +331,19 @@ std::string scrub_known_path(std::string_view path, std::string_view home) {
         const char sep = path[home.size()];
         if (under && (sep == '/' || sep == '\\')) out = std::string("<home>") + sep + "<path>";
     }
-    // A file keeps its extension (".jsonl", ".zst"): letters and digits only, at most 8 of them.
+    // A file keeps its extension when it is one of the kinds BurnDot reads; any other suffix (a folder's
+    // "acme.client") could be part of a name.
+    static constexpr std::string_view kKnown[] = {"jsonl", "json", "zst", "log", "txt", "db", "sqlite"};
     const std::size_t dot = path.find_last_of('.');
     const std::size_t slash = path.find_last_of("/\\");
     if (dot != std::string_view::npos && (slash == std::string_view::npos || dot > slash + 1)) {
         const std::string_view ext = path.substr(dot + 1);
-        bool plain = !ext.empty() && ext.size() <= 8;
-        for (char c : ext) plain = plain && ascii_word_byte(static_cast<unsigned char>(c)) && c != '_';
-        if (plain) out += "." + std::string(ext);
+        for (const auto known : kKnown) {
+            if (ext.size() != known.size()) continue;
+            bool same = true;
+            for (std::size_t i = 0; same && i < ext.size(); ++i) same = path_fold(ext[i]) == known[i];
+            if (same) out += "." + std::string(known);
+        }
     }
     return out;
 }
@@ -383,7 +395,7 @@ std::string scrubbed_diagnose(const ScanStats& scan, const std::vector<Warning>&
     for (const auto& warning : warnings)
         if (!warning.path.empty()) known.push_back(warning.path);
     std::sort(known.begin(), known.end(), [](const std::string& a, const std::string& b) { return a.size() > b.size(); });
-    for (const auto& path : known) replace_path(text, path, scrub_known_path(path, scan.home));
+    for (const auto& path : known) replace_path(text, path, scrub_known_path(path, scan.home), true);
     (void)language;
     return scrub_problem_report(text, scan.home);
 }
