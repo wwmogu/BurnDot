@@ -358,13 +358,6 @@ int run_ui(HINSTANCE instance) {
     ui::accessible_property(g.ball, nullptr, ROLE_SYSTEM_PUSHBUTTON);
     g.card.activate = activate_panel;
     g.card.repaint = paint_panel;
-    g.card.keep_open = [] {
-        if (g.menu_open || g.settings_ui.hwnd) return true;
-        if (g.choice_ui.hwnd && IsWindowVisible(g.choice_ui.hwnd)) return true;
-        if (g.detail && IsWindowVisible(g.detail)) return true;
-        if (g.report.hwnd && IsWindowVisible(g.report.hwnd)) return true;
-        return GetForegroundWindow() == g.ball;
-    };
     g.card.copy_text = [] {
         prepare_card();
         std::wstring text = trw("title");
