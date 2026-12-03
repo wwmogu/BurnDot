@@ -8,7 +8,6 @@ class PanelWindow : public WidgetContainer {
 public:
     std::function<void(HWND, int)> activate;
     std::function<void()> repaint;
-    std::function<bool()> keep_open;
     std::function<void()> copy_text;
     int scroll_offset() const { return scroll->offset(); }
     void reset_scroll() { scroll->scroll_by(-scroll_offset()); }

@@ -120,7 +120,7 @@ void pixel_frame(ID2D1RenderTarget& rt, BrushCache& colors, D2D1_RECT_F body) {
                          p.y0, 1, scale);
 }
 
-void chart(Canvas& c, IDWriteTextFormat* font, const CardScene& scene, int hover) {
+void chart(Canvas& c, IDWriteFactory* dw, IDWriteTextFormat* font, const CardScene& scene, int hover) {
     const auto r = box(scene.layout.chart);
     auto title = widen(burndot::tr(scene.settings.language, "chart"));
     double peak = 0.01;
@@ -172,14 +172,19 @@ void chart(Canvas& c, IDWriteTextFormat* font, const CardScene& scene, int hover
         if (hover >= 0 && hover < static_cast<int>(count)) {
             const auto& day = scene.days[first_day + static_cast<std::size_t>(hover)];
             title = widen(day.date + "  " + grouped(day.tokens) + "  " + money_full(day.cost));
-            plate(c, {r.left, r.top, r.left + 260, r.top + 16}, theme::skin.metrics.control_radius, Role::Border);
+            // Pixel text: the tip is as wide as its text and keeps two cells of air on each side.
+            const float right =
+                c.pixel_text() ? r.left + 2 * pixel_text_air(c) + c.measure(dw, font, title) : r.left + 260;
+            plate(c, {r.left, r.top, std::min(right, r.right), r.top + 16}, theme::skin.metrics.control_radius,
+                  Role::Border);
         }
     }
-    c.text(title, font, {r.left + 2, r.top, r.right, r.top + 16}, Role::InkMuted);
+    const float text_left = c.pixel_text() ? r.left + pixel_text_air(c) : r.left + 2;
+    c.text(title, font, {text_left, r.top, r.right, r.top + 16}, Role::InkMuted);
 }
 }  // namespace
 void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, BrushCache& colors, const CardScene& s,
-                CardFonts font) {
+                CardFonts font, PixelText* text) {
     const auto& l = s.layout;
     const auto& m = s.model;
     const auto tr = [&](const char* id) { return widen(burndot::tr(s.settings.language, id)); };
@@ -211,7 +216,9 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
         if (auto* brush = colors.get(&rt, Role::Border))
             rt.DrawRoundedRectangle(body, brush, theme::high_contrast() ? 2.f : 1.f);
     }
-    Canvas c(&rt);
+    // The pixel style draws the card's text as pixel text and lays it out by the same measure.
+    const bool chinese = std::string_view(s.settings.language).starts_with("zh");
+    Canvas c(&rt, pixel_style ? text : nullptr, chinese);
 
     // Header: the mark, the name, and when the numbers were read. The scan state is said in words
     // after the time (reading, failed), not by colour alone. The pixel style's mark is 16 DIPs (8 cells of
@@ -240,7 +247,7 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
         state_color = Role::Accent;
     }
     if (!state.empty()) {
-        const float x = sub_line.left + Canvas::width(dw, font.row.detail, updated);
+        const float x = sub_line.left + c.measure(dw, font.row.detail, updated);
         c.aligned(L" · " + state, font.row.detail, {x, sub_line.top, sub_line.right, sub_line.bottom}, state_color,
                   DWRITE_TEXT_ALIGNMENT_LEADING);
     }
@@ -282,7 +289,7 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
         const bool on = period.id == selected;
         IDWriteTextFormat* face = on ? font.strong : font.row.body;
         const auto label = tr(period.key);
-        const float w = Canvas::width(dw, face, label);
+        const float w = c.measure(dw, face, label);
         // The label keeps clear of the segment's hover and focus ring, which stays inside the slot.
         DipRect cell{};
         for (const auto& b : l.focus)
@@ -290,10 +297,12 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
         float x =
             slot.left + static_cast<float>(burndot::period_label_left(l, static_cast<int>(period.id), cell) - cell.x);
         if (period.id == PanelHit::RangeMore) {
-            // Right-aligned with its chevron, which says it opens a menu.
-            x = slot.right - 12 - w;
-            paint_chevron(c, slot.right - 4, (slot.top + slot.bottom) / 2 + 1, Chevron::Down,
-                          on ? Role::Ink : Role::InkMuted);
+            // Right-aligned with its chevron, which says it opens a menu. Pixel text keeps two cells from the
+            // chevron's real left edge.
+            const float chevron_y = (slot.top + slot.bottom) / 2 + 1;
+            x = c.pixel_text() ? pixel_chevron_left(c, slot.right - 4, chevron_y, Chevron::Down) - pixel_text_air(c) - w
+                               : slot.right - 12 - w;
+            paint_chevron(c, slot.right - 4, chevron_y, Chevron::Down, on ? Role::Ink : Role::InkMuted);
         }
         c.aligned(label, face, {x, slot.top, slot.right, slot.bottom}, on ? Role::Ink : Role::InkMuted,
                   DWRITE_TEXT_ALIGNMENT_LEADING);
@@ -315,19 +324,23 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
     c.aligned(hero, font.hero, total, Role::Ink, DWRITE_TEXT_ALIGNMENT_LEADING);
     const auto mode_box = rect(PanelHit::CostMode);
     if (m.hero_estimated) {
-        const float x = total.left + Canvas::width(dw, font.hero, hero) + 8;
+        const float x = total.left + c.measure(dw, font.hero, hero) + 8;
         paint_chip(c, dw, font.row.tag, tr("est"), x, (total.top + total.bottom) / 2 + 1, mode_box.left, Role::Border,
                    Role::InkMuted);
     }
     const char* mode_key = s.settings.cost_mode == "display"     ? "segLogged"
                            : s.settings.cost_mode == "calculate" ? "segTable"
                                                                  : "segAuto";
-    c.aligned(tr(mode_key), font.row.body, {mode_box.left, mode_box.top, mode_box.right - 16, mode_box.bottom},
-              Role::InkMuted, DWRITE_TEXT_ALIGNMENT_TRAILING);
     // The pixel chevron is 10 DIPs wide, 3 more than the smooth one: 2 DIPs further left, it keeps a pixel of
-    // air inside the button's one-cell ring and 3 DIPs from the label.
-    paint_chevron(c, mode_box.right - (pixel_style ? 8.f : 6.f), (mode_box.top + mode_box.bottom) / 2 + 1,
-                  Chevron::Down, Role::InkMuted);
+    // air inside the button's one-cell ring. Pixel text ends two cells before it.
+    const float mode_chevron_x = mode_box.right - (pixel_style ? 8.f : 6.f);
+    const float mode_chevron_y = (mode_box.top + mode_box.bottom) / 2 + 1;
+    const float mode_text_right =
+        c.pixel_text() ? pixel_chevron_left(c, mode_chevron_x, mode_chevron_y, Chevron::Down) - pixel_text_air(c)
+                       : mode_box.right - 16;
+    c.aligned(tr(mode_key), font.row.body, {mode_box.left, mode_box.top, mode_text_right, mode_box.bottom},
+              Role::InkMuted, DWRITE_TEXT_ALIGNMENT_TRAILING);
+    paint_chevron(c, mode_chevron_x, mode_chevron_y, Chevron::Down, Role::InkMuted);
     auto sub = widen(grouped(m.hero_tokens)) + L" " + tr("capTokens");
     if (!m.range_begin.empty()) sub += L" · " + widen(m.range_begin) + L" → " + widen(m.range_end);
     c.aligned(sub, font.row.detail, box(l.subtotal), Role::InkMuted, DWRITE_TEXT_ALIGNMENT_LEADING);
@@ -391,8 +404,11 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
                 const auto pos = label.find(L"{n}");
                 if (pos != std::wstring::npos) label.replace(pos, 3, std::to_wstring(l.inactive_count));
                 const float mid = at.top + static_cast<float>(l.row_height) / 2;
+                const float label_right =
+                    c.pixel_text() ? pixel_chevron_left(c, at.right - 5, mid, Chevron::Down) - pixel_text_air(c)
+                                   : at.right - 20;
                 c.aligned(label, font.row.body,
-                          {at.left, at.top, at.right - 20, mid + static_cast<float>(l.row_height) / 2}, Role::InkMuted,
+                          {at.left, at.top, label_right, mid + static_cast<float>(l.row_height) / 2}, Role::InkMuted,
                           DWRITE_TEXT_ALIGNMENT_LEADING);
                 paint_chevron(c, at.right - 5, mid, l.inactive_open ? Chevron::Up : Chevron::Down, Role::InkMuted);
             } else {
@@ -403,7 +419,7 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
         if (!l.row_order.empty()) hairline(c, left, right, std::min(end, view.bottom) - 1);
         if (l.scroll_rows) rt.PopAxisAlignedClip();
     }
-    if (l.show_chart) chart(c, font.row.detail, s, panel.input.hover - static_cast<int>(PanelHit::BarBase));
+    if (l.show_chart) chart(c, dw, font.row.detail, s, panel.input.hover - static_cast<int>(PanelHit::BarBase));
 
     // Notices: a sign and the text in the warning colour on a raised strip.
     for (std::size_t i = 0; i < std::min<std::size_t>(2, m.notices.size()); ++i) {

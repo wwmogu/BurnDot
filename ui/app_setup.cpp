@@ -149,7 +149,7 @@ void choose_data_dir() {
     }
     if (!g.data_dir.empty()) g.settings_data = burndot::load_settings(g.data_dir, language);
     if (g.settings_data.opacity_percent < 40 || g.settings_data.opacity_percent > 100)
-        g.settings_data.opacity_percent = 100;
+        g.settings_data.opacity_percent = burndot::Settings{}.opacity_percent;
 }
 
 void edit_settings() {

@@ -7,10 +7,11 @@
 // Usage: burndot_card_shots [output folder]   (default: card-shots in the current folder)
 // With the BITE skin each scene is drawn in English and Chinese at 100% and 150% scale, in the dark and
 // the light palette whatever the Windows app mode is, as <scene>-<language>-<percent>-<dark|light>-card.png
-// and <scene>-<language>-<percent>-<dark|light>-ball.png. Other skins add their id after the percent
-// (many-rows-en-100-pixel-dark-card.png) and draw fewer pictures (see the passes in wmain). A small set of
-// scenes (kExtraScaleScenes) is also drawn at 125%, 175% and 200% in every skin, to review pixel snapping
-// at fractional and high scales.
+// and <scene>-<language>-<percent>-<dark|light>-ball.png. A small set of scenes (kExtraScaleScenes) is also
+// drawn at 125%, 175% and 200%, to review pixel snapping at fractional and high scales. Other skins add their id
+// after the percent (many-rows-en-100-pixel-dark-card.png) and draw every scene in both languages at all five
+// scales, because the pixel style's text is set per scale and language; for each of their cards the text it
+// drew is listed in audit/<stem>-card.txt (write_audit), to check its layout.
 // Card and ball scenes: many-rows (the cost face), no-usage, empty (no logs), loading (first scan),
 // failed, row-expanded (Claude's row open), inactive (two sources without usage, folded),
 // inactive-open (the same, listed), more-period (Last 30 days picked from More), cost-mode (Logged
@@ -497,6 +498,7 @@ struct Renderer {
     Com<ID2D1Factory> d2d;
     Com<IDWriteFactory> dwrite;
     Com<IWICImagingFactory> wic;
+    ui::PixelText pixel_text;  // as the app's, shared by every picture
 
     bool init() {
         return SUCCEEDED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, d2d.put())) &&
@@ -542,6 +544,22 @@ struct Renderer {
                SUCCEEDED(encoder->Commit());
     }
 };
+
+// The pixel text a card drew, one line each: the filled pixels' box, the clip box (both x0 y0 x1 y1 in device
+// pixels), the colour, a tab and the text, in audit/<stem>-card.txt, for a review script to find clipped,
+// overlapping or crowded text.
+void write_audit(const std::filesystem::path& out_dir, const std::string& stem,
+                 const std::vector<ui::PixelText::Drawn>& drawn) {
+    std::error_code error;
+    std::filesystem::create_directories(out_dir / "audit", error);
+    std::ofstream out(out_dir / "audit" / (stem + "-card.txt"), std::ios::binary);
+    for (const auto& line : drawn) {
+        char head[160];
+        std::snprintf(head, sizeof(head), "%d %d %d %d %d %d %d %d %06x\t", line.ink.x0, line.ink.y0, line.ink.x1,
+                      line.ink.y1, line.clip.x0, line.clip.y0, line.clip.x1, line.clip.y1, line.rgb);
+        out << head << ui::narrow(line.text) << '\n';
+    }
+}
 
 std::string file_bytes(const std::filesystem::path& file) {
     std::ifstream input(file, std::ios::binary);
@@ -617,13 +635,14 @@ int example_skin_pass(Renderer& renderer, const std::filesystem::path& out_dir, 
                                                                fonts.title,
                                                                fonts.hero,
                                                                fonts.strong,
-                                                               fonts.icon});
+                                                               fonts.icon},
+                                                              &renderer.pixel_text);
                                            }),
                             "-card.png");
                 compare(renderer.shoot(out_dir / (example + "-ball.png"), ui::theme::ball_dip, ui::theme::ball_dip, dpi,
                                        [&](ID2D1RenderTarget& target) {
                                            ui::BallWindow::paint(target, model, fonts.ball, fonts.ball_caption, value,
-                                                                 caption);
+                                                                 caption, renderer.pixel_text, false);
                                        }),
                         "-ball.png");
             }
@@ -652,11 +671,10 @@ int wmain(int argc, wchar_t** argv) {
             CoUninitialize();
             return 1;
         }
-        // BITE is drawn in both languages and both scales. Other skins are drawn with the skin id in the file
-        // name (many-rows-en-100-pixel-dark-card.png) and, to keep the run short: in English, every card at 100%
-        // and every ball at 100% and 150%; the review scenes' cards (kReviewScenes) also at 150%; and in
-        // Chinese, only the review scenes' cards, at 100% and 150%, without balls. Both skins also draw the
-        // kExtraScaleScenes at 125%, 175% and 200%.
+        // BITE is drawn in both languages and both scales, and the kExtraScaleScenes also at 125%, 175% and
+        // 200% (in Chinese, only the review scenes' cards). Other skins are drawn with the skin id in the file
+        // name (many-rows-en-100-pixel-dark-card.png), every card and ball in both languages at all five scales,
+        // because their text is pixel text, which is set per scale and language.
         struct Pass {
             burndot::SkinChoice skin;
             const char* language;
@@ -678,7 +696,10 @@ int wmain(int argc, wchar_t** argv) {
                 const bool chinese = std::string_view(language) == "zh";
                 const bool extra_card = extra && extra->card && (!chinese || extra->zh);
                 const bool extra_ball = extra && extra->ball && !chinese;
-                if (pass.review_only && (!review || scene.ball_only) && !extra_card) continue;
+                // Other skins draw every card and ball in both languages at all five scales: their text is
+                // pixel text, set per scale and language, and audited (write_audit).
+                const bool every = !bite;
+                if (pass.review_only && (!review || scene.ball_only) && !extra_card && !every) continue;
                 burndot::Settings settings;
                 settings.language = language;
                 settings.cost_mode = scene.cost_mode;
@@ -695,15 +716,14 @@ int wmain(int argc, wchar_t** argv) {
                 const std::wstring caption = ui::widen(ui::ui_string(language, model.ball_caption_key));
                 const std::wstring age = L"12" + ui::widen(ui::ui_string(language, "secondsAgo"));
                 std::vector<UINT> dpis(std::begin(kBaseDpis), std::end(kBaseDpis));
-                if (extra_card || extra_ball) dpis.insert(dpis.end(), std::begin(kExtraDpis), std::end(kExtraDpis));
+                if (extra_card || extra_ball || every)
+                    dpis.insert(dpis.end(), std::begin(kExtraDpis), std::end(kExtraDpis));
                 for (const UINT dpi : dpis) {
                     const bool base_dpi = dpi == kBaseDpis[0] || dpi == kBaseDpis[1];
-                    // Other skins' cards are drawn at 150% for the review scenes only, where the pixel style's
-                    // cells are two device pixels.
-                    const bool card =
-                        base_dpi ? !scene.ball_only && (!pass.review_only || review) && (bite || dpi == 96u || review)
-                                 : extra_card;
-                    const bool ball = base_dpi ? !pass.review_only : extra_ball;
+                    const bool card = every      ? !scene.ball_only
+                                      : base_dpi ? !scene.ball_only && (!pass.review_only || review)
+                                                 : extra_card;
+                    const bool ball = every ? true : base_dpi ? !pass.review_only : extra_ball;
                     for (const bool light : {false, true}) {
                         ui::theme::use_light(light);
                         const std::string stem = std::string(scene.name) + "-" + language + "-" +
@@ -711,6 +731,8 @@ int wmain(int argc, wchar_t** argv) {
                                                  (light ? "-light" : "-dark");
                         ui::BrushCache colors;
                         bool card_ok = true;
+                        std::vector<ui::PixelText::Drawn> drawn;
+                        renderer.pixel_text.audit = bite ? nullptr : &drawn;
                         if (card)
                             card_ok = renderer.shoot(
                                 out_dir / (stem + "-card.png"), layout.width + 2 * ui::theme::shadow,
@@ -722,14 +744,18 @@ int wmain(int argc, wchar_t** argv) {
                                                     fonts.title,
                                                     fonts.hero,
                                                     fonts.strong,
-                                                    fonts.icon});
+                                                    fonts.icon},
+                                                   &renderer.pixel_text);
                                 });
+                        renderer.pixel_text.audit = nullptr;
+                        if (card && card_ok && !bite) write_audit(out_dir, stem, drawn);
                         const bool ball_ok =
-                            !ball || renderer.shoot(out_dir / (stem + "-ball.png"), ui::theme::ball_dip,
-                                                    ui::theme::ball_dip, dpi, [&](ID2D1RenderTarget& target) {
-                                                        ui::BallWindow::paint(target, model, fonts.ball,
-                                                                              fonts.ball_caption, value, caption);
-                                                    });
+                            !ball ||
+                            renderer.shoot(out_dir / (stem + "-ball.png"), ui::theme::ball_dip, ui::theme::ball_dip,
+                                           dpi, [&](ID2D1RenderTarget& target) {
+                                               ui::BallWindow::paint(target, model, fonts.ball, fonts.ball_caption,
+                                                                     value, caption, renderer.pixel_text, chinese);
+                                           });
                         if (card) card_ok ? ++written : ++failures;
                         if (ball) ball_ok ? ++written : ++failures;
                         if (!card_ok || !ball_ok) std::fprintf(stderr, "failed: %s\n", stem.c_str());

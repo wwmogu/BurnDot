@@ -9,12 +9,27 @@
 #include "burndot/source.hpp"
 
 namespace ui {
+namespace {
+burndot::PixelChevron pixel_shape(Chevron direction) {
+    return direction == Chevron::Right  ? burndot::PixelChevron::Right
+           : direction == Chevron::Down ? burndot::PixelChevron::Down
+                                        : burndot::PixelChevron::Up;
+}
+}  // namespace
+
+float pixel_chevron_left(Canvas& c, float x, float y, Chevron direction) {
+    auto& rt = *c.target();
+    return static_cast<float>(pixel::chevron_box(rt, pixel_shape(direction), {x, y}).x0) / pixel::scale_of(rt);
+}
+
+float pixel_text_air(Canvas& c) {
+    const float scale = pixel::scale_of(*c.target());
+    return static_cast<float>(2 * pixel::cell_px(scale)) / scale;
+}
+
 void paint_chevron(Canvas& c, float x, float y, Chevron direction, Role color) {
     if (pixel::active()) {
-        const auto shape = direction == Chevron::Right  ? burndot::PixelChevron::Right
-                           : direction == Chevron::Down ? burndot::PixelChevron::Down
-                                                        : burndot::PixelChevron::Up;
-        pixel::draw_chevron(*c.target(), c.brush(color), shape, {x, y});
+        pixel::draw_chevron(*c.target(), c.brush(color), pixel_shape(direction), {x, y});
         return;
     }
     constexpr float half = 3.5f;
@@ -36,12 +51,13 @@ void paint_chevron(Canvas& c, float x, float y, Chevron direction, Role color) {
 
 float paint_chip(Canvas& c, IDWriteFactory* factory, IDWriteTextFormat* font, std::wstring_view label, float x,
                  float mid_y, float limit, Role border, Role ink) {
-    const float w = Canvas::width(factory, font, label) + 10;
+    const float w = c.measure(factory, font, label) + 10;
     if (x + w > limit) return 0;
     if (pixel::active()) {
-        // A DIP larger on every side than the smooth chip (into the gap after it), so that the one-cell
-        // outline and its notched corners keep clear of Chinese labels, which fill the smooth chip's height.
-        pixel::outline(*c.target(), c.brush(border), {x - 1, mid_y - 9, x + w + 1, mid_y + 9});
+        // A DIP wider on each side than the smooth chip (into the gap after it) and 2 DIPs taller above and
+        // below, so that the one-cell outline and its notched corners keep a pixel or more of air round the
+        // text: SimSun's 12 px strike beside it is 11 px tall at 100%.
+        pixel::outline(*c.target(), c.brush(border), {x - 1, mid_y - 10, x + w + 1, mid_y + 10});
     } else {
         const D2D1_RECT_F box{x + 0.5f, mid_y - 8 + 0.5f, x + w - 0.5f, mid_y + 8 - 0.5f};
         c.round(box, theme::skin.metrics.control_radius, border, true);
@@ -70,7 +86,7 @@ void paint_row(Canvas& c, IDWriteFactory* factory, RowFonts font, const burndot:
     const auto name = tr(row.label_key);
     c.aligned(name, font.body, {at(cols.name), top, at(cols.name_end), top + line_h}, ink,
               DWRITE_TEXT_ALIGNMENT_LEADING);
-    float x = at(cols.name) + Canvas::width(factory, font.body, name) + 6;
+    float x = at(cols.name) + c.measure(factory, font.body, name) + 6;
     const float chip_limit = at(cols.name_end);
     auto tag = [&](const char* id, Role border, Role text) {
         const float w = paint_chip(c, factory, font.tag, tr(id), x, mid, chip_limit, border, text);

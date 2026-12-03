@@ -310,12 +310,11 @@ inline bool auto_hide_allowed(bool docked, bool hovering, bool dragging, bool pa
     return docked && !hovering && !dragging && !panel_open;
 }
 
-// opacity_percent is the tucked-ball appearance. Hover, drag, and an open panel stay opaque.
-inline int opacity_for_state(int opacity_percent, bool interactive) {
-    if (interactive) return 100;
-    if (opacity_percent < 40) return 40;
-    if (opacity_percent > 100) return 100;
-    return opacity_percent;
+// The idle opacity (40 to 100) applies to a ball that rests: tucked at an edge, or idle in the open.
+// Interaction (hover, focus, press, drag, an open card or menu) and high contrast keep it opaque.
+inline int ball_opacity(int idle_percent, bool interactive, bool resting) {
+    if (interactive || !resting) return 100;
+    return std::clamp(idle_percent, 40, 100);
 }
 
 inline bool pointer_is_drag(int dx, int dy, int threshold_px = 4) {
