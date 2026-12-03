@@ -4,6 +4,10 @@ All notable changes are listed here, newest first. Costs are estimates.
 
 ## Unreleased
 
+Changed:
+
+- Windows: the small hollow ring at the ball's upper right, the Attention sign, is now a small filled dot in the warning colour, so it no longer looks like a second logo. The ball's tooltip and its name for screen readers now start with the reason, for example "Estimate incomplete: 1 model has no price" or "Some logs were only partly read".
+
 Added:
 
 - Google Antigravity (the app, the IDE and the `agy` CLI) is a new source. BurnDot reads each conversation's plain-text transcript under `~/.gemini/antigravity*` (`ANTIGRAVITY_DATA_DIR` or `--antigravity` to choose another folder) and prices it with the Gemini rows now in the price snapshot. It never opens Antigravity's sign-in file, its conversation databases or anything else in that folder. Settings and the ball's source list gain an Antigravity entry; a `settings.json` saved before keeps its ball sources, so turn Antigravity on there if you want it on the ball.
