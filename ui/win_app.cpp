@@ -1,5 +1,6 @@
 #include "app.hpp"
 #include "burndot/paths.hpp"
+#include "burndot/settings.hpp"
 #include "burndot/version.hpp"
 
 #include <cwchar>
@@ -53,10 +54,18 @@ void theme_ball_tip() {
     SendMessageW(g.ball_tip, TTM_SETTIPTEXTCOLOR, ui::theme::colorref(ui::Role::Ink), 0);
 }
 
-// Windows announced a change of the light or dark app mode. Colours are read per paint, so switching
-// the palette, dropping cached brushes and repainting every window is enough.
-void follow_app_theme() {
-    const bool light = ui::theme::system_prefers_light();
+// The palette the Theme setting asks for. Only Follow system reads the Windows app mode.
+bool theme_wanted_light() {
+    return burndot::theme_is_light(burndot::theme_choice_from_name(g.settings_data.theme),
+                                   ui::theme::system_prefers_light());
+}
+
+}  // namespace
+
+// The Theme setting changed, or Windows announced a change of the light or dark app mode. Colours are
+// read per paint, so switching the palette, dropping cached brushes and repainting every window is enough.
+void apply_theme() {
+    const bool light = theme_wanted_light();
     if (light == ui::theme::light()) return;
     ui::theme::use_light(light);
     theme_menus();
@@ -70,6 +79,8 @@ void follow_app_theme() {
     paint_ball();
     if (g.panel_open) paint_panel();
 }
+
+namespace {
 
 // Sent by a second burndot.exe from the same program folder before it quits.
 UINT show_card_message() {
@@ -96,7 +107,7 @@ LRESULT CALLBACK ball_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
         case WM_SETTINGCHANGE:
             if (message == WM_SETTINGCHANGE && lparam &&
                 std::wcscmp(reinterpret_cast<const wchar_t*>(lparam), L"ImmersiveColorSet") == 0) {
-                follow_app_theme();
+                apply_theme();
                 return 0;
             }
             if (message == WM_SETTINGCHANGE && wparam != SPI_SETWORKAREA) break;
@@ -276,7 +287,9 @@ int run_ui(HINSTANCE instance) {
     enable_dpi_awareness();
     g.dpi = dpi_for_monitor(MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY));
     const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    ui::theme::use_light(ui::theme::system_prefers_light());
+    // Settings are not loaded yet, so the first-run question follows the system; choose_data_dir()
+    // loads the Theme setting and the palette is set again below.
+    ui::theme::use_light(theme_wanted_light());
     if (HMODULE themes = LoadLibraryW(L"uxtheme.dll")) {
         set_app_mode = ui::function_cast<SetPreferredAppMode>(GetProcAddress(themes, MAKEINTRESOURCEA(135)));
         flush_menu_themes = ui::function_cast<FlushMenuThemes>(GetProcAddress(themes, MAKEINTRESOURCEA(136)));
@@ -286,6 +299,8 @@ int run_ui(HINSTANCE instance) {
     InitCommonControlsEx(&controls);
     register_classes();
     choose_data_dir();
+    ui::theme::use_light(theme_wanted_light());
+    theme_menus();
     if (FAILED(
             D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, IID_ID2D1Factory, reinterpret_cast<void**>(&g.d2d)))) {
         message_box(nullptr, trw("graphicsUnavailable"), MB_ICONERROR);

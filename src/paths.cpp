@@ -185,6 +185,8 @@ Settings load_settings(const std::filesystem::path& data_dir, std::string_view d
         settings.ball_sources = value;
     }
     if (yyjson_obj_get(root, "excludeCnHolidays")) settings.exclude_cn_holidays = jbool(root, "excludeCnHolidays");
+    if (const char* theme = jstr(root, "theme")) settings.theme = theme;
+    settings.theme = theme_choice_name(theme_choice_from_name(settings.theme));
     if (ball_face_from_name(settings.ball_face) == BallFace::TodayCost && settings.ball_face != "todayCost") {
         settings.ball_face = "todayCost";
     }
@@ -227,6 +229,7 @@ bool save_settings(const std::filesystem::path& data_dir, const Settings& settin
     if (sources > kAllSourceMask) sources = kAllSourceMask;
     yyjson_mut_obj_add_int(doc, root, "ballSources", sources);
     yyjson_mut_obj_add_bool(doc, root, "excludeCnHolidays", settings.exclude_cn_holidays);
+    yyjson_mut_obj_add_strcpy(doc, root, "theme", theme_choice_name(theme_choice_from_name(settings.theme)));
     size_t length = 0;
     char* written = yyjson_mut_write(doc, YYJSON_WRITE_PRETTY, &length);
     yyjson_mut_doc_free(doc);

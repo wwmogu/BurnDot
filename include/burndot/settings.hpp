@@ -11,6 +11,32 @@
 
 namespace burndot {
 
+// The Theme setting: follow the Windows app mode, or always dark, or always light.
+enum class ThemeChoice { System, Dark, Light };
+
+inline ThemeChoice theme_choice_from_name(std::string_view name) {
+    if (name == "dark") return ThemeChoice::Dark;
+    if (name == "light") return ThemeChoice::Light;
+    return ThemeChoice::System;
+}
+
+inline const char* theme_choice_name(ThemeChoice choice) {
+    switch (choice) {
+        case ThemeChoice::Dark:
+            return "dark";
+        case ThemeChoice::Light:
+            return "light";
+        case ThemeChoice::System:
+            break;
+    }
+    return "system";
+}
+
+// Whether the light palette is used. High contrast still replaces the colours of either palette.
+inline bool theme_is_light(ThemeChoice choice, bool system_prefers_light) {
+    return choice == ThemeChoice::Light || (choice == ThemeChoice::System && system_prefers_light);
+}
+
 struct Settings {
     std::string language = "en";
     std::string cost_mode = "auto";
@@ -29,6 +55,8 @@ struct Settings {
     // A missing key uses every current source.
     int ball_sources = kAllSourceMask;
     bool exclude_cn_holidays = false;
+    // system, dark, or light. A missing key or any other value loads as system.
+    std::string theme = "system";
 };
 
 // Missing file yields defaults and writes nothing.

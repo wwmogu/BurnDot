@@ -56,6 +56,7 @@ bool persist_settings(HWND owner, const burndot::Settings& draft, const std::fil
         burndot::save_settings(g.data_dir, g.settings_data, write_error);
     }
     if (g.settings_data.language != language_before) relabel_documents();
+    apply_theme();
     SetWindowPos(g.ball, z_order(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     if (g.panel) SetWindowPos(g.panel, z_order(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     paint_ball();
