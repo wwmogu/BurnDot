@@ -124,7 +124,7 @@ cmake --build build
 
 - Codex 日志按流式逐行读取，任意大小的日志都会计入，且不会整份读进内存。单行超过 64 MB 时跳过该行并给出警告。其他来源仍会跳过大于 512 MB 的日志。
 - Windows：BurnDot 只从 System32 加载 DLL，放在程序旁边的同名 DLL 不会被加载。这样一来，在 BurnDot 进程里运行的第三方输入法（例如搜狗、QQ、微信、百度输入法）可能找不到自己的辅助 DLL，在设置窗口里可能无法用它打字。微软拼音已验证可用。这是已知问题，如果你遇到了，请反馈。
-- DeepSeek 价格按 2026-12-01 的官方页面；`deepseek-chat`、`deepseek-reasoner` 没有价格，按 $0 并标记。中国节假日表仅含 2026 年。
+- DeepSeek 价格按 2026-12-01 的官方页面；`deepseek-chat`、`deepseek-reasoner` 没有价格，按 $0 并标记。中国节假日表含 2026 年和 2027 年。
 - Antigravity：只读纯文本对话记录，不读会话数据库，也不读旧版本加密的 `.pb` 文件。记录里没有缓存写入数，输出令牌已包含思考令牌（两者都按输出价计费，所以费用不受影响）。带思考档位的模型名（如 `gemini-3.8-flash-high`、`claude-opus-5-5-medium`）按基础模型定价。旧版 `agy` 写的记录不带令牌数，这些步骤不计入。Antigravity 多为订阅制，所以费用是同样的令牌按 Gemini API 价格计算的数。
 - 未验证：读屏软件、各种 DPI 缩放、多显示器混合 DPI、Windows 10、ARM64 等，详见英文 README。
 
