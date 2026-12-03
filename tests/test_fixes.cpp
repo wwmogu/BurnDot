@@ -884,9 +884,8 @@ TEST(plain_log_over_512mb_is_skipped_with_a_warning) {
     CHECK(parsed.records.empty());
     CHECK_EQ(parsed.warnings.size(), 1u);
     if (!parsed.warnings.empty()) {
-        auto warning = parsed.warnings[0];
+        const auto& warning = parsed.warnings[0];
         CHECK(warning.message.find("larger than 512MB") != std::string::npos);
-        burndot::classify_warning(warning);
         CHECK(warning.kind == burndot::WarningKind::Skipped);
     }
     std::filesystem::remove_all(root);

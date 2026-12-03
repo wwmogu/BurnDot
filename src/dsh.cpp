@@ -121,9 +121,10 @@ ParseResult parse_dsh_jsonl(std::string_view text, std::string project, std::str
         YyDoc doc = parse_json(row);
         yyjson_val* root = doc.root();
         if (!root || !yyjson_is_obj(root)) {
-            const char* why =
-                (!closed && line == last_line) ? "Torn last line was skipped" : "Line is not a JSON object";
-            result.warnings.push_back({path, "Line " + std::to_string(line) + ": " + why});
+            const bool torn = !closed && line == last_line;
+            const char* why = torn ? "Torn last line was skipped" : "Line is not a JSON object";
+            result.warnings.push_back(
+                {path, "Line " + std::to_string(line) + ": " + why, torn ? WarningKind::Skipped : WarningKind::Info});
             return;
         }
         const char* type = jstr(root, "type");
@@ -137,7 +138,8 @@ ParseResult parse_dsh_jsonl(std::string_view text, std::string project, std::str
         const bool seq_present = jobj(root, "seq") != nullptr;
         const auto seq_value = jint_key(root, "seq");
         if (seq_present && !seq_value) {
-            result.warnings.push_back({path, "Line " + std::to_string(line) + ": unsupported sequence number"});
+            result.warnings.push_back(
+                {path, "Line " + std::to_string(line) + ": unsupported sequence number", WarningKind::Skipped});
             return;
         }
         const std::int64_t seq = seq_value.value_or(0);
@@ -204,7 +206,8 @@ ParseResult parse_dsh_jsonl(std::string_view text, std::string project, std::str
         if (!usage) return;
         if (saw_inherited_cut && seq <= cut_seq) return;
         if (!object_counts_ok(usage)) {
-            result.warnings.push_back({path, "Line " + std::to_string(line) + ": unsupported token count"});
+            result.warnings.push_back(
+                {path, "Line " + std::to_string(line) + ": unsupported token count", WarningKind::Skipped});
             return;
         }
         UsageRecord record;
@@ -222,7 +225,8 @@ ParseResult parse_dsh_jsonl(std::string_view text, std::string project, std::str
         apply_usage(record, usage);
         const auto counted = billable(record);
         if (!counted) {
-            result.warnings.push_back({path, "Line " + std::to_string(line) + ": token total overflowed"});
+            result.warnings.push_back(
+                {path, "Line " + std::to_string(line) + ": token total overflowed", WarningKind::Skipped});
             return;
         }
         if (*counted == 0) return;
@@ -231,7 +235,7 @@ ParseResult parse_dsh_jsonl(std::string_view text, std::string project, std::str
     });
 
     if (seeded && !saw_inherited_cut) {
-        result.warnings.push_back({path, "Fork log has no session/end-seed marker; skipped"});
+        result.warnings.push_back({path, "Fork log has no session/end-seed marker; skipped", WarningKind::Skipped});
         return result;
     }
     for (const auto& key : order) result.records.push_back(std::move(rows[key].record));

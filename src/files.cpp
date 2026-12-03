@@ -165,6 +165,7 @@ int note_blocked(const std::filesystem::path& path, Source source, std::vector<W
     Warning warning;
     warning.path = path_to_utf8(path);
     warning.message = "Skipped a log with a credential-like name";
+    warning.kind = WarningKind::Skipped;
     warning.source = source;
     warning.source_set = true;
     warnings.push_back(std::move(warning));
@@ -210,7 +211,7 @@ void walk_files(const std::filesystem::path& root, const Source source, std::vec
     HANDLE handle = FindFirstFileExW(pattern.c_str(), FindExInfoBasic, &data, FindExSearchNameMatch, nullptr,
                                      FIND_FIRST_EX_LARGE_FETCH);
     if (handle == INVALID_HANDLE_VALUE) {
-        warnings.push_back({path_to_utf8(root), "Could not read directory"});
+        warnings.push_back({path_to_utf8(root), "Could not read directory", WarningKind::Info});
         return;
     }
     do {
@@ -247,7 +248,7 @@ void walk_files(const std::filesystem::path& root, const Source source, std::vec
                 std::vector<Warning>& warnings, const std::string& project, int depth, int& blocked, WalkTick* tick) {
     DIR* directory = opendir(root.c_str());
     if (!directory) {
-        warnings.push_back({path_to_utf8(root), "Could not read directory"});
+        warnings.push_back({path_to_utf8(root), "Could not read directory", WarningKind::Info});
         return;
     }
     while (dirent* entry = readdir(directory)) {
@@ -510,7 +511,7 @@ int collect_pi(const std::filesystem::path& root, std::vector<LogFile>& out, std
     for (std::filesystem::recursive_directory_iterator it(root, options, error), end; it != end; it.increment(error)) {
         tick_walk(tick);
         if (error) {
-            warnings.push_back({path_to_utf8(root), "Could not list a Pi session directory"});
+            warnings.push_back({path_to_utf8(root), "Could not list a Pi session directory", WarningKind::Info});
             error.clear();
             continue;
         }
@@ -595,7 +596,7 @@ int consider_dsh_dir(const std::filesystem::path& dir, std::vector<LogFile>& out
     if (found.empty()) {
         if (blocked > 0) return blocked;
         if (session_dir) {
-            warnings.push_back({path_to_utf8(dir), "No jsonl session log"});
+            warnings.push_back({path_to_utf8(dir), "No jsonl session log", WarningKind::Info});
             return 1;
         }
         return 0;
@@ -860,7 +861,6 @@ DiscoverResult discover_logs(const DiscoverOptions& options) {
     }
     std::sort(result.files.begin(), result.files.end(),
               [](const LogFile& a, const LogFile& b) { return generic_utf8(a.path) < generic_utf8(b.path); });
-    for (auto& warning : result.warnings) classify_warning(warning);
     return result;
 }
 
@@ -871,7 +871,7 @@ ParseResult parse_log_file(const LogFile& file, std::uintmax_t offset) {
     const bool compressed = ends_with(name, ".jsonl.zst") || ends_with(name, ".jsonl.zstd");
     if (offset > 0 && compressed) {
         result.rejected_tail = true;
-        result.warnings.push_back({shown, "Tail is not on a line boundary"});
+        result.warnings.push_back({shown, "Tail is not on a line boundary", WarningKind::Info});
         return result;
     }
     std::string error;
@@ -879,24 +879,26 @@ ParseResult parse_log_file(const LogFile& file, std::uintmax_t offset) {
     std::string bytes = read_file_bytes(file.path, offset, rejected, error);
     if (rejected) {
         result.rejected_tail = true;
-        result.warnings.push_back({shown, error});
+        result.warnings.push_back({shown, error, WarningKind::Info});
         return result;
     }
     if (!error.empty()) {
         result.unread = true;
-        result.warnings.push_back({shown, error});
+        result.warnings.push_back({shown, error, WarningKind::Skipped});
         return result;
     }
     if (compressed) {
         const ZstdResult decoded = decompress_zstd(bytes);
         if (!decoded.ok) {
             result.unread = true;
-            result.warnings.push_back({shown, "Could not decompress zstd log: " + decoded.error});
+            result.warnings.push_back({shown, "Could not decompress zstd log: " + decoded.error, WarningKind::Skipped});
             return result;
         }
         if (decoded.dropped_bytes > 0) {
-            result.warnings.push_back({shown, "zstd frame ended early; dropped " +
-                                                  std::to_string(decoded.dropped_bytes) + " compressed bytes"});
+            result.warnings.push_back(
+                {shown,
+                 "zstd frame ended early; dropped " + std::to_string(decoded.dropped_bytes) + " compressed bytes",
+                 WarningKind::Partial});
         }
         bytes = decoded.text;
     }
@@ -915,7 +917,6 @@ ParseResult parse_log_file(const LogFile& file, std::uintmax_t offset) {
         parsed.warnings.insert(parsed.warnings.begin(), result.warnings.begin(), result.warnings.end());
     }
     for (auto& warning : parsed.warnings) {
-        classify_warning(warning);
         if (!warning.source_set) {
             warning.source = file.source;
             warning.source_set = true;

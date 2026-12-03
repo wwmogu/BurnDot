@@ -188,8 +188,10 @@ std::vector<UsageRecord> dedup_codex(std::vector<UsageRecord> records, std::vect
         auto& child = sessions[id];
         auto parent_events = full_history.find(parent->second);
         if (parent_events == full_history.end()) {
-            warnings.push_back({"", "Codex session " + id + " is a fork of " + parent->second +
-                                        ", which was not found. Replayed parent usage may be counted twice."});
+            warnings.push_back({"",
+                                "Codex session " + id + " is a fork of " + parent->second +
+                                    ", which was not found. Replayed parent usage may be counted twice.",
+                                WarningKind::Info});
             continue;
         }
         // The copied history is the child's first rows, re-stamped with the fork time. It matches a run of the
@@ -225,7 +227,8 @@ std::vector<UsageRecord> dedup_codex(std::vector<UsageRecord> records, std::vect
                 {"",
                  "Codex session " + id +
                      " records a parent fork, but its copied history could not be aligned. Counted all of its usage; "
-                     "replayed parent usage may be counted twice."});
+                     "replayed parent usage may be counted twice.",
+                 WarningKind::Info});
         }
         child.swap(kept);
     }
@@ -359,12 +362,14 @@ ParseResult parse_codex_jsonl(std::string_view text, std::string path, std::int6
         if (!usage && compaction) usage = usage_payload(root);
         RawUsage raw = read_usage(usage);
         if (raw.bad) {
-            result.warnings.push_back({path, "Line " + std::to_string(line_no) + ": unsupported token count"});
+            result.warnings.push_back(
+                {path, "Line " + std::to_string(line_no) + ": unsupported token count", WarningKind::Skipped});
             return;
         }
         std::int64_t summed = 0;
         if (!checked_add(summed, raw.input) || !checked_add(summed, raw.cached) || !checked_add(summed, raw.output)) {
-            result.warnings.push_back({path, "Line " + std::to_string(line_no) + ": token total overflowed"});
+            result.warnings.push_back(
+                {path, "Line " + std::to_string(line_no) + ": token total overflowed", WarningKind::Skipped});
             return;
         }
         if (!raw.any) return;
@@ -401,7 +406,8 @@ ParseResult parse_codex_jsonl(std::string_view text, std::string path, std::int6
         result.records.push_back(std::move(record));
     }
     if (bad_lines > 0) {
-        result.warnings.push_back({path, "Skipped " + std::to_string(bad_lines) + " unreadable JSON lines"});
+        result.warnings.push_back(
+            {path, "Skipped " + std::to_string(bad_lines) + " unreadable JSON lines", WarningKind::Skipped});
     }
     return result;
 }

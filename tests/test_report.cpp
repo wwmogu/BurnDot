@@ -281,7 +281,8 @@ TEST(diagnose_uses_crlf_and_the_problem_report_is_scrubbed) {
     scan.sources[0].parse_ms = 4.0;
     scan.searched.push_back({burndot::Source::Claude, "/home/alice/.claude/projects", true, 3});
     burndot::Warning warning{"/home/alice/.claude/projects/chat.jsonl",
-                                "alice said: please keep this transcript of the conversation"};
+                             "alice said: please keep this transcript of the conversation",
+                             burndot::WarningKind::Info};
     const std::string diagnose = burndot::format_diagnose(scan, {warning}, "en");
     CHECK(!diagnose.empty());
     CHECK(diagnose.find("\r\n") != std::string::npos);
@@ -377,38 +378,13 @@ TEST(saved_icon_face_loads_as_today_cost) {
     std::filesystem::remove_all(root);
 }
 
-TEST(warning_kinds_split_partial_cache_and_skipped) {
-    burndot::Warning torn;
-    torn.message = "A truncated zstd frame was dropped after the prefix";
-    burndot::classify_warning(torn);
-    CHECK(torn.kind == burndot::WarningKind::Partial);
-    burndot::Warning early;
-    early.message = "The log ended early";
-    burndot::classify_warning(early);
-    CHECK(early.kind == burndot::WarningKind::Partial);
-    burndot::Warning skipped_line;
-    skipped_line.message = "Torn last line was skipped";
-    burndot::classify_warning(skipped_line);
-    CHECK(skipped_line.kind == burndot::WarningKind::Skipped);
-    burndot::Warning cache;
-    cache.message = "Could not write the usage cache";
-    burndot::classify_warning(cache);
-    CHECK(cache.kind == burndot::WarningKind::Cache);
-    burndot::Warning folder;
-    folder.message = "Could not create the cache folder";
-    burndot::classify_warning(folder);
-    CHECK(folder.kind == burndot::WarningKind::Cache);
-    burndot::Warning unreadable;
-    unreadable.message = "Could not read file";
-    burndot::classify_warning(unreadable);
-    CHECK(unreadable.kind == burndot::WarningKind::Skipped);
+TEST(a_scan_exception_is_a_failed_warning) {
     burndot::ScanStats scan;
     std::vector<burndot::Warning> warnings;
     burndot::note_scan_exception(scan, warnings, "boom");
     CHECK(scan.failed);
     CHECK_EQ(warnings.size(), 1u);
     CHECK(warnings[0].kind == burndot::WarningKind::Failed);
-    CHECK(warnings[0].kind_set);
 }
 
 TEST(source_status_and_diagnose_name_unpriced_models) {

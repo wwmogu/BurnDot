@@ -47,7 +47,6 @@ TEST(deepseek_is_always_an_estimate_and_a_torn_log_is_partial) {
     burndot::Warning torn;
     torn.message = "dropped trailing frame";
     torn.kind = burndot::WarningKind::Partial;
-    torn.kind_set = true;
     torn.source = burndot::Source::Claude;
     torn.source_set = true;
     input.warnings.push_back(torn);
@@ -103,7 +102,6 @@ TEST(a_cache_warning_is_not_counted_as_a_skipped_log) {
     burndot::Warning cache;
     cache.message = "Could not write the usage cache";
     cache.kind = burndot::WarningKind::Cache;
-    cache.kind_set = true;
     input.warnings.push_back(cache);
     const auto model = burndot::build_panel_model(input);
     for (const auto& notice : model.notices) CHECK(notice.kind != burndot::NoticeKind::SkippedLogs);
