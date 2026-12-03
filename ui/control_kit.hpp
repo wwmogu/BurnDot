@@ -10,6 +10,8 @@
 // - Every focusable control is reached with Tab and Shift+Tab, operated with the keys in
 //   burndot::kit_key, and shows a focus ring in the Focus role.
 // - High contrast draws with the system colours (theme::color) and 2 px lines.
+// - The pixel style draws its text with the card's pixel fonts (PixelText), falling back to the system
+//   font for a string they cannot draw.
 //
 // The kit decides nothing about Settings: the host lays the controls out, applies the events it gets
 // back, and sets the new values on the controls.
@@ -109,7 +111,9 @@ public:
     // Where a control is on the page now (scrolled), for anchoring its popup list.
     DipRect on_page(const Control&) const;
 
-    void paint(ID2D1RenderTarget&, const Fonts&) const;
+    // `pixel_text`: the window's pixel text, used while the skin draws in the pixel style (null: system
+    // fonts only); `chinese`: the interface language is Chinese.
+    void paint(ID2D1RenderTarget&, const Fonts&, PixelText* pixel_text = nullptr, bool chinese = false) const;
     std::vector<AccessItem> access() const;
 
     // The scroll bar's box, or an empty rect when nothing scrolls.

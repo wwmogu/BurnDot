@@ -754,12 +754,13 @@ ui::kit::Page kit_page(const char* language) {
 }
 
 // Draws the page in the window's surface colour with a divider right of the navigation list.
-void paint_kit(ID2D1RenderTarget& rt, const ui::kit::Page& page, const ui::kit::Fonts& fonts) {
+void paint_kit(ID2D1RenderTarget& rt, const ui::kit::Page& page, const ui::kit::Fonts& fonts,
+               ui::PixelText& pixel_text, bool chinese) {
     ui::Canvas c(&rt);
     c.fill(D2D1::RectF(0, 0, kKitWidth, kKitHeight), ui::Role::Surface);
     c.fill(D2D1::RectF(167, 0, 168, kKitHeight), ui::Role::Border);
     c.fill(D2D1::RectF(168, kKitHeight - 56, kKitWidth, kKitHeight - 55), ui::Role::Border);
-    page.paint(rt, fonts);
+    page.paint(rt, fonts, &pixel_text, chinese);
 }
 
 const char* access_role_name(long role) {
@@ -836,7 +837,10 @@ int kit_pass(Renderer& renderer, const std::filesystem::path& out_dir, int& writ
                                                  "-" + std::to_string(dpi * 100 / 96) + skin_part +
                                                  (light ? "-light" : "-dark");
                         const bool ok = renderer.shoot(out_dir / (stem + ".png"), kKitWidth, kKitHeight, dpi,
-                                                       [&](ID2D1RenderTarget& target) { paint_kit(target, page, fonts); });
+                                                       [&](ID2D1RenderTarget& target) {
+                                                           paint_kit(target, page, fonts, renderer.pixel_text,
+                                                                     std::string_view(language) == "zh");
+                                                       });
                         ok ? ++written : ++failures;
                         if (!ok) std::fprintf(stderr, "failed: %s\n", stem.c_str());
                     }

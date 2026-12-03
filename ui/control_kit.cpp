@@ -60,7 +60,7 @@ void knob(Canvas& c, D2D1_POINT_2F center, float diameter, Role role) {
         c.target()->FillEllipse(D2D1::Ellipse(center, h, h), c.brush(role));
 }
 
-// Text goes through here, so that the pixel style can draw it with its own fonts in one place.
+// Every label goes through here; the Canvas draws it with the pixel fonts when the page has them.
 void text(Canvas& c, std::wstring_view label, IDWriteTextFormat* font, D2D1_RECT_F r, Role role,
           DWRITE_TEXT_ALIGNMENT align = DWRITE_TEXT_ALIGNMENT_LEADING) {
     if (!font || label.empty()) return;
@@ -511,8 +511,8 @@ void paint_focus(Canvas& c, D2D1_RECT_F r) {
 }
 }  // namespace
 
-void Page::paint(ID2D1RenderTarget& rt, const Fonts& fonts) const {
-    Canvas c(&rt);
+void Page::paint(ID2D1RenderTarget& rt, const Fonts& fonts, PixelText* pixel_text, bool chinese) const {
+    Canvas c(&rt, pixel::active() ? pixel_text : nullptr, chinese);
     const auto draw = [&](const Control& ctl) {
         const DipRect at = on_page(ctl);
         const auto r = rf(at);
