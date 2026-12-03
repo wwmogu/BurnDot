@@ -653,6 +653,26 @@ int example_skin_pass(Renderer& renderer, const std::filesystem::path& out_dir, 
     return failures;
 }
 
+// Pixel text made and released again and again, as the app does when its device resources are lost, must
+// not hold on to GDI objects (a font or bitmap still selected into its DC is not deleted). Returns the
+// failures.
+int pixel_text_release_pass() {
+    const auto cycle = [] {
+        ui::PixelText text;
+        for (const float scale : {1.f, 1.5f, 2.f})
+            (void)text.prepare(L"\x4ECA\x5929 Today", burndot::PixelTextRole::Body, scale, true);
+        text.release();
+    };
+    cycle();  // anything GDI keeps after the first use stays put
+    const DWORD before = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
+    for (int i = 0; i < 20; ++i) cycle();
+    const DWORD after = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
+    if (after <= before) return 0;
+    std::fprintf(stderr, "failed: pixel text kept %lu GDI objects over 20 releases\n",
+                 static_cast<unsigned long>(after - before));
+    return 1;
+}
+
 // ---- The Settings control kit (ui/control_kit.*) ----
 //
 // A sample Settings page with every control of the kit, drawn through the kit's own painter, as
@@ -994,6 +1014,7 @@ int wmain(int argc, wchar_t** argv) {
         failures += example_skin_pass(renderer, out_dir, written);
         failures += kit_pass(renderer, out_dir, written);
     }
+    failures += pixel_text_release_pass();
     CoUninitialize();
     std::printf("%d PNG files written, %d failed\n", written, failures);
     return failures == 0 ? 0 : 1;

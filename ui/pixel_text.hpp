@@ -118,6 +118,7 @@ private:
     HDC dc_ = nullptr;
     HBITMAP bitmap_ = nullptr;
     HGDIOBJ old_bitmap_ = nullptr;
+    HGDIOBJ old_font_ = nullptr;  // the DC's own font, selected back before the fonts are deleted
     std::uint32_t* bits_ = nullptr;
     int bits_width_ = 0, bits_height_ = 0;
     std::vector<int> strikes_;
