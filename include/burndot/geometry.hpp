@@ -186,6 +186,23 @@ inline BallSpot clamp_ball(WorkArea work, int x, int y, int size) {
     return spot;
 }
 
+// Whole-monitor rectangles of the monitors other than the one the ball is on.
+using MonitorRects = std::vector<WorkArea>;
+
+// True when half-hiding the ball at `spot` would put its hidden half on another monitor, where it
+// stays visible. Such an edge is shared with that monitor and is not a dock edge.
+inline bool hidden_half_reaches_other_monitor(WorkArea work, const BallSpot& spot, int size,
+                                              const MonitorRects& others) {
+    if (size < 1) size = 1;
+    const BallSpot hidden = half_hide_ball(work, spot, size);
+    for (const auto& other : others) {
+        if (hidden.x < other.right && hidden.x + size > other.left && hidden.y < other.bottom &&
+            hidden.y + size > other.top)
+            return true;
+    }
+    return false;
+}
+
 inline BallSpot dock_to(WorkArea work, int x, int y, int size, ScreenEdge edge) {
     if (size < 1) size = 1;
     BallSpot spot;
@@ -206,9 +223,11 @@ inline BallSpot dock_to(WorkArea work, int x, int y, int size, ScreenEdge edge) 
     return spot;
 }
 
-// Nearest of the left, right, and top edges inside the threshold. The bottom edge is not a dock.
+// Nearest of the left, right, and top edges inside the threshold. The bottom edge is not a dock,
+// and neither is an edge shared with another monitor in `others`.
 // An equal gap keeps the earlier side, so a corner stays on the left or right.
-inline bool nearest_dock_edge(WorkArea work, int x, int y, int size, int threshold_px, ScreenEdge& edge) {
+inline bool nearest_dock_edge(WorkArea work, int x, int y, int size, int threshold_px, ScreenEdge& edge,
+                              const MonitorRects& others = {}) {
     if (size < 1) size = 1;
     if (threshold_px < 0) threshold_px = 0;
     const int gaps[] = {x - work.left, work.right - (x + size), y - work.top};
@@ -217,6 +236,9 @@ inline bool nearest_dock_edge(WorkArea work, int x, int y, int size, int thresho
     int best = threshold_px + 1;
     for (int i = 0; i < 3; ++i) {
         if (gaps[i] > threshold_px || gaps[i] >= best) continue;
+        if (!others.empty() &&
+            hidden_half_reaches_other_monitor(work, dock_to(work, x, y, size, edges[i]), size, others))
+            continue;
         best = gaps[i];
         edge = edges[i];
         found = true;
@@ -226,12 +248,13 @@ inline bool nearest_dock_edge(WorkArea work, int x, int y, int size, int thresho
 
 // After a drag, stay put unless the clamped ball is within threshold_px of a side.
 // Snapping waits until still_ms reaches dwell_ms. Dragging itself never calls this.
-inline RestPlan plan_rest(WorkArea work, int x, int y, int size, int still_ms, int threshold_px = kSnapThresholdPx,
-                          int dwell_ms = kSnapDwellMs) {
+// `others` are the other monitors; an edge shared with one of them is never a snap target.
+inline RestPlan plan_rest(WorkArea work, const MonitorRects& others, int x, int y, int size, int still_ms,
+                          int threshold_px = kSnapThresholdPx, int dwell_ms = kSnapDwellMs) {
     const BallSpot free = clamp_ball(work, x, y, size);
     RestPlan plan;
     ScreenEdge edge = ScreenEdge::Right;
-    if (!nearest_dock_edge(work, free.x, free.y, size, threshold_px, edge)) {
+    if (!nearest_dock_edge(work, free.x, free.y, size, threshold_px, edge, others)) {
         plan.action = RestAction::Stay;
         plan.spot = free;
         return plan;
@@ -248,13 +271,36 @@ inline RestPlan plan_rest(WorkArea work, int x, int y, int size, int still_ms, i
     return plan;
 }
 
+inline RestPlan plan_rest(WorkArea work, int x, int y, int size, int still_ms, int threshold_px = kSnapThresholdPx,
+                          int dwell_ms = kSnapDwellMs) {
+    return plan_rest(work, MonitorRects{}, x, y, size, still_ms, threshold_px, dwell_ms);
+}
+
 // Restore a saved point. Clamp it into the work area. Dock only when that
 // clamped point is already inside the snap threshold.
-inline BallSpot restore_ball(WorkArea work, int saved_x, int saved_y, int size, int threshold_px = kSnapThresholdPx) {
+// A spot saved on an edge that is now shared with another monitor comes back undocked.
+inline BallSpot restore_ball(WorkArea work, const MonitorRects& others, int saved_x, int saved_y, int size,
+                             int threshold_px = kSnapThresholdPx) {
     const BallSpot free = clamp_ball(work, saved_x, saved_y, size);
     ScreenEdge edge = ScreenEdge::Right;
-    if (!nearest_dock_edge(work, free.x, free.y, size, threshold_px, edge)) return free;
+    if (!nearest_dock_edge(work, free.x, free.y, size, threshold_px, edge, others)) return free;
     return dock_to(work, free.x, free.y, size, edge);
+}
+
+inline BallSpot restore_ball(WorkArea work, int saved_x, int saved_y, int size, int threshold_px = kSnapThresholdPx) {
+    return restore_ball(work, MonitorRects{}, saved_x, saved_y, size, threshold_px);
+}
+
+// The first-run and "Reset position" spot on the right edge. If that edge is shared with another
+// monitor, the left edge; if both are, the same spot on the right, undocked so it never half-hides.
+inline BallSpot default_ball(WorkArea work, const MonitorRects& others, int size) {
+    const BallSpot right = default_ball(work, size);
+    if (!hidden_half_reaches_other_monitor(work, right, size, others)) return right;
+    const BallSpot left = dock_to(work, right.x, right.y, size, ScreenEdge::Left);
+    if (!hidden_half_reaches_other_monitor(work, left, size, others)) return left;
+    BallSpot free = right;
+    free.docked = false;
+    return free;
 }
 
 inline bool auto_hide_allowed(bool docked, bool hovering, bool dragging, bool panel_open) {

@@ -282,3 +282,58 @@ TEST(pick_monitor_uses_the_saved_point_and_filter_zones_prefers_prefixes) {
     CHECK_EQ(all[0], "System (follows Windows)");
     CHECK_EQ(all.size(), names.size());
 }
+
+TEST(an_edge_shared_with_another_monitor_is_not_a_dock) {
+    const burndot::WorkArea main{0, 0, 1920, 1040};
+    const burndot::MonitorRects left_neighbor{{-1920, 0, 0, 1080}};
+    const int size = 64;
+    // Near the shared left edge: no snap, the ball stays where it was dropped.
+    const auto shared = burndot::plan_rest(main, left_neighbor, 10, 400, size, burndot::kSnapDwellMs);
+    CHECK(shared.action == burndot::RestAction::Stay);
+    CHECK(!shared.spot.docked);
+    CHECK_EQ(shared.spot.x, 10);
+    // The outer right edge still docks, and so does the top edge in the shared left corner.
+    const auto outer = burndot::plan_rest(main, left_neighbor, 1920 - size - 10, 400, size, burndot::kSnapDwellMs);
+    CHECK(outer.action == burndot::RestAction::Snap);
+    CHECK(outer.spot.edge == burndot::ScreenEdge::Right);
+    const auto corner = burndot::plan_rest(main, left_neighbor, 5, 20, size, burndot::kSnapDwellMs);
+    CHECK(corner.action == burndot::RestAction::Snap);
+    CHECK(corner.spot.edge == burndot::ScreenEdge::Top);
+    // Without other monitors nothing changes.
+    const auto alone = burndot::plan_rest(main, 10, 400, size, burndot::kSnapDwellMs);
+    CHECK(alone.action == burndot::RestAction::Snap);
+    CHECK(alone.spot.edge == burndot::ScreenEdge::Left);
+}
+
+TEST(a_shorter_neighbor_blocks_only_the_part_of_the_edge_it_touches) {
+    const burndot::WorkArea main{0, 0, 1920, 1040};
+    const burndot::MonitorRects upper_left{{-1280, 0, 0, 500}};
+    const int size = 64;
+    const auto blocked = burndot::plan_rest(main, upper_left, 10, 100, size, burndot::kSnapDwellMs);
+    CHECK(blocked.action == burndot::RestAction::Stay);
+    const auto free = burndot::plan_rest(main, upper_left, 10, 700, size, burndot::kSnapDwellMs);
+    CHECK(free.action == burndot::RestAction::Snap);
+    CHECK(free.spot.edge == burndot::ScreenEdge::Left);
+    CHECK(!burndot::hidden_half_reaches_other_monitor(main, free.spot, size, upper_left));
+}
+
+TEST(restore_and_default_avoid_a_shared_edge) {
+    const burndot::WorkArea main{0, 0, 1920, 1040};
+    const int size = 64;
+    const burndot::MonitorRects left_neighbor{{-1920, 0, 0, 1080}};
+    const auto restored = burndot::restore_ball(main, left_neighbor, 0, 400, size);
+    CHECK(!restored.docked);
+    CHECK(burndot::restore_ball(main, 0, 400, size).docked);
+
+    const burndot::MonitorRects right_neighbor{{1920, 0, 3840, 1080}};
+    const auto moved = burndot::default_ball(main, right_neighbor, size);
+    CHECK(moved.docked);
+    CHECK(moved.edge == burndot::ScreenEdge::Left);
+    CHECK_EQ(moved.x, 0);
+
+    const burndot::MonitorRects both{{-1920, 0, 0, 1080}, {1920, 0, 3840, 1080}};
+    const auto boxed = burndot::default_ball(main, both, size);
+    CHECK(!boxed.docked);
+    CHECK_EQ(boxed.x, burndot::default_ball(main, size).x);
+    CHECK_EQ(boxed.y, burndot::default_ball(main, size).y);
+}

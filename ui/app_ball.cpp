@@ -44,14 +44,37 @@ void apply_ball(const burndot::BallStep& step) {
 
 void show_ball_fully() { apply_ball(burndot::show_requested(g.ball_state, ball_input())); }
 
+namespace {
+struct OtherMonitors {
+    HMONITOR current;
+    burndot::MonitorRects rects;
+};
+BOOL CALLBACK collect_other_monitor(HMONITOR monitor, HDC, LPRECT, LPARAM param) {
+    auto* others = reinterpret_cast<OtherMonitors*>(param);
+    if (monitor == others->current) return TRUE;
+    MONITORINFO info{};
+    info.cbSize = sizeof(info);
+    if (GetMonitorInfoW(monitor, &info))
+        others->rects.push_back({info.rcMonitor.left, info.rcMonitor.top, info.rcMonitor.right, info.rcMonitor.bottom});
+    return TRUE;
+}
+}  // namespace
+
+burndot::MonitorRects other_monitors(HMONITOR current) {
+    OtherMonitors others{current, {}};
+    EnumDisplayMonitors(nullptr, nullptr, collect_other_monitor, reinterpret_cast<LPARAM>(&others));
+    return others.rects;
+}
+
 void release_ball() {
     if (!g.ball) return;
     POINT cursor{};
     GetCursorPos(&cursor);
-    const auto work = work_of(MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST));
+    const HMONITOR monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
+    const auto work = work_of(monitor);
     RECT window{};
     GetWindowRect(g.ball, &window);
-    const auto plan = burndot::plan_rest(work, window.left, window.top, ball_size_px(), 0);
+    const auto plan = burndot::plan_rest(work, other_monitors(monitor), window.left, window.top, ball_size_px(), 0);
     apply_ball(burndot::drag_ended(g.ball_state, plan));
 }
 
@@ -66,8 +89,10 @@ void end_dwell() {
     if (!g.ball) return;
     RECT window{};
     GetWindowRect(g.ball, &window);
-    const auto work = work_of(MonitorFromWindow(g.ball, MONITOR_DEFAULTTONEAREST));
-    const auto plan = burndot::plan_rest(work, window.left, window.top, ball_size_px(), burndot::kSnapDwellMs);
+    const HMONITOR monitor = MonitorFromWindow(g.ball, MONITOR_DEFAULTTONEAREST);
+    const auto work = work_of(monitor);
+    const auto plan = burndot::plan_rest(work, other_monitors(monitor), window.left, window.top, ball_size_px(),
+                                         burndot::kSnapDwellMs);
     apply_ball(burndot::dwell_elapsed(g.ball_state, ball_input(), plan));
 }
 
@@ -88,8 +113,9 @@ void remember_position() {
 }
 
 void reset_position() {
-    const auto work = work_of(monitor_for_ball());
-    apply_ball(burndot::position_reset(g.ball_state, ball_input(), burndot::default_ball(work, ball_size_px())));
+    const HMONITOR monitor = monitor_for_ball();
+    const auto home = burndot::default_ball(work_of(monitor), other_monitors(monitor), ball_size_px());
+    apply_ball(burndot::position_reset(g.ball_state, ball_input(), home));
 }
 
 struct MonitorPick {
@@ -118,9 +144,10 @@ burndot::BallSpot place_ball_from_settings() {
     g.dpi = dpi_for_monitor(monitor);
     const auto work = work_of(monitor);
     const int size = ball_size_px();
+    const auto others = other_monitors(monitor);
     if (g.settings_data.ball_x && g.settings_data.ball_y)
-        return burndot::restore_ball(work, *g.settings_data.ball_x, *g.settings_data.ball_y, size);
-    return burndot::default_ball(work, size);
+        return burndot::restore_ball(work, others, *g.settings_data.ball_x, *g.settings_data.ball_y, size);
+    return burndot::default_ball(work, others, size);
 }
 void follow_monitors() {
     if (!g.ball) return;
