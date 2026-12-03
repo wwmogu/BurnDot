@@ -250,7 +250,7 @@ void SettingsWindow::build_sources(int& y) {
                                      : burndot::source_health(*scan, {}, spec.id);
         std::wstring state = label(burndot::source_health_key(health));
         if (health == burndot::SourceHealth::Ok || health == burndot::SourceHealth::Partial)
-            state += L" \u00b7 " + fill(label("filesCount"), L"{n}", std::to_wstring(row.files));
+            state += L" \u00b7 " + widen(burndot::tr_count(settings->language, "filesCount", row.files));
         kit::Caption word{{kLeft + 184, y, kRight - 72 - kLeft - 184, kRow}, state};
         word.role = health == burndot::SourceHealth::Ok        ? Role::Success
                     : health == burndot::SourceHealth::Failed  ? Role::Error
@@ -278,8 +278,9 @@ void SettingsWindow::build_sources(int& y) {
             for (const auto& dir : scan->searched) {
                 if (dir.source != spec.id) continue;
                 std::wstring where = shorten_path(widen(home_relative(dir.path, scan->home)));
-                where += L" \u00b7 " + (dir.exists ? fill(label("filesCount"), L"{n}", std::to_wstring(dir.files))
-                                             : label("healthFolderMissing"));
+                where +=
+                    L" \u00b7 " + (dir.exists ? widen(burndot::tr_count(settings->language, "filesCount", dir.files))
+                                              : label("healthFolderMissing"));
                 page.captions.push_back({{inner, y, width, 20}, where, true});
                 y += 22;
             }

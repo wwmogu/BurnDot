@@ -54,10 +54,7 @@ std::wstring notice_text(const burndot::PanelNotice& n, std::string_view lang) {
         case K::NotSaving:
             break;
     }
-    auto text = widen(burndot::tr(lang, id));
-    const auto i = text.find(L"{n}");
-    if (i != std::wstring::npos) text.replace(i, 3, std::to_wstring(n.count));
-    return text;
+    return widen(burndot::tr_count(lang, id, n.count));
 }
 // The size of the icon font (ui::create_text_formats): its glyphs are about this many DIPs across, and
 // the pixel style draws its icons near that size.
