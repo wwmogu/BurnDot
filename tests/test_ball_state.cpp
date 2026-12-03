@@ -78,14 +78,15 @@ TEST(pointer_left_arms_the_hide_timer) {
     CHECK(burndot::pointer_left(state, idle_at(state)).effects.hide_timer == TimerOp::Start);
 }
 
-TEST(no_hide_timer_while_hovering_dragging_panel_or_dialog) {
+TEST(no_hide_timer_while_hovering_dragging_panel_dialog_or_menu) {
     const auto state = docked_right();
-    for (int blocker = 0; blocker < 4; ++blocker) {
+    for (int blocker = 0; blocker < 5; ++blocker) {
         auto input = idle_at(state);
         input.hovering = blocker == 0;
         input.dragging = blocker == 1;
         input.panel_open = blocker == 2;
         input.dialog_open = blocker == 3;
+        input.menu_open = blocker == 4;
         CHECK(burndot::pointer_left(state, input).effects.hide_timer == TimerOp::Stop);
     }
 }
@@ -150,12 +151,20 @@ TEST(hide_elapsed_does_nothing_when_not_docked) {
     CHECK(step.effects.anim_timer == TimerOp::Keep);
 }
 
-TEST(hide_elapsed_with_an_open_dialog_still_hides) {
-    // Kept as is: the dialog only blocks arming the timer, not a timer that is already running.
+TEST(hide_elapsed_does_nothing_while_a_dialog_or_the_menu_is_open) {
+    // A timer armed before the dialog or menu opened must not hide the ball under it.
     const auto state = docked_right();
-    auto input = idle_at(state);
-    input.dialog_open = true;
-    CHECK(burndot::hide_elapsed(state, input, hide_spot(state)).state.animating);
+    for (int blocker = 0; blocker < 2; ++blocker) {
+        auto input = idle_at(state);
+        input.dialog_open = blocker == 0;
+        input.menu_open = blocker == 1;
+        const auto step = burndot::hide_elapsed(state, input, hide_spot(state));
+        CHECK(!step.state.animating);
+        CHECK(!step.state.hidden);
+        CHECK(step.effects.hide_timer == TimerOp::Stop);
+        CHECK(step.effects.anim_timer == TimerOp::Keep);
+        CHECK(!step.effects.move);
+    }
 }
 
 TEST(hide_without_animation_jumps_and_does_not_save) {
@@ -380,6 +389,19 @@ TEST(panel_close_repaints_and_arms_hiding) {
     const auto step = burndot::panel_closed(state, idle_at(state));
     CHECK(step.effects.repaint);
     CHECK(step.effects.hide_timer == TimerOp::Start);
+}
+
+TEST(menu_close_rearms_the_hide_timer) {
+    // The window layer reports a closed context menu through dialog_closed with menu_open false.
+    const auto state = docked_right();
+    auto open = idle_at(state);
+    open.menu_open = true;
+    CHECK(burndot::pointer_left(state, open).effects.hide_timer == TimerOp::Stop);
+    const auto closed = burndot::dialog_closed(state, idle_at(state));
+    CHECK(closed.effects.hide_timer == TimerOp::Start);
+    const auto hidden = burndot::hide_elapsed(closed.state, idle_at(state), hide_spot(state));
+    CHECK(hidden.state.animating);
+    CHECK(hidden.state.anim_hide);
 }
 
 TEST(dialog_close_rearms_only_without_the_panel) {

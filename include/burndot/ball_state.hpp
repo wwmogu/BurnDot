@@ -34,6 +34,7 @@ struct BallInput {
     bool dragging = false;     // the ball is being dragged
     bool panel_open = false;   // the card is open
     bool dialog_open = false;  // the Settings or folder-choice dialog is open
+    bool menu_open = false;    // the ball's or the tray's context menu is open
     bool animate = true;       // client-area animation is on; off jumps straight to the end
     int window_x = 0;          // where the ball window is now
     int window_y = 0;
@@ -79,6 +80,7 @@ BallStep drag_ended(const BallState& state, const RestPlan& plan);
 BallStep dwell_elapsed(const BallState& state, const BallInput& input, const RestPlan& plan);
 
 // The hide timer fired. `hide_spot` is half_hide_ball(work, state.spot, size).
+// Does nothing while a dialog or the context menu is open; closing it re-arms.
 BallStep hide_elapsed(const BallState& state, const BallInput& input, const BallSpot& hide_spot);
 
 // The animation timer fired `elapsed_ms` after the previous tick.
@@ -91,7 +93,8 @@ BallStep panel_opened(const BallState& state, const BallInput& input);
 // The card closed. `input.panel_open` is false.
 BallStep panel_closed(const BallState& state, const BallInput& input);
 
-// The Settings dialog closed.
+// The Settings dialog or the context menu closed: re-arm the hide countdown
+// unless the card is open.
 BallStep dialog_closed(const BallState& state, const BallInput& input);
 
 // "Reset position": slide to `home` (default_ball on the ball's monitor).
