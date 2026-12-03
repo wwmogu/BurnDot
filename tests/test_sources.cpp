@@ -781,3 +781,26 @@ TEST(antigravity_prices_a_thinking_level_at_its_base_gemini_model) {
     record.model = "gemini-9-imaginary-high";
     CHECK(!table.cost_for(record, "standard").found);
 }
+
+TEST(antigravity_prices_claude_models_without_their_thinking_level) {
+    const auto table = prices();
+    burndot::UsageRecord record;
+    record.source = burndot::Source::Antigravity;
+    record.input_tokens = 1'000'000;
+    record.output_tokens = 1'000'000;
+    burndot::UsageRecord plain = record;
+    plain.model = "claude-opus-5-5";
+    const auto base = table.cost_for(plain, "standard");
+    CHECK(base.found);
+    for (const char* name : {"claude-opus-5-5-medium", "claude-opus-5-5-high", "claude-opus-5-5-thinking-low",
+                             "claude-opus-5-5-xhigh", "claude-opus-5-5-max"}) {
+        record.model = name;
+        const auto quote = table.cost_for(record, "standard");
+        CHECK(quote.found);
+        CHECK_NEAR(quote.usd, base.usd, 1e-9);
+    }
+    // Other sources keep their exact names: a Claude Code row is not renamed.
+    record.source = burndot::Source::Claude;
+    record.model = "claude-opus-5-5-medium";
+    CHECK(!table.cost_for(record, "standard").found);
+}

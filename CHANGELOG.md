@@ -10,6 +10,7 @@ Added:
 
 Fixed:
 
+- Antigravity: Claude models that Antigravity names with a thinking level (for example `claude-opus-5-5-medium`) had no price and counted as $0. They are now priced as the base model, like Gemini models already were.
 - Windows: the card's "No usage in this period." line no longer sits squeezed against the first source row; the card makes room for it.
 - Windows, several monitors: the floating ball no longer docks on an edge shared with another monitor, where its "hidden" half showed on the other screen. It docks only on outer edges of the desktop; a ball saved on a shared edge comes back undocked, and "Reset position" uses the left edge when the right one is shared.
 - Windows: the floating ball no longer slides half out of view while its right-click menu or the Settings window is open; the hide countdown starts again after they close.

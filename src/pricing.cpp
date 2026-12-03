@@ -96,7 +96,10 @@ std::string price_identity(const UsageRecord& record) {
     return record.model;
 }
 
-std::vector<std::string> candidates_for(const std::string& model) {
+// strip_levels: the name may end in a thinking level, as Antigravity writes it ("gemini-3.8-flash-high",
+// "claude-opus-5-5-medium"). The level does not change the per-token price, so the name without it is
+// tried too. Gemini names are always tried that way.
+std::vector<std::string> candidates_for(const std::string& model, bool strip_levels) {
     std::vector<std::string> names;
     auto add = [&](std::string value) {
         if (value.empty()) return;
@@ -108,17 +111,17 @@ std::vector<std::string> candidates_for(const std::string& model) {
     add(model);
     const auto slash = model.rfind('/');
     if (slash != std::string::npos) add(model.substr(slash + 1));
-    const std::size_t base_count = names.size();
-    for (std::size_t i = 0; i < base_count; ++i) {
+    // Grows while it runs, so "-thinking-high" loses both parts.
+    for (std::size_t i = 0; i < names.size(); ++i) {
         const std::string base = names[i];
         if (base.size() > 6 && base.compare(base.size() - 6, 6, "-build") == 0) add(base.substr(0, base.size() - 6));
-        // Antigravity names a Gemini model with its thinking level ("gemini-3.8-flash-high"); the
-        // level does not change the per-token price.
-        if (base.rfind("gemini-", 0) == 0) {
-            for (const char* level : {"-extra-low", "-minimal", "-medium", "-high", "-low", "-thinking"}) {
-                const std::size_t n = std::char_traits<char>::length(level);
-                if (base.size() > n && base.compare(base.size() - n, n, level) == 0)
-                    add(base.substr(0, base.size() - n));
+        if (!strip_levels && base.rfind("gemini-", 0) != 0) continue;
+        for (const char* level :
+             {"-extra-low", "-minimal", "-medium", "-xhigh", "-high", "-low", "-max", "-thinking"}) {
+            const std::size_t n = std::char_traits<char>::length(level);
+            if (base.size() > n && base.compare(base.size() - n, n, level) == 0) {
+                add(base.substr(0, base.size() - n));
+                break;
             }
         }
     }
@@ -312,7 +315,7 @@ PriceTable::Quote PriceTable::cost_for(const UsageRecord& record, std::string_vi
     }
     Quote quote;
     const ModelPrice* price = nullptr;
-    for (const auto& name : candidates_for(price_identity(record))) {
+    for (const auto& name : candidates_for(price_identity(record), record.source == Source::Antigravity)) {
         if (auto it = impl_->models.find(name); it != impl_->models.end()) {
             price = &it->second;
             break;
