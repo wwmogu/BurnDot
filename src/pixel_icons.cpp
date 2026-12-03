@@ -6,137 +6,61 @@
 namespace burndot {
 namespace {
 
-using Rows13 = std::array<std::string_view, 13>;
-using Rows11 = std::array<std::string_view, 11>;
+using Rows7 = std::array<std::string_view, 7>;
+
+// Seven cells square, drawn at the pixel style's 2 DIP cell: about 14 DIPs, the size of the 13 DIP font
+// glyphs they replace.
 
 // Refresh: a ring open on the right below a filled arrow head in the top right corner, the arc running
 // clockwise over the top into the head.
-constexpr Rows13 kRefresh13{
-    "....#####...#",  //
-    "..##.......##",  //
-    ".#........###",  //
-    ".#.......####",  //
-    "#............",  //
-    "#...........#",  //
-    "#...........#",  //
-    "#...........#",  //
-    "#...........#",  //
-    ".#.........#.",  //
-    ".#.........#.",  //
-    "..##.....##..",  //
-    "....#####....",  //
-};
-constexpr Rows11 kRefresh11{
-    "...####...#",  //
-    ".##......##",  //
-    ".#......###",  //
-    "#......####",  //
-    "#..........",  //
-    "#.........#",  //
-    "#.........#",  //
-    "#.........#",  //
-    ".#.......#.",  //
-    ".##.....##.",  //
-    "...#####...",  //
+constexpr Rows7 kRefresh7{
+    "..###.#",  //
+    ".#...##",  //
+    "#...###",  //
+    "#......",  //
+    "#.....#",  //
+    ".#...#.",  //
+    "..###..",  //
 };
 
 // Settings: a ring with eight square teeth around a centre hole.
-constexpr Rows13 kSettings13{
-    ".....###.....",  //
-    "..#.#####.#..",  //
-    ".####...####.",  //
-    "..#.......#..",  //
-    ".##.......##.",  //
-    "##...###...##",  //
-    "##...#.#...##",  //
-    "##...###...##",  //
-    ".##.......##.",  //
-    "..#.......#..",  //
-    ".####...####.",  //
-    "..#.#####.#..",  //
-    ".....###.....",  //
-};
-constexpr Rows11 kSettings11{
-    "....###....",  //
-    ".##.###.##.",  //
-    ".#########.",  //
-    "..#.....#..",  //
-    "###.....###",  //
-    "###.....###",  //
-    "###.....###",  //
-    "..#.....#..",  //
-    ".#########.",  //
-    ".##.###.##.",  //
-    "....###....",  //
+constexpr Rows7 kSettings7{
+    "..#.#..",  //
+    ".#####.",  //
+    "##...##",  //
+    ".#...#.",  //
+    "##...##",  //
+    ".#####.",  //
+    "..#.#..",  //
 };
 
 // Close: the two diagonals, one cell wide.
-constexpr Rows13 kClose13{
-    "#...........#",  //
-    ".#.........#.",  //
-    "..#.......#..",  //
-    "...#.....#...",  //
-    "....#...#....",  //
-    ".....#.#.....",  //
-    "......#......",  //
-    ".....#.#.....",  //
-    "....#...#....",  //
-    "...#.....#...",  //
-    "..#.......#..",  //
-    ".#.........#.",  //
-    "#...........#",  //
-};
-constexpr Rows11 kClose11{
-    "#.........#",  //
-    ".#.......#.",  //
-    "..#.....#..",  //
-    "...#...#...",  //
-    "....#.#....",  //
-    ".....#.....",  //
-    "....#.#....",  //
-    "...#...#...",  //
-    "..#.....#..",  //
-    ".#.......#.",  //
-    "#.........#",  //
+constexpr Rows7 kClose7{
+    "#.....#",  //
+    ".#...#.",  //
+    "..#.#..",  //
+    "...#...",  //
+    "..#.#..",  //
+    ".#...#.",  //
+    "#.....#",  //
 };
 
-// Warning: a triangle outline whose sides step one cell every two rows, with an exclamation mark.
-constexpr Rows13 kWarning13{
-    "......#......",  //
-    "......#......",  //
-    ".....#.#.....",  //
-    ".....#.#.....",  //
-    "....#...#....",  //
-    "....#.#.#....",  //
-    "...#..#..#...",  //
-    "...#..#..#...",  //
-    "..#...#...#..",  //
-    "..#.......#..",  //
-    ".#....#....#.",  //
-    ".#.........#.",  //
-    "#############",  //
-};
-constexpr Rows11 kWarning11{
-    ".....#.....",  //
-    ".....#.....",  //
-    "....#.#....",  //
-    "....#.#....",  //
-    "...#...#...",  //
-    "...#.#.#...",  //
-    "..#..#..#..",  //
-    "..#.....#..",  //
-    ".#...#...#.",  //
-    ".#.......#.",  //
-    "###########",  //
+// Warning: a filled triangle with the exclamation mark cut out of it, its stem and dot on the middle
+// column.
+constexpr Rows7 kWarning7{
+    "...#...",  //
+    "..###..",  //
+    "..#.#..",  //
+    ".##.##.",  //
+    ".#####.",  //
+    "###.###",  //
+    "#######",  //
 };
 
-constexpr std::array<PixelIconMask, 2> kRefresh{
-    {{PixelIcon::Refresh, 11, kRefresh11}, {PixelIcon::Refresh, 13, kRefresh13}}};
-constexpr std::array<PixelIconMask, 2> kSettings{
-    {{PixelIcon::Settings, 11, kSettings11}, {PixelIcon::Settings, 13, kSettings13}}};
-constexpr std::array<PixelIconMask, 2> kClose{{{PixelIcon::Close, 11, kClose11}, {PixelIcon::Close, 13, kClose13}}};
-constexpr std::array<PixelIconMask, 2> kWarning{
-    {{PixelIcon::Warning, 11, kWarning11}, {PixelIcon::Warning, 13, kWarning13}}};
+constexpr std::array<PixelIconMask, 1> kRefresh{{{PixelIcon::Refresh, 7, kRefresh7}}};
+constexpr std::array<PixelIconMask, 1> kSettings{{{PixelIcon::Settings, 7, kSettings7}}};
+constexpr std::array<PixelIconMask, 1> kClose{{{PixelIcon::Close, 7, kClose7}}};
+constexpr std::array<PixelIconMask, 1> kWarning{{{PixelIcon::Warning, 7, kWarning7}}};
 
 }  // namespace
 

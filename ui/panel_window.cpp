@@ -188,13 +188,14 @@ void PanelWindow::overlay(ID2D1RenderTarget* rt) const {
     for (const auto& w : widgets) {
         // The layout places each ring so that it stays clear of its neighbours' rings and of what the
         // control shows (burndot::control_ring). The row scroll bar, 2 DIPs right of the rows, keeps
-        // its ring 1 DIP inside its own slot.
+        // its ring 1 DIP inside its own slot; the pixel style's thicker ring takes the whole slot, so that
+        // it stays clear of the bar it surrounds.
         auto ring = burndot::control_ring(layout_, w->id, w->rect);
-        if (w == scroll) {
+        if (w == scroll && !pixel::active()) {
             ring.x += 1;
             ring.w -= 2;
         }
-        w->overlay(canvas, screen(ring), input);
+        w->overlay(canvas, screen(ring), input, true);
     }
 }
 }  // namespace ui

@@ -110,7 +110,7 @@ The example skin, the built-in Pixel skin written as a file, is
 | --- | --- | --- |
 | `skinFormat` | yes | The JSON integer `1`. `2`, `"1"` and `1.0` are not format 1. |
 | `name` | no | The name shown in Settings. Leading and trailing spaces are trimmed; at most 40 characters; no control characters, line or paragraph separators, or bidirectional controls. Empty or missing: the list shows the folder only. |
-| `style` | no | `"smooth"` (the default) or `"pixel"`. Pixel draws the ball and the card's shapes from square cells on whole screen pixels, without smoothing. Text stays in the system font. |
+| `style` | no | `"smooth"` (the default) or `"pixel"`. Pixel draws the ball and the card's shapes from square cells of 2 DIPs on whole screen pixels, without smoothing: notched outlines one cell thick, stepped corners, a hard shadow without blur and chunky icons. The Details and Settings windows keep thin square outlines. Text stays in the system font. |
 | `dark` | no | The colours used with the dark theme: an object with the colour keys below. |
 | `light` | no | The colours used with the light theme: the same keys. |
 | `metrics` | no | An object with the sizes below. |
@@ -151,10 +151,15 @@ The source colours are written inside a `source` object: `"source": { "claude": 
 Metrics are JSON integers in DIPs (1/96 inch): `2.0`, `2.5` and `"2"` are the wrong type. A value out
 of range is rejected, not clamped.
 
+With `"style": "pixel"` the shapes are drawn on 2 DIP cells, so `cardRadius` is the number of cell
+steps cut from each corner of the card (and its shadow), `controlRadius` is not used (controls have
+one-cell notches), and `ballRimWidth` is rounded to whole cells, at least one: 1 or 2 DIPs give a
+one-cell rim, 3 a two-cell rim.
+
 `mark.mask` is an array of 8 strings of 8 cells, or 16 strings of 16 cells: `#` is on, `.` is off,
 and at least one cell is on. It is drawn in the accent colour where the BITE mark would be, on the
-ball and in the card's header, and only with `"style": "pixel"`. Without a mask (or with the smooth
-style) the BITE mark is drawn.
+ball and in the card's header, about 16 DIPs across, and only with `"style": "pixel"`. Without a mask
+(or with the smooth style) the BITE mark is drawn.
 
 ### Defaults
 

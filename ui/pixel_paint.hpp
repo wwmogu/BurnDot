@@ -2,7 +2,8 @@
 // Drawing helpers for the pixel style (SkinStyle::Pixel): square cells on whole device pixels, with
 // anti-aliasing off. The shapes come from the pure core (burndot/pixel_shapes.hpp, pixel_font.hpp,
 // pixel_icons.hpp and the skin's mark); these functions only place them on device pixels. Shared by the
-// ball, the card and the widgets they draw.
+// ball, the card and the widgets they draw. The card and the ball draw on the style's 2 DIP cell
+// (burndot::kPixelCellDips); the Details and Settings windows keep 1 DIP square outlines (frame).
 
 #include "burndot/pixel_font.hpp"
 #include "burndot/pixel_icons.hpp"
@@ -151,8 +152,36 @@ inline void frame(ID2D1RenderTarget& rt, ID2D1Brush* brush, D2D1_RECT_F r, float
     fill_px(rt, brush, p.x1 - t, p.y0 + t, t, h - 2 * t, scale);
 }
 
-// The outline width of controls, chips and rings: 1 DIP, 2 in high contrast, as in the smooth style.
+// The outline width of the Details and Settings windows' controls and rings: 1 DIP, 2 in high contrast,
+// as in the smooth style.
 inline float line_width() { return theme::high_contrast() ? 2.f : 1.f; }
+
+// The card's and the ball's cell in whole device pixels (burndot::pixel_cell_px).
+inline int cell_px(float scale) { return burndot::pixel_cell_px(scale); }
+
+// The card's outlines (chips, buttons, notices, hover, focus and press rings): one cell thick inside the
+// DIP rectangle `r` snapped to whole device pixels, each corner cut by one cell (burndot::notched_outline).
+// One cell is 2 DIPs, as thick as the high-contrast outline of the smooth style, so high contrast
+// draws the same.
+inline void outline(ID2D1RenderTarget& rt, ID2D1Brush* brush, D2D1_RECT_F r) {
+    if (!brush) return;
+    const Aliased aliased(rt);
+    const float scale = scale_of(rt);
+    const auto p = snap(r, scale);
+    fill_runs(rt, brush, burndot::notched_outline(p.x1 - p.x0, p.y1 - p.y0, cell_px(scale)), p.x0, p.y0, 1, scale);
+}
+
+// Fills the DIP rectangle `r` snapped to whole device pixels with the corners that outline() cuts, so
+// that an outline drawn on the same rectangle covers its edge exactly.
+inline void fill_notched(ID2D1RenderTarget& rt, ID2D1Brush* brush, D2D1_RECT_F r) {
+    if (!brush) return;
+    const Aliased aliased(rt);
+    const float scale = scale_of(rt);
+    const auto p = snap(r, scale);
+    const int cell = cell_px(scale), w = p.x1 - p.x0, h = p.y1 - p.y0;
+    const int steps = w >= 4 * cell && h >= 4 * cell ? 1 : 0;
+    fill_runs(rt, brush, burndot::notched_rect(w, h, steps, cell), p.x0, p.y0, 1, scale);
+}
 
 // A horizontal line 1 DIP tall (whole device pixels) from `left` to `right` DIPs whose top edge is `y`
 // DIPs rounded to a whole pixel. Returns the pixel rows it covers.
@@ -167,31 +196,34 @@ inline PxRect hairline(ID2D1RenderTarget& rt, ID2D1Brush* brush, float left, flo
     return p;
 }
 
-// A chevron as a one-pixel staircase centred on `center` (DIPs), about the size of the smooth chevron
-// (arms 3.5 DIPs, stroke 1.3 DIPs): the arm is 3.5 DIPs rounded down to whole pixels, and the stroke
-// along the long axis is the smooth stroke's width across a 45 degree line, rounded.
+// A chevron as a staircase of cells centred on `center` (DIPs), on the card's cell: arms 2 cells long and
+// a stroke 1 cell along the long axis, so Right is 3 x 5 cells (6 x 10 DIPs at 100%). Right keeps its tip
+// where the smooth chevron's tip is, 1.75 DIPs right of `center`, so that it stays as clear of the row's
+// ring as the smooth one; it grows to the left, towards the cost column's free space.
 inline void draw_chevron(ID2D1RenderTarget& rt, ID2D1Brush* brush, burndot::PixelChevron direction,
                          D2D1_POINT_2F center) {
     if (!brush) return;
     const Aliased aliased(rt);
     const float scale = scale_of(rt);
-    const int arm = std::max(2, static_cast<int>(std::floor(3.5f * scale + 1e-3f)));
-    const int run = std::max(2, static_cast<int>(std::lround(1.3f * 1.41421356f * scale)));
-    const auto mask = burndot::pixel_chevron(direction, arm, run);
-    const int left = static_cast<int>(std::lround(center.x * scale - static_cast<float>(mask.width) / 2));
-    const int top = static_cast<int>(std::lround(center.y * scale - static_cast<float>(mask.height) / 2));
-    fill_runs(rt, brush, mask.runs, left, top, 1, scale);
+    const int cell = cell_px(scale);
+    const auto mask = burndot::pixel_chevron(direction, 2, 1);
+    const float right_tip = (center.x + 1.75f) * scale;
+    const int left = static_cast<int>(std::lround(direction == burndot::PixelChevron::Right
+                                                      ? right_tip - static_cast<float>(mask.width * cell)
+                                                      : center.x * scale - static_cast<float>(mask.width * cell) / 2));
+    const int top = static_cast<int>(std::lround(center.y * scale - static_cast<float>(mask.height * cell) / 2));
+    fill_runs(rt, brush, mask.runs, left, top, cell, scale);
 }
 
 // An icon (burndot/pixel_icons.hpp) where the smooth style centres a font glyph about `glyph_dips` DIPs
-// across on `center` (DIPs): the drawing and cell from burndot::fit_pixel_icon at the style's cell of
-// 1 DIP in whole pixels, its box centred on `center` rounded to whole device pixels.
+// across on `center` (DIPs): the drawing and cell from burndot::fit_pixel_icon at the card's cell, its
+// box centred on `center` rounded to whole device pixels.
 inline void draw_icon(ID2D1RenderTarget& rt, ID2D1Brush* brush, burndot::PixelIcon icon, D2D1_POINT_2F center,
                       float glyph_dips) {
     if (!brush) return;
     const Aliased aliased(rt);
     const float scale = scale_of(rt);
-    const auto fit = burndot::fit_pixel_icon(icon, whole_px(1, scale), glyph_dips * scale);
+    const auto fit = burndot::fit_pixel_icon(icon, cell_px(scale), glyph_dips * scale);
     if (!fit.mask) return;
     const auto& mask = *fit.mask;
     const int left = static_cast<int>(std::lround(center.x * scale - static_cast<float>(fit.px) / 2));

@@ -7,6 +7,15 @@
 
 namespace burndot {
 
+// The pixel style's cell on the card and the ball: 2 DIPs, so that steps, notches and outlines read as
+// pixel art at normal size. A constant of the style, not a skin metric: the skin file has no field for
+// it, so every skin with "style": "pixel" draws on the same cell.
+inline constexpr int kPixelCellDips = 2;
+
+// kPixelCellDips at `scale` device pixels per DIP, rounded to the nearest whole pixel (halves up), at
+// least 1: 2 pixels at 100%, 3 at 125% and 150%, 4 at 175% and 200%.
+int pixel_cell_px(double scale);
+
 // The cells [x0, x1) of row y. Cell (0, 0) is the top-left cell of the shape's square grid.
 struct PixelRun {
     int y = 0;
@@ -27,6 +36,19 @@ std::vector<PixelRun> stepped_ring(int diameter, int width);
 // Where a cell's centre lies around the grid's centre, as a fraction of a turn clockwise from 12
 // o'clock: 0 <= turn < 1. Used to colour the first part of a ring as progress.
 double cell_turn(int diameter, int x, int y);
+
+// Where the ball's stepped disc goes in its square window `extent` device pixels across.
+struct PixelBallGrid {
+    int cell = 0;      // device pixels per cell: pixel_cell_px(scale)
+    int diameter = 0;  // cells across the disc, rim included
+    int origin = 0;    // device pixels from the window's top and left edges to the disc's grid
+    int rim = 0;       // cells of rim
+};
+
+// The disc for a ball whose outer edge is `outer_dips` across and whose rim is `rim_dips` wide, at
+// `scale`: the most whole cells that fit in outer_dips, centred in the window (one pixel nearer the top
+// left when the leftover pixels are odd), with a rim of rim_dips in whole cells, at least 1.
+PixelBallGrid pixel_ball_grid(int extent, double scale, double outer_dips, double rim_dips);
 
 // ---- The card in the pixel style. These work in device pixels: a run's x and y are pixels. ----
 
@@ -51,6 +73,22 @@ std::vector<PixelRun> notched_rect(int width, int height, int steps, int step);
 // along each side and turns the corner through one step-sized cell.
 std::vector<PixelRun> notched_frame(int width, int height, int steps, int step, int border);
 
+// The outline `line` pixels thick of a `width` x `height` box whose corners are cut by one `line`-sized
+// square (the chips, buttons, notices and rings): notched_rect(width, height, 1, line) less the same
+// shape `line` pixels smaller on every side, so the stroke keeps its thickness and turns each corner
+// through one diagonal step. A box under 4 lines wide or tall keeps square corners. Empty for a size
+// or line below 1.
+std::vector<PixelRun> notched_outline(int width, int height, int line);
+
+// How far the card's hard shadow is moved right and down, in cells.
+inline constexpr int kPixelShadowCells = 2;
+
+// The visible part of a hard shadow: notched_rect(width, height, steps, step) moved `offset` pixels
+// right and down, less the unmoved shape that covers it. In a (width + offset) x (height + offset) grid
+// with the unmoved shape's top-left corner at (0, 0): a band `offset` pixels wide down the right side
+// and along the bottom, and the corners' steps. Rows run top to bottom, runs left to right.
+std::vector<PixelRun> notched_shadow(int width, int height, int steps, int step, int offset);
+
 // The token share bar on whole pixels. `widths` are the segment widths in DIPs (token_share_widths; 0
 // or less: no segment), laid out from `left` DIPs with `gap` DIPs between segments, as the smooth bar
 // does. Each segment's left edge is the previous segment's right edge plus the gap in whole pixels
@@ -67,18 +105,24 @@ std::vector<PixelSpan> snap_bar_segments(const std::vector<int>& widths, double 
 // wide fits, or when `rooms` is empty.
 std::vector<PixelSpan> fit_columns(const std::vector<PixelSpan>& rooms, int gap);
 
-// A chevron drawn as a one-pixel staircase, the pixel version of the card's stroked chevrons.
+// The daily chart's columns inside their hover rings: `rings` are the rings' outer spans in device
+// pixels and `line` their thickness. Each column keeps a pixel of air inside its ring's line, and every
+// gap between columns is the widest gap between those rooms, so the columns are equally spaced and
+// every room can hold its column (fit_columns). Empty when they cannot fit.
+std::vector<PixelSpan> chart_columns(const std::vector<PixelSpan>& rings, int line);
+
+// A chevron drawn as a staircase of cells, the pixel version of the card's stroked chevrons.
 enum class PixelChevron { Right, Down, Up };
 
-// A shape in a `width` x `height` pixel grid, as rows of runs (cell (0, 0) is the top-left pixel).
+// A shape in a `width` x `height` grid of cells, as rows of runs (cell (0, 0) is the top-left cell).
 struct PixelMask {
     int width = 0;
     int height = 0;
     std::vector<PixelRun> runs;
 };
 
-// A chevron whose arms are `arm` pixels long on the short axis and whose stroke is `run` pixels along
-// the long axis: Right is (arm + run) x (2 * arm + 1), a run per row stepping 1 pixel right and back;
+// A chevron whose arms are `arm` cells long on the short axis and whose stroke is `run` cells along
+// the long axis: Right is (arm + run) x (2 * arm + 1), a run per row stepping 1 cell right and back;
 // Down is the same turned a quarter clockwise, Up is Down upside down. Empty for arm < 1 or run < 1.
 PixelMask pixel_chevron(PixelChevron direction, int arm, int run);
 

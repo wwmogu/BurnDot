@@ -25,7 +25,7 @@ public:
 
 private:
     static constexpr int scroll_action = 64;
-    std::shared_ptr<ScrollArea> scroll = std::make_shared<ScrollArea>(scroll_action);
+    std::shared_ptr<ScrollArea> scroll = std::make_shared<ScrollArea>(scroll_action, true);
     PillGroup pills, rows;
     // The scrolling rows and the Inactive row, by hit id, in content coordinates.
     std::vector<burndot::PanelBox> scroll_rows;

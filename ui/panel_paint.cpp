@@ -73,39 +73,46 @@ void hairline(Canvas& c, float left, float right, float y) {
         c.fill({left, y, right, y + 1}, Role::Border);
 }
 
-// A filled rectangle with corners of `radius` DIPs; the pixel style fills it square on whole device pixels.
+// A filled rectangle with corners of `radius` DIPs; the pixel style fills it on whole device pixels with
+// each corner cut by one cell, like its outline.
 void plate(Canvas& c, D2D1_RECT_F r, float radius, Role color) {
     if (pixel::active())
-        pixel::fill_rect(*c.target(), c.brush(color), r);
+        pixel::fill_notched(*c.target(), c.brush(color), r);
     else
         c.round(r, radius, color);
 }
 
 // A 1 DIP outline (2 in high contrast) just inside `r` with corners of `radius` DIPs; the pixel style
-// draws it square on whole device pixels.
+// draws it one cell thick with notched corners (pixel::outline).
 void outline(Canvas& c, D2D1_RECT_F r, float radius, Role color) {
     if (pixel::active())
-        pixel::frame(*c.target(), c.brush(color), r, pixel::line_width());
+        pixel::outline(*c.target(), c.brush(color), r);
     else
         c.round({r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f}, radius, color, true);
 }
 
-// The pixel style's card body: its shadow, surface and border as rectangles whose corners are cut by
-// a staircase of card_radius cells (one cell is 1 DIP in whole device pixels), with nothing outside the
-// staircase, so the layered window's alpha follows the notched outline.
-void pixel_frame(ID2D1RenderTarget& rt, BrushCache& colors, D2D1_RECT_F body, D2D1_RECT_F shadow) {
+// The pixel style's hard shadow: solid, without blur, so that no soft edge is left around the card.
+constexpr float kPixelShadowAlpha = 0.85f;
+
+// The pixel style's card body: its surface and border as a rectangle whose corners are cut by a staircase
+// of card_radius cells (burndot::notched_rect, the cell 2 DIPs in whole device pixels), and outside high
+// contrast a hard shadow of the same shape kPixelShadowCells cells right and down. Nothing is drawn
+// outside these shapes, so the layered window's alpha follows the notched outline. The shadow stays
+// inside the window's 14 DIP margin at every scale.
+void pixel_frame(ID2D1RenderTarget& rt, BrushCache& colors, D2D1_RECT_F body) {
     const pixel::Aliased aliased(rt);
     const float scale = pixel::scale_of(rt);
-    const int cell = pixel::whole_px(1, scale);
+    const int cell = pixel::cell_px(scale);
     const int steps = static_cast<int>(std::lround(theme::skin.metrics.card_radius));
-    ID2D1SolidColorBrush* shade = nullptr;
-    if (!theme::high_contrast() && SUCCEEDED(rt.CreateSolidColorBrush(D2D1::ColorF(0, 0, 0, 0.28f), &shade))) {
-        const auto p = pixel::snap(shadow, scale);
-        pixel::fill_runs(rt, shade, burndot::notched_rect(p.x1 - p.x0, p.y1 - p.y0, steps, cell), p.x0, p.y0, 1, scale);
-        shade->Release();
-    }
     const auto p = pixel::snap(body, scale);
     const int w = p.x1 - p.x0, h = p.y1 - p.y0;
+    ID2D1SolidColorBrush* shade = nullptr;
+    if (!theme::high_contrast() &&
+        SUCCEEDED(rt.CreateSolidColorBrush(D2D1::ColorF(0, 0, 0, kPixelShadowAlpha), &shade))) {
+        pixel::fill_runs(rt, shade, burndot::notched_shadow(w, h, steps, cell, burndot::kPixelShadowCells * cell), p.x0,
+                         p.y0, 1, scale);
+        shade->Release();
+    }
     if (auto* brush = colors.get(&rt, Role::Surface))
         pixel::fill_runs(rt, brush, burndot::notched_rect(w, h, steps, cell), p.x0, p.y0, 1, scale);
     if (auto* brush = colors.get(&rt, Role::Border))
@@ -124,22 +131,21 @@ void chart(Canvas& c, IDWriteTextFormat* font, const CardScene& scene, int hover
         // The newest day is last; it alone takes the accent.
         const std::size_t first_day = scene.days.size() - count;
         // The pixel style lays the columns out together on whole device pixels with one gap. Each column
-        // keeps a pixel of air inside the hover ring of its slot, drawn as the window draws it
-        // (burndot::control_ring, pixel::frame), so the ring surrounds it (burndot::fit_columns). Where
-        // that cannot fit (the thicker high-contrast ring), each column ends at its smooth right edge
-        // rounded and starts one gap after the previous one (burndot::snap_bar_segments).
+        // keeps a pixel of air inside the one-cell hover ring of its slot, drawn as the window draws it
+        // (burndot::control_ring, pixel::outline), so the ring surrounds it (burndot::chart_columns).
+        // Should that not fit, each column ends at its smooth right edge rounded and starts one gap after
+        // the previous one (burndot::snap_bar_segments).
         std::vector<burndot::PixelSpan> columns;
         if (pixel::active()) {
             const float scale = pixel::scale_of(*c.target());
-            const int line = pixel::whole_px(pixel::line_width(), scale);
-            std::vector<burndot::PixelSpan> rooms;
+            std::vector<burndot::PixelSpan> rings;
             std::vector<int> widths;
             for (const auto& bar : bars) {
                 const auto ring = pixel::snap(box(burndot::control_ring(scene.layout, bar.id, bar.rect)), scale);
-                rooms.push_back({ring.x0 + line + 1, ring.x1 - line - 1});
+                rings.push_back({ring.x0, ring.x1});
                 widths.push_back(bar.rect.w - 6);
             }
-            columns = burndot::fit_columns(rooms, std::max(1, burndot::snap_px(6, scale)));
+            columns = burndot::chart_columns(rings, pixel::cell_px(scale));
             if (columns.empty())
                 columns = burndot::snap_bar_segments(widths, box(bars.front().rect).left + 3, 6, scale);
         }
@@ -189,8 +195,7 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
     const auto size = rt.GetSize();
     const bool pixel_style = pixel::active();
     if (pixel_style) {
-        pixel_frame(rt, colors, {margin, margin, size.width - margin, size.height - margin},
-                    {margin + 2, margin + 5, size.width - margin + 2, size.height - margin + 4});
+        pixel_frame(rt, colors, {margin, margin, size.width - margin, size.height - margin});
     } else {
         ID2D1SolidColorBrush* shade = nullptr;
         if (!theme::high_contrast() && SUCCEEDED(rt.CreateSolidColorBrush(D2D1::ColorF(0, 0, 0, 0.28f), &shade))) {
@@ -209,11 +214,12 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
     Canvas c(&rt);
 
     // Header: the mark, the name, and when the numbers were read. The scan state is said in words
-    // after the time (reading, failed), not by colour alone.
+    // after the time (reading, failed), not by colour alone. The pixel style's mark is 16 DIPs (8 cells of
+    // 2 DIPs), the most that keeps clear of the name at head.left + 22.
     const auto head = box(l.header);
     if (pixel_style && !theme::skin.mark.empty()) {
         const pixel::Aliased aliased(rt);
-        pixel::draw_mark(rt, c.brush(Role::Accent), theme::skin.mark, {head.left + 7, head.top + 11}, 14);
+        pixel::draw_mark(rt, c.brush(Role::Accent), theme::skin.mark, {head.left + 8, head.top + 11}, 16);
     } else {
         draw_bite_mark(rt, c.brush(Role::Accent), {head.left + 7, head.top + 11}, 14);
     }
@@ -255,7 +261,8 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
     }
     hairline(c, left, right, head.bottom + 4);
 
-    // Period row: quiet text segments, the selected one in ink with a 2 DIP underline.
+    // Period row: quiet text segments, the selected one in ink with a 2 DIP underline (two cells in the
+    // pixel style).
     using P = burndot::PanelPeriod;
     const PanelHit selected = s.period == P::Today       ? PanelHit::RangeToday
                               : s.period == P::ThisWeek  ? PanelHit::RangeWeek
@@ -291,10 +298,10 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
         c.aligned(label, face, {x, slot.top, slot.right, slot.bottom}, on ? Role::Ink : Role::InkMuted,
                   DWRITE_TEXT_ALIGNMENT_LEADING);
         if (on && pixel_style) {
-            // 2 DIPs of whole device pixels whose bottom row is the hairline's bottom row, as in the smooth style.
+            // Two cells (4 DIPs at 100%) whose bottom row is the hairline's bottom row, which stays 1 DIP.
             const float scale = pixel::scale_of(rt);
             const auto hair = pixel::hairline(rt, nullptr, x, x + w, band.bottom - 1);
-            const int thick = pixel::whole_px(2, scale);
+            const int thick = 2 * pixel::cell_px(scale);
             const pixel::Aliased aliased(rt);
             pixel::fill_px(rt, c.brush(Role::Ink), hair.x0, hair.y1 - thick, hair.x1 - hair.x0, thick, scale);
         } else if (on) {
@@ -317,7 +324,10 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
                                                                  : "segAuto";
     c.aligned(tr(mode_key), font.row.body, {mode_box.left, mode_box.top, mode_box.right - 16, mode_box.bottom},
               Role::InkMuted, DWRITE_TEXT_ALIGNMENT_TRAILING);
-    paint_chevron(c, mode_box.right - 6, (mode_box.top + mode_box.bottom) / 2 + 1, Chevron::Down, Role::InkMuted);
+    // The pixel chevron is 10 DIPs wide, 3 more than the smooth one: 2 DIPs further left, it keeps a pixel of
+    // air inside the button's one-cell ring and 3 DIPs from the label.
+    paint_chevron(c, mode_box.right - (pixel_style ? 8.f : 6.f), (mode_box.top + mode_box.bottom) / 2 + 1,
+                  Chevron::Down, Role::InkMuted);
     auto sub = widen(grouped(m.hero_tokens)) + L" " + tr("capTokens");
     if (!m.range_begin.empty()) sub += L" · " + widen(m.range_begin) + L" → " + widen(m.range_end);
     c.aligned(sub, font.row.detail, box(l.subtotal), Role::InkMuted, DWRITE_TEXT_ALIGNMENT_LEADING);

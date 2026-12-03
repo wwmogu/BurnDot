@@ -81,7 +81,41 @@ std::vector<PixelSpan> fit_columns_within(const std::vector<PixelSpan>& rooms, i
     return out;
 }
 
+// The cells of `outer` not covered by `inner` moved (dx, dy). Both have at most one run per row, in
+// row order; the result keeps row order and, within a row, left to right.
+std::vector<PixelRun> subtract_runs(const std::vector<PixelRun>& outer, const std::vector<PixelRun>& inner, int dx,
+                                    int dy) {
+    std::vector<PixelRun> out;
+    std::size_t i = 0;
+    for (const auto& run : outer) {
+        while (i < inner.size() && inner[i].y + dy < run.y) ++i;
+        if (i == inner.size() || inner[i].y + dy != run.y) {
+            out.push_back(run);
+            continue;
+        }
+        const int i0 = std::max(run.x0, inner[i].x0 + dx), i1 = std::min(run.x1, inner[i].x1 + dx);
+        if (i0 >= i1) {
+            out.push_back(run);
+            continue;
+        }
+        if (i0 > run.x0) out.push_back({run.y, run.x0, i0});
+        if (run.x1 > i1) out.push_back({run.y, i1, run.x1});
+    }
+    return out;
+}
+
 }  // namespace
+
+int pixel_cell_px(double scale) { return std::max(1, snap_px(kPixelCellDips, scale)); }
+
+PixelBallGrid pixel_ball_grid(int extent, double scale, double outer_dips, double rim_dips) {
+    PixelBallGrid grid;
+    grid.cell = pixel_cell_px(scale);
+    grid.diameter = std::max(0, static_cast<int>(std::floor(outer_dips * scale / grid.cell + 1e-9)));
+    grid.origin = std::max(0, (extent - grid.diameter * grid.cell) / 2);
+    grid.rim = std::max(1, static_cast<int>(std::lround(rim_dips / kPixelCellDips)));
+    return grid;
+}
 
 std::vector<PixelRun> stepped_disc(int diameter) {
     std::vector<PixelRun> out;
@@ -145,19 +179,23 @@ std::vector<PixelRun> notched_frame(int width, int height, int steps, int step, 
     const int b = std::max(0, border) * step;
     if (b == 0) return {};
     const auto inner = notched_rect(width - 2 * b, height - 2 * b, std::max(0, steps - border), step);
-    std::vector<PixelRun> out;
-    std::size_t i = 0;
-    for (const auto& run : outer) {
-        while (i < inner.size() && inner[i].y + b < run.y) ++i;
-        if (i == inner.size() || inner[i].y + b != run.y) {
-            out.push_back(run);
-            continue;
-        }
-        const int i0 = inner[i].x0 + b, i1 = inner[i].x1 + b;
-        if (i0 > run.x0) out.push_back({run.y, run.x0, i0});
-        if (run.x1 > i1) out.push_back({run.y, i1, run.x1});
-    }
-    return out;
+    return subtract_runs(outer, inner, b, b);
+}
+
+std::vector<PixelRun> notched_outline(int width, int height, int line) {
+    if (width < 1 || height < 1 || line < 1) return {};
+    const int steps = width >= 4 * line && height >= 4 * line ? 1 : 0;
+    const auto outer = notched_rect(width, height, steps, line);
+    const auto inner = notched_rect(width - 2 * line, height - 2 * line, steps, line);
+    return subtract_runs(outer, inner, line, line);
+}
+
+std::vector<PixelRun> notched_shadow(int width, int height, int steps, int step, int offset) {
+    offset = std::max(0, offset);
+    const auto body = notched_rect(width, height, steps, step);
+    std::vector<PixelRun> moved;
+    for (const auto& run : body) moved.push_back({run.y + offset, run.x0 + offset, run.x1 + offset});
+    return subtract_runs(moved, body, 0, 0);
 }
 
 std::vector<PixelSpan> snap_bar_segments(const std::vector<int>& widths, double left, int gap, double scale) {
@@ -207,6 +245,14 @@ std::vector<PixelSpan> fit_columns(const std::vector<PixelSpan>& rooms, int gap)
             bottom = mid + 1;
     }
     return fit_columns_within(rooms, gap, lo, hi);
+}
+
+std::vector<PixelSpan> chart_columns(const std::vector<PixelSpan>& rings, int line) {
+    std::vector<PixelSpan> rooms;
+    for (const auto& ring : rings) rooms.push_back({ring.x0 + line + 1, ring.x1 - line - 1});
+    int gap = 1;
+    for (std::size_t i = 1; i < rooms.size(); ++i) gap = std::max(gap, rooms[i].x0 - rooms[i - 1].x1);
+    return fit_columns(rooms, gap);
 }
 
 PixelMask pixel_chevron(PixelChevron direction, int arm, int run) {
