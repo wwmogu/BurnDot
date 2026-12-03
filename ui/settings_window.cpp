@@ -110,6 +110,8 @@ void SettingsWindow::apply() {
     draft.cost_mode = mode == 1 ? "calculate" : mode == 2 ? "display" : "auto";
     draft.timezone = zone;
     draft.start_of_week = selection(week_box) == 1 ? "sunday" : "monday";
+    const auto theme_choice = selection(theme_box);
+    draft.theme = theme_choice == 1 ? "dark" : theme_choice == 2 ? "light" : "system";
     const auto opacity = selection(opacity_box);
     draft.opacity_percent = opacity == 2 ? 60 : opacity == 1 ? 80 : 100;
     draft.always_on_top = checked(top_box);
@@ -303,6 +305,11 @@ void SettingsWindow::populate(const burndot::Settings& s) {
             : s.cost_mode == "display" ? 2
                                        : 0);
     choices(week_box, {"monday", "sunday"}, s.start_of_week == "sunday");
+    const auto theme_choice = burndot::theme_choice_from_name(s.theme);
+    choices(theme_box, {"themeSystem", "themeDark", "themeLight"},
+            theme_choice == burndot::ThemeChoice::Dark    ? 1
+            : theme_choice == burndot::ThemeChoice::Light ? 2
+                                                          : 0);
     SendMessageW(opacity_box, CB_RESETCONTENT, 0, 0);
     for (auto percent : {L"100%", L"80%", L"60%"})
         SendMessageW(opacity_box, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(percent));
@@ -454,36 +461,37 @@ void SettingsWindow::create_fields(const Add& add, const DialogStyle& style) {
                    274, height, id);
     };
     auto group = [&](const char* key, int y) { caption(false, key, 0, 16, y, 460, 22, 0); };
-    content_dip = 860;
+    content_dip = 896;
     group("groupGeneral", 8);
     language_box = combo("language", 32, 200, 10);
     zone_box = combo("timezone", 68, 240, 12, true);
     zone_error = add(L"STATIC", L"", 0, 200, 96, 274, 18, 40);
     week_box = combo("weekStarts", 118, 160, 13);
-    group("groupCost", 156);
-    mode_box = combo("costMode", 180, 200, 11);
+    theme_box = combo("theme", 154, 160, 23);
+    group("groupCost", 192);
+    mode_box = combo("costMode", 216, 200, 11);
     constexpr DWORD check = BS_AUTOCHECKBOX | WS_TABSTOP;
-    holiday_box = caption(true, "holidayLong", check, 16, 216, 460, 36, 22);
-    price_label = add(L"STATIC", L"", 0, 16, 258, 460, 22, 41);
-    update_button = caption(true, "updatePrices", WS_TABSTOP, 16, 284, 220, 28, 4);
-    group("groupBall", 328);
-    face_box = combo("ballFace", 352, 160, 20);
-    top_box = caption(true, "alwaysOnTop", check, 16, 388, 220, 24, 15);
-    opacity_box = combo("opacity", 418, 160, 16);
-    caption(false, "onBall", 0, 16, 454, 200, 22, 0);
+    holiday_box = caption(true, "holidayLong", check, 16, 252, 460, 36, 22);
+    price_label = add(L"STATIC", L"", 0, 16, 294, 460, 22, 41);
+    update_button = caption(true, "updatePrices", WS_TABSTOP, 16, 320, 220, 28, 4);
+    group("groupBall", 364);
+    face_box = combo("ballFace", 388, 160, 20);
+    top_box = caption(true, "alwaysOnTop", check, 16, 424, 220, 24, 15);
+    opacity_box = combo("opacity", 454, 160, 16);
+    caption(false, "onBall", 0, 16, 490, 200, 22, 0);
     for (int i = 0; i < burndot::kSourceCount; ++i) {
-        const int y = 480 + i * 28;
+        const int y = 516 + i * 28;
         source_checks[i] = add(L"BUTTON", L"", check, 16, y, 240, 24, 17 + i);
         style_control(source_checks[i], style, true);
         source_status[i] = add(L"STATIC", L"", 0, 270, y, 200, 24, 50 + i);
     }
-    group("groupData", 628);
-    caption(false, "dataFolder", 0, 16, 652, 180, 22, 0);
-    path_label = add(L"STATIC", L"", 0, 16, 676, 460, 36, 14);
-    caption(true, "browse", WS_TABSTOP, 16, 718, 140, 28, 3);
-    status_label = add(L"STATIC", L"", 0, 16, 756, 460, 36, 21);
-    caption(true, "apply", WS_TABSTOP | BS_DEFPUSHBUTTON, 260, 804, 100, 30, 1);
-    caption(true, "close", WS_TABSTOP, 370, 804, 100, 30, 2);
-    content_dip = 848;
+    group("groupData", 664);
+    caption(false, "dataFolder", 0, 16, 688, 180, 22, 0);
+    path_label = add(L"STATIC", L"", 0, 16, 712, 460, 36, 14);
+    caption(true, "browse", WS_TABSTOP, 16, 754, 140, 28, 3);
+    status_label = add(L"STATIC", L"", 0, 16, 792, 460, 36, 21);
+    caption(true, "apply", WS_TABSTOP | BS_DEFPUSHBUTTON, 260, 840, 100, 30, 1);
+    caption(true, "close", WS_TABSTOP, 370, 840, 100, 30, 2);
+    content_dip = 884;
 }
 }  // namespace ui

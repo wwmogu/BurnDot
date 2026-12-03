@@ -387,6 +387,42 @@ TEST(saved_icon_face_loads_as_today_cost) {
     std::filesystem::remove_all(root);
 }
 
+TEST(theme_setting_round_trips_and_defaults_to_system) {
+    auto root = scratch("theme");
+    write_file(root / "settings.json", "{\"language\":\"en\"}\n");
+    CHECK_EQ(burndot::load_settings(root).theme, "system");
+    write_file(root / "settings.json", "{\"theme\":\"sepia\"}\n");
+    CHECK_EQ(burndot::load_settings(root).theme, "system");
+    write_file(root / "settings.json", "{\"theme\":7}\n");
+    CHECK_EQ(burndot::load_settings(root).theme, "system");
+    std::string error;
+    for (const char* name : {"system", "dark", "light"}) {
+        burndot::Settings settings;
+        settings.theme = name;
+        CHECK(burndot::save_settings(root, settings, error));
+        CHECK_EQ(burndot::load_settings(root).theme, name);
+    }
+    burndot::Settings odd;
+    odd.theme = "Dark";
+    CHECK(burndot::save_settings(root, odd, error));
+    CHECK_EQ(burndot::load_settings(root).theme, "system");
+    std::filesystem::remove_all(root);
+}
+
+TEST(theme_choice_picks_the_palette) {
+    using burndot::ThemeChoice;
+    CHECK(!burndot::theme_is_light(ThemeChoice::System, false));
+    CHECK(burndot::theme_is_light(ThemeChoice::System, true));
+    CHECK(!burndot::theme_is_light(ThemeChoice::Dark, false));
+    CHECK(!burndot::theme_is_light(ThemeChoice::Dark, true));
+    CHECK(burndot::theme_is_light(ThemeChoice::Light, false));
+    CHECK(burndot::theme_is_light(ThemeChoice::Light, true));
+    CHECK(burndot::theme_choice_from_name("dark") == ThemeChoice::Dark);
+    CHECK(burndot::theme_choice_from_name("light") == ThemeChoice::Light);
+    CHECK(burndot::theme_choice_from_name("") == ThemeChoice::System);
+    CHECK_EQ(std::string(burndot::theme_choice_name(ThemeChoice::System)), "system");
+}
+
 TEST(a_scan_exception_is_a_failed_warning) {
     burndot::ScanStats scan;
     std::vector<burndot::Warning> warnings;

@@ -189,6 +189,7 @@ void message_box(HWND owner, const std::wstring& text, UINT flags = MB_OK);
 int ball_size_px();
 LRESULT CALLBACK ball_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam);
 int run_ui(HINSTANCE instance);
+void apply_theme();
 
 // app_fonts.cpp
 void release_format(IDWriteTextFormat*& format);
