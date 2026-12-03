@@ -154,7 +154,8 @@ ui::AccessItem describe_control(int id) {
     }
     const int notice = id - static_cast<int>(burndot::PanelHit::NoticeBase);
     if (notice >= 0 && static_cast<std::size_t>(notice) < g.panel_model.notices.size()) {
-        item.name = trw("partialLogs");
+        item.name = widen(
+            burndot::notice_text(g.panel_model.notices[static_cast<std::size_t>(notice)], g.settings_data.language));
         return item;
     }
     if (key) item.name = trw(key);

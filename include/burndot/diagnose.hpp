@@ -20,6 +20,9 @@ struct IssueLink {
 std::string format_diagnose(const ScanStats& scan, const std::vector<Warning>& warnings, std::string_view language);
 // Replaces the home directory, other absolute paths, the home's last segment, and transcript-like lines.
 std::string scrub_problem_report(std::string_view text, std::string_view home);
+// One known path (a searched folder, a warning's file) as a problem report writes it: "<home>\<path>" under
+// the home folder, "<path>" elsewhere, plus a file's plain extension such as ".jsonl". No folder name stays.
+std::string scrub_known_path(std::string_view path, std::string_view home);
 // The diagnose text with the same scrubbing as a problem report. The GUI shows and copies only this.
 std::string format_diagnose_scrubbed(const ScanStats& scan, const std::vector<Warning>& warnings,
                                      std::string_view language);

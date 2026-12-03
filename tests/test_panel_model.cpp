@@ -143,6 +143,31 @@ TEST(a_cache_warning_is_not_counted_as_a_skipped_log) {
     CHECK(model.ball == burndot::BallVisual::Ready);
 }
 
+TEST(each_notice_has_its_own_text_with_the_count_filled_in) {
+    using K = burndot::NoticeKind;
+    const auto text = [](K kind, int count, std::string_view language, std::string detail = {}) {
+        return burndot::notice_text(burndot::PanelNotice{kind, count, std::move(detail)}, language);
+    };
+    CHECK_EQ(text(K::PartialLogs, 3, "en"), std::string("3 logs were only partly read"));
+    CHECK_EQ(text(K::SkippedLogs, 4, "en"), std::string("4 logs were skipped"));
+    CHECK_EQ(text(K::UnpricedModels, 5, "en"), std::string("5 models have no price. Their cost shows as $0."));
+    // A count of one takes the singular.
+    CHECK_EQ(text(K::UnpricedModels, 1, "en"), std::string("1 model has no price. Its cost shows as $0."));
+    CHECK_EQ(text(K::SkippedLogs, 1, "en"), std::string("1 log was skipped"));
+    CHECK_EQ(text(K::ScanFailed, 0, "en"), std::string(burndot::tr("en", "scanFailedKeep")));
+    CHECK_EQ(text(K::NotSaving, 0, "en"), std::string(burndot::tr("en", "notSaving")));
+    CHECK_EQ(text(K::BadSetting, 0, "en", "start_of_week is not valid"), std::string("start_of_week is not valid"));
+    // Every kind follows the language and leaves no placeholder behind.
+    for (const K kind : {K::PartialLogs, K::SkippedLogs, K::UnpricedModels, K::ScanFailed, K::NotSaving}) {
+        const auto en = text(kind, 7, "en");
+        const auto zh = text(kind, 7, "zh");
+        CHECK(en != zh);
+        for (const auto& said : {en, zh}) CHECK(said.find('{') == std::string::npos);
+    }
+    for (const K kind : {K::PartialLogs, K::SkippedLogs, K::UnpricedModels})
+        CHECK(text(kind, 7, "zh").find('7') != std::string::npos);
+}
+
 TEST(no_logs_and_a_failed_scan_choose_the_ball_face) {
     burndot::PanelModelInput input;
     for (int i = 0; i < burndot::kSourceCount; ++i) {

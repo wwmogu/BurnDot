@@ -705,4 +705,73 @@ TEST(the_builtin_price_date_and_model_vendors) {
     CHECK_EQ(burndot::model_vendor("example-model"), std::string_view());
     CHECK_EQ(burndot::model_vendor("llama-4"), std::string_view());
     CHECK(burndot::cn_holiday_first_year() <= burndot::cn_holiday_last_year());
+TEST(problem_report_drops_folder_names_that_are_not_plain_ascii_words) {
+    // Paths whose folder names start with a non-ASCII letter or punctuation, or hold spaces (#201).
+    struct Case {
+        std::string home, path;
+        std::vector<std::string> secrets;
+    };
+    const std::vector<Case> cases = {
+        {"C:\\Users\\alice", "C:\\Users\\alice\\\xE9\xA1\xB9\xE7\x9B\xAE\\\xE5\xAE\xA2\xE6\x88\xB7\\a.jsonl",
+         {"\xE9\xA1\xB9\xE7\x9B\xAE", "\xE5\xAE\xA2\xE6\x88\xB7"}},
+        {"C:\\Users\\alice", "C:\\Users\\alice\\-draft\\a.jsonl", {"draft"}},
+        {"C:\\Users\\alice", "C:\\Users\\alice\\(client)\\a.jsonl", {"client"}},
+        {"C:\\Users\\alice", "C:\\Users\\alice\\My Projects\\secret app\\a.jsonl", {"Projects", "secret", "app"}},
+        {"C:\\Users\\alice", "D:\\Client Work\\acme\\a.jsonl", {"Client", "Work", "acme"}},
+        {"/home/alice", "/home/alice/My Projects/secret/a.jsonl", {"Projects", "secret"}},
+    };
+    for (const auto& c : cases) {
+        burndot::ScanStats scan;
+        scan.home = c.home;
+        for (int i = 0; i < burndot::kSourceCount; ++i) scan.sources[i].source = static_cast<burndot::Source>(i);
+        const std::string folder = c.path.substr(0, c.path.find_last_of("/\\"));
+        scan.searched.push_back({burndot::Source::Claude, folder, true, 1});
+        burndot::Warning in_path{c.path, "line 2 is cut short", burndot::WarningKind::Partial};
+        burndot::Warning in_message{"", "cannot open " + c.path + " (access denied)", burndot::WarningKind::Failed};
+        for (const char* language : {"en", "zh"}) {
+            const std::string report =
+                burndot::build_problem_report(scan, {in_path, in_message}, language, "Windows");
+            const std::string details = burndot::format_diagnose_scrubbed(scan, {in_path, in_message}, language);
+            for (const std::string* text : {&report, &details}) {
+                for (const auto& secret : c.secrets) CHECK(text->find(secret) == std::string::npos);
+                CHECK(text->find("alice") == std::string::npos);
+                CHECK(text->find(".jsonl") != std::string::npos);  // the kind of file stays
+                CHECK(text->find("access denied") != std::string::npos);
+            }
+        }
+    }
+}
+
+TEST(scrub_known_path_keeps_only_the_home_marker_and_the_extension) {
+    CHECK_EQ(burndot::scrub_known_path("C:\\Users\\alice\\.claude\\projects", "C:\\Users\\alice"),
+             std::string("<home>\\<path>"));
+    CHECK_EQ(burndot::scrub_known_path("c:/users/ALICE/x/chat.jsonl", "C:\\Users\\alice"),
+             std::string("<home>/<path>.jsonl"));
+    CHECK_EQ(burndot::scrub_known_path("/home/alice/a.zst", "/home/bob"), std::string("<path>.zst"));
+    CHECK_EQ(burndot::scrub_known_path("D:\\logs\\run.my_odd_ext", "C:\\Users\\alice"), std::string("<path>"));
+    CHECK_EQ(burndot::scrub_known_path("", "/home/alice"), std::string());
+    // Only the kinds of file BurnDot reads keep their extension; a dot in a folder name is not one.
+    CHECK_EQ(burndot::scrub_known_path("D:\\Work\\acme.client", "C:\\Users\\alice"), std::string("<path>"));
+    CHECK_EQ(burndot::scrub_known_path("C:\\Users\\alice\\proj.secret", "C:\\Users\\alice"),
+             std::string("<home>\\<path>"));
+    CHECK_EQ(burndot::scrub_known_path("C:\\Users\\alice\\x\\s.JSONL", "C:\\Users\\alice"),
+             std::string("<home>\\<path>.jsonl"));
+}
+
+TEST(problem_report_scrubs_dotted_folders_and_a_known_path_inside_a_longer_one) {
+    burndot::ScanStats scan;
+    scan.home = "C:\\Users\\alice";
+    for (int i = 0; i < burndot::kSourceCount; ++i) scan.sources[i].source = static_cast<burndot::Source>(i);
+    scan.searched.push_back({burndot::Source::Claude, "C:\\Users\\alice\\proj.secret", false, 0});
+    scan.searched.push_back({burndot::Source::Codex, "C:\\Users\\alice\\proj", true, 1});
+    burndot::Warning folder{"D:\\Work\\acme.client", "Could not read directory", burndot::WarningKind::Skipped};
+    // A known folder that is the front of a longer path must not be replaced inside it.
+    burndot::Warning longer{"C:/Users/alice/project secret/b c.jsonl", "cut short", burndot::WarningKind::Partial};
+    for (const char* language : {"en", "zh"}) {
+        const std::string report = burndot::build_problem_report(scan, {folder, longer}, language, "Windows");
+        for (const char* secret : {"secret", "client", "acme", "ect ", "b c", "alice"})
+            CHECK(report.find(secret) == std::string::npos);
+        CHECK(report.find("<home>/<path>.jsonl") != std::string::npos);
+        CHECK(report.find("Could not read directory") != std::string::npos);
+    }
 }

@@ -116,6 +116,10 @@ PanelModel build_panel_model(const PanelModelInput& input);
 std::string ball_sentence(const PanelModel& model, std::string_view language, std::string_view value,
                           std::string_view age);
 
+// The text the card shows for `notice`, in `language`, with its count filled in. The card draws it and
+// gives it to screen readers as the notice's name.
+std::string notice_text(const PanelNotice& notice, std::string_view language);
+
 // Whether a source row is listed on its own in the card. A row with no tokens and no cost in the
 // period is inactive: it folds into the one "Inactive (N)" row.
 inline bool row_active(const PanelModelRow& row) { return row.tokens != 0 || row.cost != 0.0; }
