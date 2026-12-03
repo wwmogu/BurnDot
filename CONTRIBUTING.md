@@ -83,7 +83,14 @@ every change small enough to review, easy to revert, and traceable to the reason
    example `Fixes #9` or `Closes #11`. The `pr-policy` check fails without one. Use a closing keyword only
    for the issue this pull request closes: GitHub closes every issue named that way when it merges, so
    mention other issues as plain `#N` or "see #N".
-5. **Squash merge.** Each pull request becomes one commit on `main`, titled
+5. **An issue that needs several pull requests is split first.** Such an issue is a parent issue. Before
+   anyone starts on it, create one sub-issue per step (GitHub sub-issues, under the parent) so that
+   every pull request still has exactly one issue to close. The pull request then says
+   `Fixes #<sub-issue>` and, on its own line, `Part of #<parent>`. Never put a closing keyword in front
+   of the parent: it would close while steps are still open. The `pr-policy` check fails a pull request
+   whose closing keyword names an issue with open sub-issues. Close the parent by hand when its last
+   sub-issue is closed.
+6. **Squash merge.** Each pull request becomes one commit on `main`, titled
    `<type>: <summary> (#<pull request>)`. Do not push directly to `main`.
 
 The repository owner follows this too: branch protection on `main` applies to administrators, so every
@@ -133,7 +140,7 @@ code) is probably doing more than one thing. Check whether it can be split befor
 | Check | What it does | Required for `main` |
 | --- | --- | --- |
 | `privacy-gate` | Personal data and network scan (see "Privacy gate" above). | Yes |
-| `pr-policy` | The description links an open issue of this repository with a closing keyword. | Yes |
+| `pr-policy` | The description links an open issue of this repository with a closing keyword, and that issue has no open sub-issues. | Yes |
 | CI (`linux`, `windows`) | Build and tests. Runs for pull requests from forks and for release tags. | No |
 
 ### AI coding agents
