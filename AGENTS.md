@@ -97,7 +97,10 @@ cmake --build build --config Release
 ```
 
 `burndot_tests` and `burndot_net_tests` are built on Linux and Windows. On Windows run them with `ctest --test-dir build -C Release`. `ui/` has no automated tests, so a change
-there must be described as hand-checked or unchecked. Never claim a Windows change was verified if you
+there must be described as hand-checked or unchecked. On Windows, the `card_shots` CTest test runs
+`burndot_card_shots`, which renders the card and the ball from synthetic inputs to
+`build/card-shots/*.png` through the app's own painters; use those files as before and after pictures
+for a card or ball change. They are not compared against baselines. Never claim a Windows change was verified if you
 only built on Linux.
 
 The layer check runs as the `layers` CTest test and checks include boundaries between the core,

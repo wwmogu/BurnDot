@@ -328,3 +328,23 @@ add_test(NAME privacy COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/
 add_test(NAME privacy_account_names COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_personal_data.py)
 add_test(NAME privacy_commit_emails COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_commit_emails.py)
 add_test(NAME layers COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_layers.py)
+
+# Windows only: renders the card and the ball off-screen to PNG files from fixed synthetic inputs,
+# through the same painters as burndot.exe. The pictures are review material for ui/ changes; the
+# test only checks that every picture could be drawn and written. Output: <build>/card-shots/.
+if(WIN32)
+  add_executable(burndot_card_shots
+    ui/card_shots.cpp ui/ball_window.cpp ui/panel_window.cpp ui/panel_paint.cpp ui/source_row.cpp
+    ui/access.cpp ui/dpi.cpp)
+  target_link_libraries(burndot_card_shots PRIVATE burndot_core
+    d2d1 dwrite windowscodecs ole32 oleaut32 uuid gdi32 user32)
+  target_compile_definitions(burndot_card_shots PRIVATE
+    NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE _WIN32_WINNT=0x0A00)
+  if(MSVC)
+    target_compile_options(burndot_card_shots PRIVATE /W4)
+  else()
+    target_compile_options(burndot_card_shots PRIVATE -Wall -Wextra -Wpedantic)
+    target_link_options(burndot_card_shots PRIVATE -municode)
+  endif()
+  add_test(NAME card_shots COMMAND burndot_card_shots ${CMAKE_CURRENT_BINARY_DIR}/card-shots)
+endif()

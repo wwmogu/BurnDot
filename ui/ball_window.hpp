@@ -1,8 +1,12 @@
 #pragma once
 #include "draw.hpp"
 #include "burndot/panel_model.hpp"
+#include <string>
 
 namespace ui {
+// The number or mark the ball shows for this model: cost, tokens, scan progress, or a status sign.
+std::wstring ball_value_text(const burndot::PanelModel& model);
+
 class BallWindow {
 public:
     bool down = false, dragging = false, hovering = false;

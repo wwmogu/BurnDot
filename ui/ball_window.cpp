@@ -1,5 +1,8 @@
 #include "ball_window.hpp"
 #include "theme.hpp"
+#include "utf.hpp"
+#include "view_text.hpp"
+#include <algorithm>
 #include <cmath>
 #include <windowsx.h>
 #include "burndot/geometry.hpp"
@@ -103,6 +106,19 @@ bool BallWindow::contains(int x, int y, int extent) {
     const float r = static_cast<float>(extent) * 0.5f;
     const float dx = static_cast<float>(x) - r, dy = static_cast<float>(y) - r;
     return dx * dx + dy * dy <= r * r;
+}
+
+std::wstring ball_value_text(const burndot::PanelModel& model) {
+    if (model.ball == burndot::BallVisual::Failed) return L"!";
+    if (model.ball == burndot::BallVisual::NoLogs) return L"—";
+    if (model.ball == burndot::BallVisual::Scanning) {
+        if (model.progress_total <= 0) return L"…";
+        return std::to_wstring(model.progress_done * 100 / std::max(model.progress_total, 1)) + L"%";
+    }
+    if (model.ball_show_tokens) return widen(burndot::compact_count(model.ball_tokens));
+    std::string money = money_short(model.ball_cost);
+    if (model.ball_approximate) money.insert(money.begin(), '~');
+    return widen(money);
 }
 
 void BallWindow::paint(ID2D1RenderTarget& rt, const burndot::PanelModel& model, IDWriteTextFormat* font,
