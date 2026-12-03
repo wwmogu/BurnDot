@@ -68,7 +68,7 @@ TEST(deepseek_is_always_an_estimate_and_a_torn_log_is_partial) {
     const auto model = burndot::build_panel_model(input);
     CHECK_EQ(model.rows.size(), 6u);
     CHECK(model.rows[4].estimate);
-    CHECK(model.rows[4].deepseek_line);
+    CHECK_EQ(std::string(model.rows[4].cost_line), std::string("dshEstimateLine"));
     CHECK_EQ(std::string(model.rows[4].label_key), "dsh");
     CHECK(model.rows[0].partial);
     CHECK(!model.rows[1].partial);
@@ -289,4 +289,24 @@ TEST(the_ball_sentence_starts_with_the_cause_of_the_attention_sign) {
     const auto plain = burndot::build_panel_model(sample());
     CHECK(plain.ball != burndot::BallVisual::Attention);
     CHECK_EQ(burndot::ball_sentence(plain, "en", "$1.50", "1m").rfind("Today · ", 0), 0u);
+}
+
+TEST(an_expanded_row_says_whether_its_cost_was_logged_or_estimated) {
+    const auto line_for = [](double logged, double cost) {
+        auto input = sample();
+        auto& row = input.viewed.agents[0];  // Claude
+        row.model_breakdowns[0].cost = cost;
+        row.model_breakdowns[0].stored_cost = logged;
+        row.model_breakdowns[0].has_stored_cost = logged > 0;
+        const auto model = burndot::build_panel_model(input);
+        const char* key = model.rows[0].cost_line;
+        return std::string(key ? key : "");
+    };
+    CHECK_EQ(line_for(0.2, 0.2), std::string("costLogged"));
+    CHECK_EQ(line_for(0.0, 0.2), std::string("costEstimated"));
+    CHECK_EQ(line_for(0.1, 0.2), std::string("costMixed"));
+    CHECK_EQ(line_for(0.0, 0.0), std::string());  // no cost, no line
+    // A source without logs has no expanded numbers, so no line either.
+    const auto model = burndot::build_panel_model(sample());
+    CHECK(model.rows[static_cast<int>(burndot::Source::Pi)].cost_line == nullptr);
 }

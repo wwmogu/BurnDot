@@ -51,7 +51,9 @@ struct PanelModelRow {
     std::int64_t cache_write_tokens = 0;
     std::vector<PanelModelLine> models;
     int more_models = 0;
-    bool deepseek_line = false;
+    // The expanded row's line on where its cost comes from (a string id), or null for none: logged by the
+    // agent, estimated from the price table, both, or DeepSeek's peak/off-peak table.
+    const char* cost_line = nullptr;
 };
 
 struct PanelModel {

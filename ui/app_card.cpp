@@ -82,10 +82,6 @@ void prepare_card() {
     g.card.layout(g.card_layout);
 }
 
-const char* cost_mode_key(const std::string& mode) {
-    return mode == "display" ? "segLogged" : mode == "calculate" ? "segTable" : "segAuto";
-}
-
 std::wstring inactive_label() {
     auto label = trw("inactiveCount");
     const auto pos = label.find(L"{n}");
@@ -123,12 +119,6 @@ ui::AccessItem describe_control(int id) {
         case RangeMore:
             key = "moreRanges";
             break;
-        case CostMode:
-            // A menu button: its name is what it sets, its value the mode in use.
-            item.name = trw("costMode");
-            item.role = ROLE_SYSTEM_BUTTONMENU;
-            item.value = trw(cost_mode_key(g.settings_data.cost_mode));
-            return item;
         case Inactive:
             item.name = inactive_label();
             item.state = g.card_layout.inactive_open ? STATE_SYSTEM_EXPANDED : STATE_SYSTEM_COLLAPSED;
@@ -306,47 +296,6 @@ void choose_more_range(HWND hwnd) {
     paint_panel();
 }
 
-// The cost-mode menu button: a native menu of the three modes with the one in use checked, opened
-// under the control so that it lands in the same place from the mouse and from the keyboard.
-void choose_cost_mode(HWND hwnd) {
-    static const char* const modes[] = {"auto", "calculate", "display"};
-    HMENU menu = CreatePopupMenu();
-    UINT current = 1;
-    for (UINT i = 0; i < 3; ++i) {
-        AppendMenuW(menu, MF_STRING, i + 1, trw(cost_mode_key(modes[i])).c_str());
-        if (g.settings_data.cost_mode == modes[i]) current = i + 1;
-    }
-    CheckMenuRadioItem(menu, 1, 3, current, MF_BYCOMMAND);
-    POINT point;
-    GetCursorPos(&point);
-    UINT align = TPM_LEFTALIGN;
-    for (const auto& box : g.card_layout.focus) {
-        if (box.id != static_cast<int>(burndot::PanelHit::CostMode)) continue;
-        RECT window{};
-        GetWindowRect(g.panel, &window);
-        point.x = window.left + scale(box.rect.right() + kShadow);
-        point.y = window.top + scale(box.rect.bottom() + kShadow);
-        align = TPM_RIGHTALIGN;
-    }
-    SetForegroundWindow(hwnd);
-    g.menu_open = true;
-    const int command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | align | TPM_TOPALIGN, point.x, point.y,
-                                       0, hwnd, nullptr);
-    g.menu_open = false;
-    DestroyMenu(menu);
-    g.card.input.press = g.card.input.hover = 0;
-    paint_panel();
-    if (command < 1 || command > 3) return;
-    const char* mode = modes[command - 1];
-    if (g.settings_data.cost_mode == mode) return;
-    g.settings_data.cost_mode = mode;
-    if (!g.data_dir.empty()) {
-        std::string error;
-        burndot::save_settings(g.data_dir, g.settings_data, error);
-    }
-    start_refresh();
-}
-
 void activate_panel(HWND hwnd, int hit) {
     using Hit = burndot::PanelHit;
     if (hit == 2)
@@ -363,8 +312,6 @@ void activate_panel(HWND hwnd, int hit) {
         place_panel_window();
     } else if (hit == 16) {
         choose_more_range(hwnd);
-    } else if (hit == static_cast<int>(Hit::CostMode)) {
-        choose_cost_mode(hwnd);
     } else if (hit == static_cast<int>(Hit::Inactive)) {
         g.inactive_open = !g.inactive_open;
         place_panel_window();

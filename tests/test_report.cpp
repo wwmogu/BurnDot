@@ -567,7 +567,7 @@ TEST(panel_strings_exist_in_english_and_chinese) {
         CHECK(en != id);
         CHECK(zh != id);
     }
-    CHECK_EQ(std::string(burndot::tr("zh", "segAuto")), "自动");
+    CHECK_EQ(std::string(burndot::tr("zh", "pageSources")), "来源");
     CHECK_EQ(std::string(burndot::tr("en", "noPrice")), "no price");
     CHECK_EQ(std::string(burndot::tr("zh", "scanFailedKeep")), "扫描失败，显示的是之前的数据。");
 }
@@ -689,4 +689,20 @@ TEST(problem_report_never_holds_the_home_user_or_project_names_in_any_language) 
             CHECK(lower.find("launch") == std::string::npos);
         }
     }
+}
+
+TEST(the_builtin_price_date_and_model_vendors) {
+    const std::string date = burndot::builtin_price_date();
+    CHECK_EQ(date.size(), 10u);
+    CHECK(date.rfind("20", 0) == 0);
+    CHECK_EQ(burndot::model_vendor("deepseek-v4-flash"), std::string_view("DeepSeek"));
+    CHECK_EQ(burndot::model_vendor("claude-sonnet-4-5"), std::string_view("Anthropic"));
+    CHECK_EQ(burndot::model_vendor("anthropic.claude-3-5-haiku-20241022-v1:0"), std::string_view("Anthropic"));
+    CHECK_EQ(burndot::model_vendor("gpt-5-codex"), std::string_view("OpenAI"));
+    CHECK_EQ(burndot::model_vendor("o3-mini"), std::string_view("OpenAI"));
+    CHECK_EQ(burndot::model_vendor("gemini-3-pro"), std::string_view("Google"));
+    CHECK_EQ(burndot::model_vendor("grok-code-fast-1"), std::string_view("xAI"));
+    CHECK_EQ(burndot::model_vendor("example-model"), std::string_view());
+    CHECK_EQ(burndot::model_vendor("llama-4"), std::string_view());
+    CHECK(burndot::cn_holiday_first_year() <= burndot::cn_holiday_last_year());
 }

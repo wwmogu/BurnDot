@@ -315,29 +315,15 @@ void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, B
         }
     }
 
-    // The total, its estimate chip, and the cost-mode menu button at the right end of the line.
+    // The total and its estimate chip.
     const auto total = box(l.total);
     const auto hero = widen(money_short(m.hero_cost));
     c.aligned(hero, font.hero, total, Role::Ink, DWRITE_TEXT_ALIGNMENT_LEADING);
-    const auto mode_box = rect(PanelHit::CostMode);
     if (m.hero_estimated) {
         const float x = total.left + c.measure(dw, font.hero, hero) + 8;
-        paint_chip(c, dw, font.row.tag, tr("est"), x, (total.top + total.bottom) / 2 + 1, mode_box.left, Role::Border,
+        paint_chip(c, dw, font.row.tag, tr("est"), x, (total.top + total.bottom) / 2 + 1, total.right, Role::Border,
                    Role::InkMuted);
     }
-    const char* mode_key = s.settings.cost_mode == "display"     ? "segLogged"
-                           : s.settings.cost_mode == "calculate" ? "segTable"
-                                                                 : "segAuto";
-    // The pixel chevron is 10 DIPs wide, 3 more than the smooth one: 2 DIPs further left, it keeps a pixel of
-    // air inside the button's one-cell ring. Pixel text ends two cells before it.
-    const float mode_chevron_x = mode_box.right - (pixel_style ? 8.f : 6.f);
-    const float mode_chevron_y = (mode_box.top + mode_box.bottom) / 2 + 1;
-    const float mode_text_right =
-        c.pixel_text() ? pixel_chevron_left(c, mode_chevron_x, mode_chevron_y, Chevron::Down) - pixel_text_air(c)
-                       : mode_box.right - 16;
-    c.aligned(tr(mode_key), font.row.body, {mode_box.left, mode_box.top, mode_text_right, mode_box.bottom},
-              Role::InkMuted, DWRITE_TEXT_ALIGNMENT_TRAILING);
-    paint_chevron(c, mode_chevron_x, mode_chevron_y, Chevron::Down, Role::InkMuted);
     auto sub = widen(grouped(m.hero_tokens)) + L" " + tr("capTokens");
     if (!m.range_begin.empty()) sub += L" · " + widen(m.range_begin) + L" → " + widen(m.range_end);
     c.aligned(sub, font.row.detail, box(l.subtotal), Role::InkMuted, DWRITE_TEXT_ALIGNMENT_LEADING);

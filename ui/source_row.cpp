@@ -123,7 +123,7 @@ void paint_row(Canvas& c, IDWriteFactory* factory, RowFonts font, const burndot:
     }
     y += 14;
     // Keep all model lines inside the fixed expansion allocated by panel_layout.
-    const int count = static_cast<int>(row.models.size()) + (row.more_models > 0 ? 1 : 0) + (row.deepseek_line ? 1 : 0);
+    const int count = static_cast<int>(row.models.size()) + (row.more_models > 0 ? 1 : 0) + (row.cost_line ? 1 : 0);
     const float step = std::min(14.f, (r.bottom - y) / static_cast<float>(std::max(1, count)));
     for (const auto& model : row.models) {
         auto label =
@@ -139,6 +139,6 @@ void paint_row(Canvas& c, IDWriteFactory* factory, RowFonts font, const burndot:
         c.text(label, font.tag, {left, y, right, y + step}, Role::InkMuted);
         y += step;
     }
-    if (row.deepseek_line) c.text(tr("dshEstimateLine"), font.tag, {left, y, right, r.bottom}, Role::InkMuted);
+    if (row.cost_line) c.text(tr(row.cost_line), font.tag, {left, y, right, r.bottom}, Role::InkMuted);
 }
 }  // namespace ui

@@ -6,6 +6,7 @@
 #include "utf.hpp"
 #include "view_text.hpp"
 #include "burndot/ball_readout.hpp"
+#include "burndot/pricing.hpp"
 #include "burndot/scan.hpp"
 #include "burndot/source_health.hpp"
 #include "burndot/settings.hpp"
@@ -43,6 +44,18 @@ std::string home_relative(const std::string& path, const std::string& home) {
     }
     if (path.size() > home.size() && path[home.size()] != '/' && path[home.size()] != '\\') return path;
     return "~" + path.substr(home.size());
+}
+
+// The local date a file was last written ("2026-12-03"), or empty.
+std::wstring file_date_text(const std::filesystem::path& path) {
+    WIN32_FILE_ATTRIBUTE_DATA data{};
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data)) return {};
+    FILETIME local{};
+    SYSTEMTIME day{};
+    if (!FileTimeToLocalFileTime(&data.ftLastWriteTime, &local) || !FileTimeToSystemTime(&local, &day)) return {};
+    wchar_t text[16];
+    swprintf(text, 16, L"%04u-%02u-%02u", day.wYear, day.wMonth, day.wDay);
+    return text;
 }
 
 // "2026-12-03 14:05" in the zone Settings uses.
@@ -290,38 +303,36 @@ void SettingsWindow::build_sources(int& y) {
 }
 
 void SettingsWindow::build_pricing(int& y) {
-    page.captions.push_back({{kLeft, y, kFieldX - kLeft - 12, kRow}, label("costMode")});
-    kit::Control mode;
-    mode.kind = KitKind::MenuButton;
-    mode.id = kCostMode;
-    mode.rect = {kFieldX, y, kFieldW, kRow};
-    mode.name = label("costMode");
-    mode.options = {label("modeAuto"), label("modeCalculate"), label("modeDisplay")};
-    mode.value = choice_of(settings->cost_mode, {kCostModes[0], kCostModes[1], kCostModes[2]});
-    page.controls.push_back(mode);
-    y += kStep;
-    kit::Control holidays;
-    holidays.kind = KitKind::Toggle;
-    holidays.id = kHolidays;
-    holidays.rect = {kLeft, y, kRight - kLeft, kRow};
-    holidays.text = label("holidayLong");
-    holidays.value = settings->exclude_cn_holidays ? 1 : 0;
-    SYSTEMTIME now{};
-    GetLocalTime(&now);
-    const bool ended = now.wYear > burndot::cn_holiday_last_year();
-    holidays.enabled = !ended;
-    page.controls.push_back(holidays);
-    y += kRow + 4;
-    if (ended) {
-        page.captions.push_back({{kLeft, y, kRight - kLeft, 20},
-                                 fill(label("holidayEnded"), L"{n}", std::to_wstring(burndot::cn_holiday_last_year())),
-                                 true});
+    const auto section = [&](int id, std::wstring text) {
+        kit::Control header;
+        header.kind = KitKind::Header;
+        header.id = id;
+        header.rect = {kLeft, y, kRight - kLeft, 26};
+        header.text = std::move(text);
+        page.controls.push_back(header);
+        y += 34;
+    };
+    const auto line = [&](std::wstring text, Role role = Role::InkMuted) {
+        kit::Caption caption{{kLeft, y, kRight - kLeft, 20}, std::move(text)};
+        caption.role = role;
+        page.captions.push_back(caption);
         y += 24;
+    };
+
+    // The price table in use, and the explicit download.
+    section(kVendorBase, label("priceTable"));
+    const Path file_path = active_dir.empty() ? Path() : active_dir / "prices.json";
+    std::error_code error;
+    const bool file = !file_path.empty() && std::filesystem::is_regular_file(file_path, error);
+    std::wstring table;
+    if (file) {
+        const std::wstring date = file_date_text(file_path);
+        table = date.empty() ? label("priceFile") : fill(label("priceFileDate"), L"{d}", date);
+    } else {
+        const std::string date = burndot::builtin_price_date();
+        table = date.empty() ? label("priceBuiltin") : fill(label("priceBuiltinDate"), L"{d}", widen(date));
     }
-    y += kStep - kRow - 4;
-    const bool file = !active_dir.empty() && std::filesystem::is_regular_file(active_dir / "prices.json");
-    page.captions.push_back({{kLeft, y, kRight - kLeft, kRow}, label(file ? "priceFile" : "priceBuiltin"), true});
-    y += kStep - 8;
+    page.captions.push_back({{kLeft, y, kFieldX - kLeft - 12, kRow}, table});
     kit::Control update;
     update.kind = KitKind::Button;
     update.id = kUpdatePrices;
@@ -330,6 +341,60 @@ void SettingsWindow::build_pricing(int& y) {
     update.enabled = !updating && !active_dir.empty();
     page.controls.push_back(update);
     y += kStep;
+    // Advanced, off by default (Auto): a stored "display" also shows off; the CLI keeps all three modes.
+    kit::Control recalc;
+    recalc.kind = KitKind::Toggle;
+    recalc.id = kCostMode;
+    recalc.rect = {kLeft, y, kRight - kLeft, kRow};
+    recalc.text = label("recalcCost");
+    recalc.value = settings->cost_mode == "calculate" ? 1 : 0;
+    page.controls.push_back(recalc);
+    y += kRow + 4;
+    line(label("recalcCostHint"));
+    y += 12;
+
+    // One group per vendor that has an option or a model without a price. DeepSeek always has its
+    // holiday option.
+    std::vector<std::pair<std::string, std::vector<std::string>>> vendors = {
+        {"DeepSeek", {}}, {"Anthropic", {}}, {"OpenAI", {}}, {"Google", {}}, {"xAI", {}}, {"", {}}};
+    for (const auto& model : scan->unpriced_models) {
+        const std::string vendor(burndot::model_vendor(model));
+        for (auto& [name, models] : vendors)
+            if (name == vendor) models.push_back(model);
+    }
+    int vendor_id = kVendorBase + 1;
+    for (const auto& [name, models] : vendors) {
+        const bool deepseek = name == "DeepSeek";
+        if (!deepseek && models.empty()) continue;
+        section(vendor_id++, name.empty() ? label("otherVendor") : widen(name));
+        if (deepseek) {
+            kit::Control holidays;
+            holidays.kind = KitKind::Toggle;
+            holidays.id = kHolidays;
+            holidays.rect = {kLeft, y, kRight - kLeft, kRow};
+            holidays.text = label("holidayCalendar");
+            holidays.value = settings->exclude_cn_holidays ? 1 : 0;
+            SYSTEMTIME now{};
+            GetLocalTime(&now);
+            const bool ended = now.wYear > burndot::cn_holiday_last_year();
+            holidays.enabled = !ended;
+            page.controls.push_back(holidays);
+            y += kRow + 4;
+            std::wstring coverage = fill(label("holidayCoverage"), L"{from}", std::to_wstring(burndot::cn_holiday_first_year()));
+            coverage = fill(coverage, L"{to}", std::to_wstring(burndot::cn_holiday_last_year()));
+            line(coverage);
+            if (ended)
+                line(fill(label("holidayEnded"), L"{n}", std::to_wstring(burndot::cn_holiday_last_year())), Role::Warning);
+        }
+        if (!models.empty()) {
+            // At most four names on the line, then how many more.
+            std::wstring names;
+            for (std::size_t i = 0; i < models.size() && i < 4; ++i) names += (i ? L", " : L"") + widen(models[i]);
+            if (models.size() > 4) names += L" +" + std::to_wstring(models.size() - 4);
+            line(fill(label("unpricedList"), L"{models}", names), Role::Warning);
+        }
+        y += 8;
+    }
 }
 
 void SettingsWindow::build_about(int& y) {
