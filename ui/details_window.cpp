@@ -14,16 +14,16 @@ constexpr int row_height = 84;
 constexpr int raw_height = 164;
 constexpr wchar_t body_class[] = L"BurnDotSections";
 
-unsigned status_ink(Health health) {
+Role status_ink(Health health) {
     switch (health) {
         case Health::Ok:
-            return theme::good;
+            return Role::Success;
         case Health::Partial:
-            return theme::accent;
+            return Role::Warning;
         case Health::Failed:
-            return theme::bad;
+            return Role::Error;
         default:
-            return theme::muted;
+            return Role::InkMuted;
     }
 }
 
@@ -114,15 +114,15 @@ struct Body {
             const float width = bounds.right - 14;
             const float start = -static_cast<float>(scroll.offset());
             canvas.text(widen(burndot::tr(language, "details")), face, {12, start + 6, width - 12, start + 30},
-                        theme::ink);
-            canvas.text(notice, face, {12, start + 30, width - 12, start + 62}, theme::accent);
+                        Role::Ink);
+            canvas.text(notice, face, {12, start + 30, width - 12, start + 62}, Role::Accent);
             int top = rows_top();
             for (const auto& row : rows) {
                 const auto visible = scroll.clip({0, top, static_cast<int>(width), row_height});
                 const float y = start + static_cast<float>(top);
                 top += row_height;
                 if (!visible.h) continue;
-                canvas.text(widen(row.title), face, {12, y, width - 100, y + 24}, theme::ink);
+                canvas.text(widen(row.title), face, {12, y, width - 100, y + 24}, Role::Ink);
                 const Chip chip({static_cast<int>(width) - 94, static_cast<int>(y), 82, 22}, widen(row.status),
                                 status_ink(row.health));
                 chip.paint(canvas, chip.bounds(), face, {}, false);
@@ -130,11 +130,11 @@ struct Body {
                 const char* keys[] = {"filesLabel", "rowsLabel", "tokens", "latestLabel"};
                 const std::string* values[] = {&row.files, &row.rows, &row.tokens, &row.latest};
                 for (int i = 0; i < 4; ++i) {
-                    canvas.text(widen(burndot::tr(language, keys[i])), face,
-                                {cols[i], y + 25, cols[i + 1] - 4, y + 45}, theme::muted);
-                    canvas.text(widen(*values[i]), face, {cols[i], y + 45, cols[i + 1] - 4, y + 70}, theme::ink);
+                    canvas.text(widen(burndot::tr(language, keys[i])), face, {cols[i], y + 25, cols[i + 1] - 4, y + 45},
+                                Role::InkMuted);
+                    canvas.text(widen(*values[i]), face, {cols[i], y + 45, cols[i + 1] - 4, y + 70}, Role::Ink);
                 }
-                canvas.round({12, y + 76, width - 12, y + 77}, 0, theme::line);
+                canvas.round({12, y + 76, width - 12, y + 77}, 0, Role::Border);
             }
             if (scroll.maximum()) {
                 scroll.paint(canvas, scroll.bounds(), face, {}, false);

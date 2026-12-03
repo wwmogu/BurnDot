@@ -11,7 +11,7 @@ LRESULT CALLBACK control_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PT
             std::wstring label(static_cast<size_t>(GetWindowTextLengthW(hwnd)) + 1, L'\0');
             label.resize(static_cast<size_t>(GetWindowTextW(hwnd, label.data(), static_cast<int>(label.size()))));
             if (!is_button) {
-                c.text(label, font, r, theme::ink);
+                c.text(label, font, r, Role::Ink);
                 return;
             }
             const auto state = SendMessageW(hwnd, BM_GETSTATE, 0, 0);
@@ -57,7 +57,7 @@ void style_control(HWND hwnd, const DialogStyle& style, bool button) {
     SetWindowSubclass(hwnd, control_proc, button ? 1 : 0, reinterpret_cast<DWORD_PTR>(&style));
 }
 LRESULT erase_dialog(HWND window, WPARAM dc) {
-    const auto color = theme::adapt(theme::card);
+    const auto color = theme::color(Role::Surface);
     SetDCBrushColor(reinterpret_cast<HDC>(dc), RGB((color >> 16) & 255, (color >> 8) & 255, color & 255));
     RECT r{};
     GetClientRect(window, &r);

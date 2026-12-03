@@ -40,9 +40,9 @@ public:
         return metrics.width;
     }
 
-    void round(D2D1_RECT_F rect, float radius, unsigned color, bool outline = false) {
+    void round(D2D1_RECT_F rect, float radius, Role color, bool outline = false) {
         if (!brush_) return;
-        brush_->SetColor(D2D1::ColorF(theme::adapt(color)));
+        brush_->SetColor(D2D1::ColorF(theme::color(color)));
         const auto shape = D2D1::RoundedRect(rect, radius, radius);
         if (outline) {
             target_->DrawRoundedRectangle(shape, brush_, theme::high_contrast() ? 2.0f : 1.0f);
@@ -51,7 +51,7 @@ public:
         }
     }
 
-    void centered(std::wstring_view label, IDWriteTextFormat* font, D2D1_RECT_F rect, unsigned color) {
+    void centered(std::wstring_view label, IDWriteTextFormat* font, D2D1_RECT_F rect, Role color) {
         if (!font) return;
         const auto horizontal = font->GetTextAlignment();
         const auto vertical = font->GetParagraphAlignment();
@@ -61,9 +61,9 @@ public:
         font->SetTextAlignment(horizontal);
         font->SetParagraphAlignment(vertical);
     }
-    void text(std::wstring_view label, IDWriteTextFormat* font, D2D1_RECT_F rect, unsigned color) {
+    void text(std::wstring_view label, IDWriteTextFormat* font, D2D1_RECT_F rect, Role color) {
         if (!brush_ || !font || label.empty()) return;
-        brush_->SetColor(D2D1::ColorF(theme::adapt(color)));
+        brush_->SetColor(D2D1::ColorF(theme::color(color)));
         target_->DrawText(label.data(), static_cast<UINT32>(label.size()), font, rect, brush_,
                           D2D1_DRAW_TEXT_OPTIONS_CLIP);
     }
