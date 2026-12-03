@@ -1,0 +1,290 @@
+// Renders the card and the ball off-screen to PNG files, from fixed synthetic inputs.
+//
+// The pictures are review material: the before and after screenshots for a pull request that changes
+// ui/. They go through the same painters as burndot.exe (ui::paint_card and ui::BallWindow::paint),
+// into a WIC bitmap instead of a layered window. Nothing is compared against a baseline here.
+//
+// Usage: burndot_card_shots [output folder]   (default: card-shots in the current folder)
+// Each scene is drawn in English and Chinese at 100% and 150% scale, as
+// <scene>-<language>-<percent>-card.png and <scene>-<language>-<percent>-ball.png.
+// Windows high contrast mode changes the colours, exactly as it does in the app.
+
+#include "ball_window.hpp"
+#include "brush_cache.hpp"
+#include "panel_paint.hpp"
+#include "text_formats.hpp"
+#include "theme.hpp"
+#include "ui_strings.hpp"
+#include "utf.hpp"
+#include "burndot/i18n.hpp"
+#include "burndot/panel_layout.hpp"
+#include "burndot/panel_model.hpp"
+#include "burndot/record.hpp"
+#include "burndot/report.hpp"
+#include "burndot/settings.hpp"
+#include "burndot/source.hpp"
+
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include <windows.h>
+#include <d2d1.h>
+#include <dwrite.h>
+#include <wincodec.h>
+
+namespace {
+
+template <class T>
+struct Com {
+    T* p = nullptr;
+    Com() = default;
+    Com(const Com&) = delete;
+    Com& operator=(const Com&) = delete;
+    ~Com() {
+        if (p) p->Release();
+    }
+    T** put() { return &p; }
+    T* operator->() const { return p; }
+};
+
+struct Scene {
+    const char* name;
+    burndot::PanelModelInput input;
+    bool loading = false;
+    bool failed = false;
+    bool chart = false;  // The 14-day chart has bars only where the scene has usage.
+};
+
+burndot::AgentUsage agent(burndot::Source source, std::vector<std::pair<const char*, std::int64_t>> models,
+                          double cost_per_million, bool estimated = false) {
+    burndot::AgentUsage row;
+    row.source = source;
+    for (const auto& [name, tokens] : models) {
+        burndot::ModelBreakdown line;
+        line.model_name = name;
+        line.input_tokens = tokens / 4;
+        line.cache_read_tokens = tokens - tokens / 4;
+        line.cost = static_cast<double>(tokens) * cost_per_million / 1e6;
+        line.estimated_pricing = estimated;
+        row.input_tokens += line.input_tokens;
+        row.cache_read_tokens += line.cache_read_tokens;
+        row.total_tokens += tokens;
+        row.cost += line.cost;
+        row.models_used.push_back(name);
+        row.model_breakdowns.push_back(line);
+    }
+    return row;
+}
+
+burndot::SummaryBucket bucket(std::vector<burndot::AgentUsage> agents) {
+    burndot::SummaryBucket out;
+    for (const auto& a : agents) {
+        out.total.total_tokens += a.total_tokens;
+        out.total.input_tokens += a.input_tokens;
+        out.total.cache_read_tokens += a.cache_read_tokens;
+        out.total.cost += a.cost;
+    }
+    out.agents = std::move(agents);
+    return out;
+}
+
+void set_status(burndot::PanelModelInput& input, burndot::SourceStatus status) {
+    for (int i = 0; i < burndot::kSourceCount; ++i) input.scan.sources[i].status = status;
+}
+
+std::vector<Scene> scenes(const char* language) {
+    using burndot::Source;
+    burndot::PanelModelInput base;
+    base.have_update = true;
+    base.range_begin = "2026-11-30";
+    base.range_end = "2026-12-06";
+    set_status(base, burndot::SourceStatus::Ok);
+
+    std::vector<Scene> out;
+
+    Scene many{"many-rows", base};
+    many.input.viewed = bucket({
+        agent(Source::Claude, {{"claude-sonnet-4-5", 18'400'000}, {"claude-haiku-4-5", 2'100'000}}, 1.1),
+        agent(Source::Codex, {{"gpt-5-codex", 9'750'000}}, 0.9),
+        agent(Source::Grok, {{"grok-code-fast-1", 3'200'000}}, 0.2),
+        agent(Source::Pi, {{"example-model", 640'000}}, 0.5),
+        agent(Source::Dsh, {{"deepseek-chat", 5'300'000}}, 0.3, true),
+    });
+    many.input.today = bucket({agent(Source::Claude, {{"claude-sonnet-4-5", 2'600'000}}, 1.1)});
+    many.input.week = many.input.viewed;
+    many.chart = true;
+    out.push_back(many);
+
+    // Usage today and this week, but none in the range being viewed.
+    Scene quiet{"no-usage", base};
+    quiet.input.today = many.input.today;
+    quiet.input.week = many.input.week;
+    quiet.input.viewed = bucket({});
+    out.push_back(quiet);
+
+    Scene empty{"empty", base};
+    empty.input.today = empty.input.week = empty.input.viewed = bucket({});
+    set_status(empty.input, burndot::SourceStatus::NoLogs);
+    empty.input.scan.sources[static_cast<int>(Source::Pi)].status = burndot::SourceStatus::FolderMissing;
+    out.push_back(empty);
+
+    Scene loading{"loading", base};
+    loading.input.have_update = false;
+    loading.input.loading = true;
+    loading.input.progress_done = 48;
+    loading.input.progress_total = 120;
+    loading.loading = true;
+    out.push_back(loading);
+
+    // A failed refresh keeps the numbers of the last good scan, as the app does.
+    Scene failed{"failed", many.input};
+    failed.input.scan_failed = true;
+    failed.input.scan.failed = true;
+    failed.input.error_text = burndot::tr(language, "scanFailed");
+    failed.failed = true;
+    failed.chart = true;
+    out.push_back(failed);
+    return out;
+}
+
+std::vector<burndot::DayPoint> recent_days(bool usage) {
+    std::vector<burndot::DayPoint> days;
+    for (int i = 0; i < 14; ++i) {
+        char date[16];
+        std::snprintf(date, sizeof(date), "2026-%02d-%02d", i < 7 ? 11 : 12, i < 7 ? 23 + i : i - 6);
+        const double cost = usage ? 2.0 + static_cast<double>((i * 37) % 11) : 0.0;
+        days.push_back({date, cost, static_cast<std::int64_t>(cost * 900'000)});
+    }
+    return days;
+}
+
+// Matches prepare_card in app_card.cpp: both notice slots are measured, only real notices are controls.
+burndot::PanelLayout card_layout(burndot::PanelModel& model) {
+    const auto count = model.notices.size();
+    if (count < 2) model.notices.resize(2);
+    constexpr int avail_dip = 900;
+    auto layout = burndot::layout_panel(model, -1, avail_dip);
+    if (count < 2) {
+        model.notices.resize(count);
+        const int first = static_cast<int>(burndot::PanelHit::NoticeBase);
+        std::erase_if(layout.focus,
+                      [&](const auto& box) { return box.id >= first + static_cast<int>(count) && box.id < first + 2; });
+    }
+    return layout;
+}
+
+struct Renderer {
+    Com<ID2D1Factory> d2d;
+    Com<IDWriteFactory> dwrite;
+    Com<IWICImagingFactory> wic;
+
+    bool init() {
+        return SUCCEEDED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, d2d.put())) &&
+               SUCCEEDED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
+                                             reinterpret_cast<IUnknown**>(dwrite.put()))) &&
+               SUCCEEDED(
+                   CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(wic.put())));
+    }
+
+    // Draws `paint` into a transparent bitmap of the given DIP size and writes it as PNG.
+    template <class Paint>
+    bool shoot(const std::filesystem::path& file, int width_dip, int height_dip, UINT dpi, Paint&& paint) {
+        const UINT width = static_cast<UINT>(MulDiv(width_dip, static_cast<int>(dpi), 96));
+        const UINT height = static_cast<UINT>(MulDiv(height_dip, static_cast<int>(dpi), 96));
+        Com<IWICBitmap> bitmap;
+        if (FAILED(wic->CreateBitmap(width, height, GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad, bitmap.put())))
+            return false;
+        const auto props =
+            D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_SOFTWARE,
+                                         D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
+                                         static_cast<float>(dpi), static_cast<float>(dpi));
+        Com<ID2D1RenderTarget> target;
+        if (FAILED(d2d->CreateWicBitmapRenderTarget(bitmap.p, &props, target.put()))) return false;
+        target->BeginDraw();
+        target->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+        target->Clear(D2D1::ColorF(0, 0, 0, 0));
+        paint(*target.p);
+        if (FAILED(target->EndDraw())) return false;
+        return save_png(file, bitmap.p);
+    }
+
+    bool save_png(const std::filesystem::path& file, IWICBitmap* bitmap) {
+        Com<IWICStream> stream;
+        Com<IWICBitmapEncoder> encoder;
+        Com<IWICBitmapFrameEncode> frame;
+        if (FAILED(wic->CreateStream(stream.put())) ||
+            FAILED(stream->InitializeFromFilename(file.c_str(), GENERIC_WRITE)) ||
+            FAILED(wic->CreateEncoder(GUID_ContainerFormatPng, nullptr, encoder.put())) ||
+            FAILED(encoder->Initialize(stream.p, WICBitmapEncoderNoCache)) ||
+            FAILED(encoder->CreateNewFrame(frame.put(), nullptr)) || FAILED(frame->Initialize(nullptr)))
+            return false;
+        return SUCCEEDED(frame->WriteSource(bitmap, nullptr)) && SUCCEEDED(frame->Commit()) &&
+               SUCCEEDED(encoder->Commit());
+    }
+};
+
+}  // namespace
+
+int wmain(int argc, wchar_t** argv) {
+    const std::filesystem::path out_dir = argc > 1 ? std::filesystem::path(argv[1]) : L"card-shots";
+    std::error_code error;
+    std::filesystem::create_directories(out_dir, error);
+    if (error) {
+        std::fprintf(stderr, "cannot create the output folder\n");
+        return 1;
+    }
+    if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return 1;
+    int failures = 0, written = 0;
+    {
+        Renderer renderer;
+        if (!renderer.init()) {
+            std::fprintf(stderr, "cannot create the Direct2D, DirectWrite or WIC factory\n");
+            CoUninitialize();
+            return 1;
+        }
+        for (const char* language : {"en", "zh"}) {
+            auto fonts = ui::create_text_formats(renderer.dwrite.p, ui::theme::family(std::string(language) == "zh"));
+            burndot::Settings settings;
+            settings.language = language;
+            for (const auto& scene : scenes(language)) {
+                const auto days = recent_days(scene.chart);
+                auto model = burndot::build_panel_model(scene.input);
+                const auto layout = card_layout(model);
+                ui::PanelWindow panel;
+                panel.layout(layout);
+                const std::wstring value = ui::ball_value_text(model);
+                const std::wstring caption = ui::widen(ui::ui_string(language, model.ball_caption_key));
+                const std::wstring age = L"12" + ui::widen(ui::ui_string(language, "secondsAgo"));
+                for (const UINT dpi : {96u, 144u}) {
+                    const std::string stem =
+                        std::string(scene.name) + "-" + language + "-" + std::to_string(dpi * 100 / 96);
+                    ui::BrushCache colors;
+                    const bool card_ok = renderer.shoot(
+                        out_dir / (stem + "-card.png"), layout.width + 2 * ui::theme::shadow,
+                        layout.height + 2 * ui::theme::shadow, dpi, [&](ID2D1RenderTarget& target) {
+                            ui::CardScene card{
+                                model, layout, days,          settings,    burndot::PanelPeriod::ThisWeek,
+                                age,   0,      scene.loading, scene.failed};
+                            ui::paint_card(target, renderer.dwrite.p, panel, colors, card,
+                                           {{fonts.body, fonts.detail, fonts.tag}, fonts.title, fonts.hero});
+                        });
+                    const bool ball_ok = renderer.shoot(out_dir / (stem + "-ball.png"), ui::theme::ball_dip,
+                                                        ui::theme::ball_dip, dpi, [&](ID2D1RenderTarget& target) {
+                                                            ui::BallWindow::paint(target, model, fonts.ball,
+                                                                                  fonts.ball_caption, value, caption);
+                                                        });
+                    for (const bool ok : {card_ok, ball_ok}) ok ? ++written : ++failures;
+                    if (!card_ok || !ball_ok) std::fprintf(stderr, "failed: %s\n", stem.c_str());
+                }
+            }
+            ui::release_text_formats(fonts);
+        }
+    }
+    CoUninitialize();
+    std::printf("%d PNG files written, %d failed\n", written, failures);
+    return failures == 0 ? 0 : 1;
+}

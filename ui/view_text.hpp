@@ -1,5 +1,10 @@
 #pragma once
 #include "burndot/geometry.hpp"
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <string>
 namespace ui {
 inline std::string money_full(double value) {
     char buffer[64];
