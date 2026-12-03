@@ -71,7 +71,7 @@ burndot-cli --diagnose
 burndot-cli --data-dir C:\path\to\folder --update-prices
 ```
 
-完整参数请运行 `burndot-cli --help`，或见英文 README。`burndot.exe` 只是窗口程序，带任何参数时只打印一行提示，让你改用 `burndot-cli.exe`。
+完整参数请运行 `burndot-cli --help`，或见英文 README。环境变量 `BURNDOT_DATA_DIR` 只对 `burndot-cli` 生效（未给 `--data-dir` 或 `--portable` 时使用）；窗口程序使用“设置”里选的数据文件夹。`burndot.exe` 只是窗口程序，带任何参数时只打印一行提示，让你改用 `burndot-cli.exe`。
 
 ## 隐私
 

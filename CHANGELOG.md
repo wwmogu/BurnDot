@@ -14,6 +14,7 @@ Fixed:
 - Windows: closing Settings while prices are downloading no longer freezes the window until the download ends, and a download whose server name cannot be resolved now fails after about 15 seconds instead of waiting forever.
 - Windows: "Update prices" in Settings saved `prices.json` to a newly browsed data folder even before the change was applied, so the new prices were not used (and with no data folder set, that folder was used for the session even after Cancel). Prices are now saved only to the data folder in use; after browsing to a new folder, Settings asks you to apply it first.
 - Windows: `burndot.exe` and `burndot-cli.exe` load system DLLs only from System32, so a DLL placed next to the extracted programs (for example in Downloads) can no longer be loaded in their place.
+- `burndot-cli --help` and the README now say that `BURNDOT_DATA_DIR` applies to `burndot-cli` only; `burndot.exe` uses the data folder chosen in Settings.
 - Windows: starting `burndot.exe` again while it is already running from the same folder opened a second ball and tray icon that scanned and wrote the same data folder. The second start now opens the running copy's card and quits. Copies in different folders still run side by side.
 
 ## 0.5.1 - 2026-12-02
