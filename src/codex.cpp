@@ -249,8 +249,10 @@ std::vector<UsageRecord> dedup_codex(std::vector<UsageRecord> records, std::vect
     return result;
 }
 
-ParseResult parse_codex_jsonl(std::string_view text, std::string path, std::int64_t fallback_ms) {
+struct CodexParser::State {
     ParseResult result;
+    std::string path;
+    std::int64_t fallback_ms = 0;
     std::string session_id;
     std::string parent_id;
     std::string model;
@@ -265,7 +267,7 @@ ParseResult parse_codex_jsonl(std::string_view text, std::string path, std::int6
     std::vector<std::string> seen_fingerprints;
     std::vector<UsageRecord> pending;
 
-    auto remember = [&](UsageRecord record, bool collapse_same_tokens) {
+    void remember(UsageRecord record, bool collapse_same_tokens) {
         if (classified_tokens(record) == 0 && record.unexplained_tokens == 0) return;
         if (collapse_same_tokens) {
             for (const auto& fingerprint : seen_fingerprints) {
@@ -279,9 +281,9 @@ ParseResult parse_codex_jsonl(std::string_view text, std::string path, std::int6
         record.sequence = sequence++;
         record.speed_tier = carried_tier;
         pending.push_back(std::move(record));
-    };
+    }
 
-    for_each_line(text, [&](int line_no, std::string_view line) {
+    void feed(int line_no, std::string_view line) {
         const bool keep =
             line.find("session_meta") != std::string_view::npos ||
             line.find("turn_context") != std::string_view::npos ||
@@ -391,28 +393,48 @@ ParseResult parse_codex_jsonl(std::string_view text, std::string path, std::int6
         if (!have_time) return;
         UsageRecord record = record_from_raw(raw, event_model, fallback, timestamp_ms, path);
         remember(std::move(record), compaction);
-    });
+    }
 
-    if (session_id.empty() && !spawn_child.empty()) session_id = spawn_child;
-    if (session_id.empty()) session_id = session_from_path(path);
-    if (parent_id.empty() && saw_spawn && !spawn_parent.empty() && (spawn_child.empty() || spawn_child == session_id)) {
-        parent_id = spawn_parent;
+    ParseResult finish() {
+        if (session_id.empty() && !spawn_child.empty()) session_id = spawn_child;
+        if (session_id.empty()) session_id = session_from_path(path);
+        if (parent_id.empty() && saw_spawn && !spawn_parent.empty() &&
+            (spawn_child.empty() || spawn_child == session_id)) {
+            parent_id = spawn_parent;
+        }
+        // A new rollout (a sub-agent, or a thread resumed from a compacted history) can start with a token_count that
+        // repeats the last usage of the thread it came from. No model call happens before the first task starts, so
+        // rows written before it are dropped. Logs from versions without task_started events are kept as they are.
+        if (saw_task && seed_rows > 0)
+            pending.erase(pending.begin(), pending.begin() + static_cast<std::ptrdiff_t>(seed_rows));
+        for (auto& record : pending) {
+            record.session_id = session_id;
+            record.parent_session_id = parent_id;
+            result.records.push_back(std::move(record));
+        }
+        if (bad_lines > 0) {
+            result.warnings.push_back(
+                {path, "Skipped " + std::to_string(bad_lines) + " unreadable JSON lines", WarningKind::Skipped});
+        }
+        return std::move(result);
     }
-    // A new rollout (a sub-agent, or a thread resumed from a compacted history) can start with a token_count that
-    // repeats the last usage of the thread it came from. No model call happens before the first task starts, so
-    // rows written before it are dropped. Logs from versions without task_started events are kept as they are.
-    if (saw_task && seed_rows > 0)
-        pending.erase(pending.begin(), pending.begin() + static_cast<std::ptrdiff_t>(seed_rows));
-    for (auto& record : pending) {
-        record.session_id = session_id;
-        record.parent_session_id = parent_id;
-        result.records.push_back(std::move(record));
-    }
-    if (bad_lines > 0) {
-        result.warnings.push_back(
-            {path, "Skipped " + std::to_string(bad_lines) + " unreadable JSON lines", WarningKind::Skipped});
-    }
-    return result;
+};
+
+CodexParser::CodexParser(std::string path, std::int64_t fallback_ms) : state_(std::make_unique<State>()) {
+    state_->path = std::move(path);
+    state_->fallback_ms = fallback_ms;
+}
+
+CodexParser::~CodexParser() = default;
+
+void CodexParser::line(int line_no, std::string_view text) { state_->feed(line_no, text); }
+
+ParseResult CodexParser::finish() { return state_->finish(); }
+
+ParseResult parse_codex_jsonl(std::string_view text, std::string path, std::int64_t fallback_ms) {
+    CodexParser parser(std::move(path), fallback_ms);
+    for_each_line(text, [&](int line_no, std::string_view line) { parser.line(line_no, line); });
+    return parser.finish();
 }
 
 }  // namespace burndot
