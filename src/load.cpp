@@ -15,6 +15,9 @@
 namespace burndot {
 namespace {
 
+// Thrown on the scan thread when LoadOptions::cancel is set; caught in load_usage.
+struct ScanCancelled {};
+
 constexpr int kCacheSchema = 1;
 // 7: earlier caches could store a log whose read failed as a read file with no rows.
 constexpr int kParserVersion = 7;
@@ -282,8 +285,14 @@ LoadOutput load_usage(const LoadOptions& options) {
         output.warnings.push_back({"", "Embedded price snapshot could not be read"});
     }
 
+    const auto stop_requested = [&] { return options.cancel && options.cancel->load(std::memory_order_relaxed); };
+    const auto check_cancel = [&] {
+        if (stop_requested()) throw ScanCancelled{};
+    };
     try {
+        check_cancel();
         DiscoverResult discovered = discover_logs(options.discover);
+        check_cancel();
         output.warnings.insert(output.warnings.end(), discovered.warnings.begin(), discovered.warnings.end());
         output.scan.home = discovered.home;
         output.scan.home_missing = discovered.home_missing;
@@ -418,7 +427,7 @@ LoadOutput load_usage(const LoadOptions& options) {
             pool.reserve(static_cast<std::size_t>(threads));
             for (int t = 0; t < threads; ++t) {
                 pool.emplace_back([&] {
-                    while (true) {
+                    while (!stop_requested()) {
                         const int job = cursor.fetch_add(1);
                         if (job >= static_cast<int>(tasks.size())) return;
                         const Task& task = tasks[static_cast<std::size_t>(job)];
@@ -449,6 +458,8 @@ LoadOutput load_usage(const LoadOptions& options) {
                 });
             }
             for (auto& thread : pool) thread.join();
+            // Files the pool skipped have empty pieces; none of them may reach the cache.
+            check_cancel();
             for (const Task& task : tasks) {
                 const LogFile& file = discovered.files[static_cast<std::size_t>(task.index)];
                 Piece& piece = pieces[static_cast<std::size_t>(task.index)];
@@ -510,6 +521,7 @@ LoadOutput load_usage(const LoadOptions& options) {
 
         bool any_deferred = false;
         for (int slot = 0; slot < kSourceCount; ++slot) {
+            check_cancel();
             if (!deferred[slot].empty()) any_deferred = true;
             const auto parse_started = std::chrono::steady_clock::now();
             parse_list(recent[slot]);
@@ -521,6 +533,7 @@ LoadOutput load_usage(const LoadOptions& options) {
         publish(true, !any_deferred);
         if (any_deferred) {
             for (int slot = 0; slot < kSourceCount; ++slot) {
+                check_cancel();
                 const auto parse_started = std::chrono::steady_clock::now();
                 parse_list(deferred[slot]);
                 absorb(deferred[slot], slot);
@@ -557,10 +570,14 @@ LoadOutput load_usage(const LoadOptions& options) {
             }
             if (record.timestamp_ms > scan.latest_ms) scan.latest_ms = record.timestamp_ms;
         }
+        check_cancel();
         cache.retain(discovered.files);
         output.scan.wrote_cache = cache.enabled && cache.dirty;
         cache.save(output.warnings);
         publish(true, true);
+    } catch (const ScanCancelled&) {
+        output.cancelled = true;
+        output.records.clear();
     } catch (const std::exception& ex) {
         note_scan_exception(output.scan, output.warnings, ex.what());
     }

@@ -5,6 +5,7 @@
 #include "zstd.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -942,5 +943,51 @@ TEST(a_log_that_could_not_be_read_is_retried_not_cached) {
     auto third = burndot::load_usage(options);
     CHECK_EQ(third.records.size(), 3u);
     CHECK_EQ(token_sum(third.records), 3015);
+    std::filesystem::remove_all(root);
+}
+
+TEST(a_cancelled_scan_stops_and_writes_no_cache) {
+    auto root = scratch("cancel");
+    const auto projects = root / ".claude" / "projects" / "-home-alice-acme";
+    write_file(projects / "a.jsonl", claude_line("a", 10, 5));
+    write_file(root / "sessions" / "chat.jsonl",
+               "{\"type\":\"session\",\"id\":\"s\"}\n"
+               "{\"type\":\"message\",\"id\":\"m\",\"timestamp\":\"2026-12-01T01:30:00Z\","
+               "\"message\":{\"role\":\"assistant\",\"model\":\"deepseek-flash\","
+               "\"usage\":{\"input\":5,\"output\":1,\"cost\":{\"total\":0}}}}\n");
+    burndot::LoadOptions options;
+    options.discover.claude_roots = {root / ".claude"};
+    options.discover.pi_roots = {root / "sessions"};
+    options.discover.load_codex = false;
+    options.discover.load_grok = false;
+    options.discover.load_dsh = false;
+    options.data_dir = root / "data";
+    std::atomic<bool> stop{true};
+    options.cancel = &stop;
+    auto before = burndot::load_usage(options);
+    CHECK(before.cancelled);
+    CHECK(before.records.empty());
+    CHECK(!std::filesystem::exists(root / "data" / "usage-cache.json"));
+
+    // Stopped after the first source batch: the later source is not parsed and no cache is written.
+    stop.store(false);
+    int snapshots = 0;
+    options.on_snapshot = [&](const std::vector<burndot::UsageRecord>&, const burndot::PriceTable&,
+                              const burndot::ScanStats&, burndot::ScanUpdate) {
+        ++snapshots;
+        stop.store(true);
+    };
+    auto midway = burndot::load_usage(options);
+    CHECK(midway.cancelled);
+    CHECK_EQ(snapshots, 1);
+    CHECK(midway.records.empty());
+    CHECK(!std::filesystem::exists(root / "data" / "usage-cache.json"));
+
+    stop.store(false);
+    options.on_snapshot = nullptr;
+    auto full = burndot::load_usage(options);
+    CHECK(!full.cancelled);
+    CHECK_EQ(full.records.size(), 2u);
+    CHECK(std::filesystem::exists(root / "data" / "usage-cache.json"));
     std::filesystem::remove_all(root);
 }
