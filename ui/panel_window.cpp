@@ -119,8 +119,10 @@ LRESULT CALLBACK PanelWindow::proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             self->scroll->wheel(GET_WHEEL_DELTA_WPARAM(wp), 4);
             self->repaint();
             return 0;
+        // The card does not close when it loses activation: clicking elsewhere, Alt+Tab, pressing or
+        // dragging the ball, Settings and menus all leave it open. It closes on a ball click, Esc, its
+        // close button and the tray.
         case WM_ACTIVATE:
-            if (LOWORD(wp) == WA_INACTIVE && self->keep_open && !self->keep_open()) self->activate(hwnd, 4);
             return 0;
         case WM_KEYDOWN:
             if (wp == 'C' && (GetKeyState(VK_CONTROL) & 0x8000) && self->copy_text) {
