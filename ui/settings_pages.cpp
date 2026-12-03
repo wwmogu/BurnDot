@@ -6,7 +6,6 @@
 #include "utf.hpp"
 #include "view_text.hpp"
 #include "burndot/ball_readout.hpp"
-#include "burndot/diagnose.hpp"
 #include "burndot/scan.hpp"
 #include "burndot/source_health.hpp"
 #include "burndot/settings.hpp"
@@ -17,6 +16,7 @@
 #include "burndot/version.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cwchar>
 
 namespace ui {
@@ -32,6 +32,19 @@ std::wstring shorten_path(std::filesystem::path path) {
     const std::size_t head = 16, tail = kMax - head - 1;
     return text.substr(0, head) + L"\u2026" + text.substr(text.size() - tail);
 }
+// `path` with a leading `home` folder replaced by "~", so that the account name is not on screen.
+std::string home_relative(const std::string& path, const std::string& home) {
+    if (home.empty() || path.size() < home.size()) return path;
+    for (std::size_t i = 0; i < home.size(); ++i) {
+        const char a = path[i], b = home[i];
+        const bool slash = (a == '/' || a == '\\') && (b == '/' || b == '\\');
+        if (!slash && std::tolower(static_cast<unsigned char>(a)) != std::tolower(static_cast<unsigned char>(b)))
+            return path;
+    }
+    if (path.size() > home.size() && path[home.size()] != '/' && path[home.size()] != '\\') return path;
+    return "~" + path.substr(home.size());
+}
+
 // "2026-12-03 14:05" in the zone Settings uses.
 std::wstring local_time_text(const burndot::TimeZone& zone, std::int64_t epoch_ms) {
     const auto date = zone.to_local_date(epoch_ms);
@@ -214,12 +227,14 @@ void SettingsWindow::build_sources(int& y) {
     page.controls.push_back(rescan);
     y += kStep;
     // Each source: its name (opens its details), how its last scan went, and whether the ball counts it.
-    page.captions.push_back({{kRight - 120, y, 120, 20}, label("onBall"), true});
+    kit::Caption column{{kRight - 160, y, 160, 20}, label("onBall"), true};
+    column.right = true;  // over the toggles, which sit at the right edge
+    page.captions.push_back(column);
     y += 22;
-    std::string zone_error;
+    std::string parse_error;
     burndot::TimeZone zone;
-    if (!burndot::TimeZone::parse(settings->timezone.empty() ? "local" : settings->timezone, zone, zone_error))
-        burndot::TimeZone::parse("UTC", zone, zone_error);
+    if (!burndot::TimeZone::parse(settings->timezone.empty() ? "local" : settings->timezone, zone, parse_error))
+        burndot::TimeZone::parse("UTC", zone, parse_error);
     for (const auto& spec : burndot::source_registry()) {
         const int slot = static_cast<int>(spec.id);
         const auto& row = scan->sources[slot];
@@ -259,11 +274,10 @@ void SettingsWindow::build_sources(int& y) {
             counts = fill(counts, L"{tokens}", widen(grouped(row.tokens)));
             page.captions.push_back({{inner, y, width, 20}, counts, true});
             y += 22;
-            // The folders searched, with the home folder replaced, as in a problem report.
+            // The folders searched, with the home folder shown as ~.
             for (const auto& dir : scan->searched) {
                 if (dir.source != spec.id) continue;
-                std::wstring where = widen(burndot::scrub_problem_report(dir.path, scan->home));
-                where = shorten_path(where);
+                std::wstring where = shorten_path(widen(home_relative(dir.path, scan->home)));
                 where += L"  " + (dir.exists ? fill(label("filesCount"), L"{n}", std::to_wstring(dir.files))
                                              : label("healthFolderMissing"));
                 page.captions.push_back({{inner, y, width, 20}, where, true});

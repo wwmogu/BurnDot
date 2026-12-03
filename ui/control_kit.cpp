@@ -577,7 +577,8 @@ void Page::paint(ID2D1RenderTarget& rt, const Fonts& fonts, PixelText* pixel_tex
     const auto caption = [&](const Caption& cap) {
         DipRect at = cap.rect;
         if (cap.scrolls) at.y -= scroll.offset;
-        text(c, cap.text, fonts.body, rf(at), cap.error ? Role::Error : cap.muted ? Role::InkMuted : cap.role);
+        text(c, cap.text, fonts.body, rf(at), cap.error ? Role::Error : cap.muted ? Role::InkMuted : cap.role,
+             cap.right ? DWRITE_TEXT_ALIGNMENT_TRAILING : DWRITE_TEXT_ALIGNMENT_LEADING);
     };
     // The scrolling part, clipped to the viewport (with room for focus rings at the sides).
     rt.PushAxisAlignedClip(rf(viewport), D2D1_ANTIALIAS_MODE_ALIASED);

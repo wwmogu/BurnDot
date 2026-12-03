@@ -64,6 +64,7 @@ struct Caption {
     bool scrolls = true;
     bool error = false;  // in the Error role, e.g. a time zone that was not accepted
     Role role = Role::Ink;  // the colour when neither muted nor error, e.g. Success for a healthy source
+    bool right = false;     // aligned to the right edge of `rect`, e.g. a column label over toggles
 };
 
 // None: nothing changed. Redraw: only what the page shows changed (hover, focus, scrolling).
