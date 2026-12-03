@@ -29,6 +29,7 @@ public:
         void (*closed)();  // after the window is gone
         void (*rescan)();  // starts a scan now
         std::wstring (*scan_age)();  // how long ago the last scan finished, e.g. "2 minutes ago"; "—" for none
+        void (*report)();            // opens Report a problem
     };
     enum class Tab { General, Ball, Sources, Pricing, About };
     HWND hwnd{};
