@@ -873,6 +873,8 @@ const char* access_role_name(long role) {
             return "button";
         case ROLE_SYSTEM_STATICTEXT:
             return "text";
+        case ROLE_SYSTEM_OUTLINEBUTTON:
+            return "expander";
         default:
             return "other";
     }
@@ -950,7 +952,7 @@ int kit_pass(Renderer& renderer, const std::filesystem::path& out_dir, int& writ
 // Each page as the window builds it, with the keyboard focus on its entry in the page list, as
 // settings-<page>-<language>-<percent>[-pixel]-<dark|light>.png at 100% and 150%. The time zone box on the
 // General page is a native control that is not drawn here; a plain box with its text marks its place. The
-// Sources page uses synthetic scan counts.
+// Sources page uses synthetic scan counts and warnings, with the first source opened.
 
 int settings_pass(Renderer& renderer, const std::filesystem::path& out_dir, int& written) {
     int failures = 0;
@@ -962,7 +964,21 @@ int settings_pass(Renderer& renderer, const std::filesystem::path& out_dir, int&
                                  : i == 2 ? burndot::SourceStatus::NoLogs
                                  : i == 3 ? burndot::SourceStatus::NoHome
                                           : burndot::SourceStatus::FolderMissing;
+        scan.sources[i].rows = files[i] * 31;
+        scan.sources[i].tokens = files[i] * 1234567LL;
+        scan.sources[i].latest_ms = files[i] ? 1796292300000LL - i * 3600000LL : 0;  // 2026-12-03, UTC
     }
+    scan.home = "/home/alice";
+    scan.searched.push_back({burndot::Source::Claude, "/home/alice/.claude/projects", true, 40});
+    scan.searched.push_back({burndot::Source::Claude, "/home/alice/.config/claude/projects", true, 2});
+    scan.searched.push_back({burndot::Source::Pi, "/home/alice/.pi/agent/sessions", false, 0});
+    // Codex: one log read only in part.
+    std::vector<burndot::Warning> warnings;
+    burndot::Warning partial("/home/alice/.codex/sessions/rollout.jsonl", "truncated line",
+                             burndot::WarningKind::Partial);
+    partial.source = burndot::Source::Codex;
+    partial.source_set = true;
+    warnings.push_back(partial);
     const char* pages[] = {"general", "ball", "sources", "pricing", "about"};
     for (const char* language : {"en", "zh"}) {
         const bool chinese = std::string_view(language) == "zh";
@@ -970,6 +986,7 @@ int settings_pass(Renderer& renderer, const std::filesystem::path& out_dir, int&
         const ui::kit::Fonts fonts{formats.body, formats.strong, formats.detail};
         burndot::Settings settings;
         settings.language = language;
+        settings.timezone = "UTC";  // the same latest-usage times on every machine
         for (const auto skin : burndot::kBuiltinSkins) {
             ui::theme::use_skin(skin);
             const std::string skin_part =
@@ -978,7 +995,8 @@ int settings_pass(Renderer& renderer, const std::filesystem::path& out_dir, int&
                 ui::SettingsWindow window;
                 // A data folder that does not exist: the pages show it and read no skin from it.
                 const std::filesystem::path dir = out_dir / "no-such-data-folder";
-                auto page = window.preview(index, settings, scan, dir);
+                // Sources: Claude opened.
+                auto page = window.preview(index, settings, scan, warnings, dir, 1u);
                 page.set_focus(1 + index);
                 for (const UINT dpi : kBaseDpis) {
                     for (const bool light : {false, true}) {

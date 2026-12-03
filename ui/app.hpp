@@ -7,11 +7,11 @@
 
 #include "ball_window.hpp"
 #include "panel_window.hpp"
-#include "details_window.hpp"
 #include "action_strip.hpp"
 #include "native_properties.hpp"
 #include "settings_window.hpp"
 #include "report_window.hpp"
+#include "ui_strings.hpp"
 #include "access.hpp"
 #include "dpi.hpp"
 #include "brush_cache.hpp"
@@ -103,7 +103,6 @@ struct App {
     HINSTANCE instance = nullptr;
     HWND ball = nullptr;
     HWND panel = nullptr;
-    HWND detail = nullptr;
     UINT dpi = 96;
     ui::BallWindow ball_ui;
     bool panel_open = false;
@@ -183,10 +182,8 @@ struct App {
     ScrollDialog choice_ui;
     bool dialog_done = false;
     int dialog_result = 0;
-    HWND detail_edit = nullptr;
     ui::ReportWindow report;
     HWND& report_window = report.hwnd;
-    HBRUSH edit_brush = nullptr;
 };
 
 extern App g;
@@ -275,18 +272,16 @@ HWND add_control(ScrollDialog& dialog, const wchar_t* klass, const std::wstring&
                  int h, int id);
 void destroy_dialog_font(ScrollDialog& dialog);
 void copy_wide(HWND owner, const std::wstring& text);
-void fill_detail();
-void open_details();
 void open_report();
 void relabel_documents();
 LRESULT CALLBACK choice_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam);
-LRESULT CALLBACK detail_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam);
 void report_action(HWND hwnd, HWND edit, int id);
 bool ask_custom_dates(int& from, int& until);
 
 // app_setup.cpp
 void choose_data_dir();
-void edit_settings();
+// `start`: the Settings page to show; empty keeps the last one.
+void edit_settings(std::optional<ui::SettingsWindow::Tab> start = std::nullopt);
 
 // app_tray.cpp
 void show_menu(HWND hwnd, bool tray);

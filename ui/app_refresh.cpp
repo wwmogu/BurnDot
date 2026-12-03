@@ -37,7 +37,7 @@ void apply_snapshot() {
     if (step.effects.repaint) {
         paint_ball();
         if (g.panel_open) paint_panel();
-        if (g.detail_edit && IsWindowVisible(g.detail)) fill_detail();
+        g.settings_ui.refresh();
     }
     if (step.effects.start_queued) start_refresh();
 }
@@ -92,7 +92,7 @@ void start_refresh() {
     if (step.effects.repaint) {
         paint_ball();
         if (g.panel_open) paint_panel();
-        if (g.detail && IsWindowVisible(g.detail)) fill_detail();
+        g.settings_ui.refresh();
     }
     const int generation = g.refresh.generation;
     HWND window = g.ball;

@@ -66,7 +66,7 @@ bool theme_wanted_light() {
 void repaint_colors() {
     theme_ball_tip();
     g.panel_colors.clear();
-    for (HWND window : {g.detail, g.choice_ui.hwnd, g.report.hwnd, g.settings_ui.hwnd}) {
+    for (HWND window : {g.choice_ui.hwnd, g.report.hwnd, g.settings_ui.hwnd}) {
         if (!window) continue;
         ui::themed_caption(window);
         RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
@@ -191,7 +191,6 @@ LRESULT CALLBACK ball_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
                 g.tray_added = false;
             }
             if (g.panel) DestroyWindow(g.panel);
-            if (g.detail) DestroyWindow(g.detail);
             if (g.report_window) DestroyWindow(g.report_window);
             PostQuitMessage(0);
             return 0;
@@ -232,14 +231,6 @@ void register_classes() {
     choice.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
     choice.lpszClassName = L"BurnDotChoice";
     RegisterClassExW(&choice);
-    WNDCLASSEXW detail{};
-    detail.cbSize = sizeof(detail);
-    detail.lpfnWndProc = detail_proc;
-    detail.hInstance = g.instance;
-    detail.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    detail.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
-    detail.lpszClassName = L"BurnDotDetail";
-    RegisterClassExW(&detail);
     WNDCLASSEXW report{};
     report.cbSize = sizeof(report);
     g.report.action = report_action;
@@ -415,7 +406,7 @@ int run_ui(HINSTANCE instance) {
     MSG message;
     while (GetMessageW(&message, nullptr, 0, 0)) {
         HWND document = GetAncestor(message.hwnd, GA_ROOT);
-        if (document && (document == g.detail || document == g.report.hwnd)) {
+        if (document && document == g.report.hwnd) {
             if (message.message == WM_KEYDOWN && message.wParam == VK_ESCAPE) {
                 ShowWindow(document, SW_HIDE);
                 continue;
@@ -447,7 +438,6 @@ int run_ui(HINSTANCE instance) {
     if (g.d2d) g.d2d->Release();
     if (g.screen) ReleaseDC(nullptr, g.screen);
     if (g.icon) DestroyIcon(g.icon);
-    if (g.edit_brush) DeleteObject(g.edit_brush);
     if (SUCCEEDED(com)) CoUninitialize();
     return 0;
 }

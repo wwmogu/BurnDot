@@ -41,7 +41,7 @@ struct Control {
     int id = 0;        // the host's id, unique on the page, not 0
     DipRect rect;      // where the control is, in page DIPs (content DIPs when `scrolls`)
     std::wstring text;  // Toggle (left of the switch), Button, MenuButton (empty: the current option),
-                        // NavItem, Tile and Header text
+                        // NavItem, Tile, Expander and Header text
     std::wstring name;  // the accessible name; empty: `text`
     std::vector<std::wstring> options;  // Segmented and MenuButton choices
     int value = 0;      // see burndot::KitKind
@@ -63,6 +63,7 @@ struct Caption {
     bool muted = false;
     bool scrolls = true;
     bool error = false;  // in the Error role, e.g. a time zone that was not accepted
+    Role role = Role::Ink;  // the colour when neither muted nor error, e.g. Success for a healthy source
 };
 
 // None: nothing changed. Redraw: only what the page shows changed (hover, focus, scrolling).

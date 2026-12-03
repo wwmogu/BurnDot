@@ -20,6 +20,7 @@ enum class KitKind : std::uint8_t {
     NavItem,     // one entry of the page navigation list; value 1 on the current page
     Tile,        // a preview tile in a group of tiles, chosen like a radio button; value 1 when chosen
     Button,      // plain push button
+    Expander,    // shows or hides the rows under it; value 1 when open
     Header,      // section header; not focusable
 };
 
@@ -67,6 +68,7 @@ struct KitKeyResult {
 // - NavItem and Tile: arrows move to the neighbour in the group and choose it (as radio buttons and tab
 //   lists do), Home/End to the first and last; Space and Enter choose the focused one.
 // - Button: Space and Enter press it.
+// - Expander: Space and Enter open or close it; Right opens and Left closes, as in a tree.
 KitKeyResult kit_key(KitKind kind, int value, int count, KitRange range, KitKey key);
 
 // ---- Slider geometry, in DIPs. The track runs from `left` to `left + width`. ----

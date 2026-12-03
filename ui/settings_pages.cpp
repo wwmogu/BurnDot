@@ -4,8 +4,11 @@
 #include "settings_window.hpp"
 #include "ui_strings.hpp"
 #include "utf.hpp"
+#include "view_text.hpp"
 #include "burndot/ball_readout.hpp"
+#include "burndot/diagnose.hpp"
 #include "burndot/scan.hpp"
+#include "burndot/source_health.hpp"
 #include "burndot/settings.hpp"
 #include "burndot/skin.hpp"
 #include "burndot/skin_store.hpp"
@@ -14,6 +17,7 @@
 #include "burndot/version.hpp"
 
 #include <algorithm>
+#include <cwchar>
 
 namespace ui {
 using namespace settings_detail;
@@ -27,6 +31,15 @@ std::wstring shorten_path(std::filesystem::path path) {
     if (text.size() <= kMax) return text;
     const std::size_t head = 16, tail = kMax - head - 1;
     return text.substr(0, head) + L"\u2026" + text.substr(text.size() - tail);
+}
+// "2026-12-03 14:05" in the zone Settings uses.
+std::wstring local_time_text(const burndot::TimeZone& zone, std::int64_t epoch_ms) {
+    const auto date = zone.to_local_date(epoch_ms);
+    std::int64_t seconds = epoch_ms / 1000 + zone.offset_seconds(epoch_ms);
+    seconds = ((seconds % 86400) + 86400) % 86400;
+    wchar_t clock[8];
+    swprintf(clock, 8, L"%02d:%02d", static_cast<int>(seconds / 3600), static_cast<int>(seconds / 60 % 60));
+    return widen(burndot::format_date(date)) + L" " + clock;
 }
 }  // namespace
 
@@ -190,28 +203,74 @@ void SettingsWindow::build_ball(int& y) {
 }
 
 void SettingsWindow::build_sources(int& y) {
-    page.captions.push_back({{kLeft, y, kRight - kLeft, kRow}, label("sourcesOnBall"), true});
+    // When the last scan finished, and a way to scan again without leaving Settings.
+    const std::wstring age = host.scan_age ? host.scan_age() : L"\u2014";
+    page.captions.push_back({{kLeft, y, kFieldX - kLeft + 60, kRow}, fill(label("lastScan"), L"{t}", age), true});
+    kit::Control rescan;
+    rescan.kind = KitKind::Button;
+    rescan.id = kRescan;
+    rescan.rect = {kRight - 120, y, 120, kRow};
+    rescan.text = label("rescan");
+    page.controls.push_back(rescan);
     y += kStep;
+    // Each source: its name (opens its details), how its last scan went, and whether the ball counts it.
+    page.captions.push_back({{kRight - 120, y, 120, 20}, label("onBall"), true});
+    y += 22;
+    std::string zone_error;
+    burndot::TimeZone zone;
+    if (!burndot::TimeZone::parse(settings->timezone.empty() ? "local" : settings->timezone, zone, zone_error))
+        burndot::TimeZone::parse("UTC", zone, zone_error);
     for (const auto& spec : burndot::source_registry()) {
         const int slot = static_cast<int>(spec.id);
         const auto& row = scan->sources[slot];
-        std::wstring state = label("folderMissing");
-        if (row.status == burndot::SourceStatus::Ok)
-            state = fill(label("filesCount"), L"{n}", std::to_wstring(row.files));
-        else if (row.status == burndot::SourceStatus::NoLogs)
-            state = label("noLogsYet");
-        else if (row.status == burndot::SourceStatus::NoHome)
-            state = label("noAgentLogs");
-        page.captions.push_back({{kLeft, y, 170, kRow}, label(spec.label_key)});
-        page.captions.push_back({{kLeft + 180, y, kRight - kLeft - 260, kRow}, state, true});
+        const bool open = (expanded >> slot) & 1u;
+        kit::Control name;
+        name.kind = KitKind::Expander;
+        name.id = kSourceOpenBase + slot;
+        name.rect = {kLeft, y, 176, kRow};
+        name.text = label(spec.label_key);
+        name.value = open ? 1 : 0;
+        page.controls.push_back(name);
+        const auto health = warnings ? burndot::source_health(*scan, *warnings, spec.id)
+                                     : burndot::source_health(*scan, {}, spec.id);
+        std::wstring state = label(burndot::source_health_key(health));
+        if (health == burndot::SourceHealth::Ok || health == burndot::SourceHealth::Partial)
+            state += L" \u00b7 " + fill(label("filesCount"), L"{n}", std::to_wstring(row.files));
+        kit::Caption word{{kLeft + 184, y, kRight - 72 - kLeft - 184, kRow}, state};
+        word.role = health == burndot::SourceHealth::Ok        ? Role::Success
+                    : health == burndot::SourceHealth::Failed  ? Role::Error
+                    : health == burndot::SourceHealth::Partial ? Role::Warning
+                                                               : Role::InkMuted;
+        page.captions.push_back(word);
         kit::Control on;
         on.kind = KitKind::Toggle;
         on.id = kSourceBase + slot;
         on.rect = {kRight - 64, y, 64, kRow};
-        on.name = label(spec.label_key) + L", " + label("onBall");
+        on.name = label(spec.label_key) + L", " + label("showOnBall");
         on.value = (settings->ball_sources & spec.mask_bit) != 0 ? 1 : 0;
         page.controls.push_back(on);
-        y += kStep;
+        y += kRow;
+        const int inner = kLeft + 24, width = kRight - inner;
+        const std::wstring latest = row.latest_ms > 0 ? local_time_text(zone, row.latest_ms) : label("latestNone");
+        page.captions.push_back({{inner, y, width, 20}, fill(label("latestUsage"), L"{t}", latest), true});
+        y += 22;
+        if (open) {
+            std::wstring counts = fill(label("rowsTokens"), L"{rows}", widen(grouped(row.rows)));
+            counts = fill(counts, L"{tokens}", widen(grouped(row.tokens)));
+            page.captions.push_back({{inner, y, width, 20}, counts, true});
+            y += 22;
+            // The folders searched, with the home folder replaced, as in a problem report.
+            for (const auto& dir : scan->searched) {
+                if (dir.source != spec.id) continue;
+                std::wstring where = widen(burndot::scrub_problem_report(dir.path, scan->home));
+                where = shorten_path(where);
+                where += L"  " + (dir.exists ? fill(label("filesCount"), L"{n}", std::to_wstring(dir.files))
+                                             : label("healthFolderMissing"));
+                page.captions.push_back({{inner, y, width, 20}, where, true});
+                y += 22;
+            }
+        }
+        y += 12;
     }
 }
 
@@ -343,9 +402,13 @@ void SettingsWindow::place_zone_box() {
 }
 
 const kit::Page& SettingsWindow::preview(int page_index, const burndot::Settings& data, const burndot::ScanStats& usage,
-                                         const Path& dir) {
+                                         const std::vector<burndot::Warning>& problems, const Path& dir,
+                                         unsigned open_sources) {
     settings = &data;
     scan = &usage;
+    warnings = &problems;
+    expanded = open_sources;
+    host.scan_age = nullptr;
     active_dir = dir;
     tab = static_cast<Tab>(std::clamp(page_index, 0, 4));
     status = dir.empty() ? label("sessionOnly") : std::wstring();

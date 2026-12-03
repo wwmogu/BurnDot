@@ -103,6 +103,13 @@ KitKeyResult kit_key(KitKind kind, int value, int count, KitRange range, KitKey 
                 default:
                     return {};
             }
+        case KitKind::Expander: {
+            const int open = value != 0 ? 1 : 0;
+            if (key == K::Space || key == K::Enter) return {KitEffect::Change, 1 - open};
+            if (key == K::Right) return change(open, 1);
+            if (key == K::Left) return change(open, 0);
+            return {};
+        }
         case KitKind::Button:
             if (key == K::Space || key == K::Enter) return {KitEffect::Activate, 0};
             return {};

@@ -6,6 +6,7 @@
 #include "control_kit.hpp"
 #include "dialog_paint.hpp"
 #include "pixel_text.hpp"
+#include "burndot/record.hpp"
 #include "burndot/scan.hpp"
 #include "burndot/settings.hpp"
 #include "burndot/source.hpp"
@@ -26,19 +27,27 @@ public:
         void (*prices_changed)(const Path&);
         kit::Fonts (*fonts)();
         void (*closed)();  // after the window is gone
+        void (*rescan)();  // starts a scan now
+        std::wstring (*scan_age)();  // how long ago the last scan finished, e.g. "2 minutes ago"; "—" for none
     };
+    enum class Tab { General, Ball, Sources, Pricing, About };
     HWND hwnd{};
     // Opens the window, or brings the open one forward. `anchor`: the ball and the open card, in screen
-    // pixels, which the window opens beside. `settings` and `scan` are the app's own, read on every rebuild.
+    // pixels, which the window opens beside. `settings`, `scan` and `warnings` are the app's own, read on
+    // every rebuild. `start`: the page to show; empty keeps the page shown last.
     void show(HWND owner, RECT anchor, HMONITOR monitor, const DialogStyle&, const burndot::Settings& settings,
-              const Path& dir, const burndot::ScanStats& scan, Host);
+              const Path& dir, const burndot::ScanStats& scan, const std::vector<burndot::Warning>& warnings, Host,
+              std::optional<Tab> start = std::nullopt);
+    // Shows the app's data again after a scan or a change made outside the window. Nothing when closed.
+    void refresh();
     static LRESULT CALLBACK proc(HWND, UINT, WPARAM, LPARAM);
     // For burndot_card_shots: page `page_index` (0 General .. 4 About) as the window would show it, built
     // without a window. Not for a SettingsWindow that has one.
-    const kit::Page& preview(int page_index, const burndot::Settings&, const burndot::ScanStats&, const Path& dir);
+    // `expanded`: Sources page sources shown open, by source index.
+    const kit::Page& preview(int page_index, const burndot::Settings&, const burndot::ScanStats&,
+                             const std::vector<burndot::Warning>&, const Path& dir, unsigned expanded = 0);
 
 private:
-    enum class Tab { General, Ball, Sources, Pricing, About };
     struct SkinEntry {
         std::string setting;
         std::wstring label;
@@ -48,6 +57,8 @@ private:
     DialogStyle style{};
     const burndot::Settings* settings{};
     const burndot::ScanStats* scan{};
+    const std::vector<burndot::Warning>* warnings{};
+    unsigned expanded = 0;  // Sources page: bit i set when source i is open
     Path active_dir;
     Tab tab = Tab::General;
     kit::Page page;
