@@ -24,15 +24,24 @@ bool contains_ci(std::string_view text, std::string_view needle) {
     return false;
 }
 
-void replace_all(std::string& text, std::string_view from, std::string_view to) {
-    if (from.empty()) return;
+// Folds ASCII case and treats '/' and '\\' as the same character, as Windows paths do.
+char path_fold(char c) {
+    if (c >= 'A' && c <= 'Z') return static_cast<char>(c - 'A' + 'a');
+    return c == '\\' ? '/' : c;
+}
+
+// Replaces every occurrence of path, ignoring ASCII case and slash direction.
+void replace_path(std::string& text, std::string_view path, std::string_view to) {
+    if (path.empty()) return;
     std::string out;
     out.reserve(text.size());
     std::size_t i = 0;
     while (i < text.size()) {
-        if (i + from.size() <= text.size() && text.compare(i, from.size(), from) == 0) {
+        bool match = i + path.size() <= text.size();
+        for (std::size_t j = 0; match && j < path.size(); ++j) match = path_fold(text[i + j]) == path_fold(path[j]);
+        if (match) {
             out.append(to);
-            i += from.size();
+            i += path.size();
         } else {
             out.push_back(text[i]);
             ++i;
@@ -258,17 +267,8 @@ std::string scrub_problem_report(std::string_view text, std::string_view home) {
             user.push_back(c);
     }
     std::string body(text);
-    if (home.size() >= 2) {
-        replace_all(body, home, "<home>");
-        std::string flipped(home);
-        for (char& c : flipped) {
-            if (c == '/')
-                c = '\\';
-            else if (c == '\\')
-                c = '/';
-        }
-        if (flipped != home) replace_all(body, flipped, "<home>");
-    }
+    // Windows paths ignore case and accept either slash, so C:\Users\Alice and c:/users/alice are the same home.
+    if (home.size() >= 2) replace_path(body, home, "<home>");
     body = replace_absolute_paths(body);
     body = replace_username(body, user);
     std::string kept;
@@ -277,27 +277,16 @@ std::string scrub_problem_report(std::string_view text, std::string_view home) {
         std::size_t line_end = body.find('\n', line_start);
         if (line_end == std::string::npos) line_end = body.size();
         std::string_view line = std::string_view(body).substr(line_start, line_end - line_start);
-        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+        const bool crlf = !line.empty() && line.back() == '\r';
+        if (crlf) line.remove_suffix(1);
         const bool transcript = contains_ci(line, "transcript") || contains_ci(line, " said:") || line.size() > 240;
         if (transcript)
             kept += "<omitted>";
         else
             kept.append(line);
         if (line_end >= body.size()) break;
-        kept.push_back('\n');
-        if (line_end > 0 && body[line_end - 1] != '\r' && line_end + 1 < body.size() && false) {
-        }
-        if (line_end + 1 < body.size() && body[line_end] == '\n') {
-            // Preserve a preceding CR by writing CRLF when the source line ended that way.
-        }
-        const bool crlf = line_end > line_start && body[line_end - 1] == '\r';
-        if (!crlf) {
-            // The newline was a bare LF. Keep it as LF; the caller already used CRLF when present.
-        } else {
-            // CR was consumed with the line and not copied. Put it back before the LF we are about to...
-            // We already closed the line without CR. Insert CR before the LF just pushed.
-            kept.insert(kept.end() - 1, '\r');
-        }
+        // Keep each line ending as it was: CRLF stays CRLF, a bare LF stays LF.
+        kept += crlf ? "\r\n" : "\n";
         line_start = line_end + 1;
         if (line_start == body.size()) break;
     }
