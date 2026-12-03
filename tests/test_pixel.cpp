@@ -5,9 +5,12 @@
 #include "burndot/pixel_shapes.hpp"
 #include "burndot/skin.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <set>
 #include <string>
 #include <utility>
@@ -266,4 +269,147 @@ TEST(skin_mark_masks_parse_and_validate) {
         !burndot::skin_mark_from_rows("........\n........\n........\n........\n........\n........\n........\n........")
              .has_value());  // nothing on
     CHECK(!burndot::skin_mark_from_rows("").has_value());
+}
+
+TEST(notched_rects_cut_each_corner_with_a_symmetric_staircase) {
+    // The card frame at 100%: 2 steps of 1 px. Rows 0 and 1 are cut by 2 and 1, the rest are whole.
+    auto rows = burndot::notched_rect(10, 6, 2, 1);
+    CHECK_EQ(rows.size(), 6u);
+    CHECK_EQ(rows[0].x0, 2);
+    CHECK_EQ(rows[0].x1, 8);
+    CHECK_EQ(rows[1].x0, 1);
+    CHECK_EQ(rows[2].x0, 0);
+    CHECK_EQ(rows[2].x1, 10);
+    CHECK_EQ(rows[4].x0, 1);
+    CHECK_EQ(rows[5].x0, 2);
+    // At 150% a cell is 2 px: two rows per step.
+    rows = burndot::notched_rect(20, 12, 2, 2);
+    CHECK_EQ(rows[0].x0, 4);
+    CHECK_EQ(rows[1].x0, 4);
+    CHECK_EQ(rows[2].x0, 2);
+    CHECK_EQ(rows[3].x0, 2);
+    CHECK_EQ(rows[4].x0, 0);
+    CHECK_EQ(rows[11].x0, 4);
+    for (const auto& [w, h, steps, step] :
+         {std::array{390, 581, 2, 1}, std::array{585, 870, 2, 2}, std::array{7, 5, 2, 1}, std::array{3, 3, 2, 2}}) {
+        rows = burndot::notched_rect(w, h, steps, step);
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            const auto& run = rows[i];
+            CHECK(run.x0 >= 0 && run.x1 <= w && run.x0 < run.x1);
+            CHECK_EQ(run.x0 + run.x1, w);                    // symmetric left to right
+            CHECK_EQ(rows[rows.size() - 1 - i].x0, run.x0);  // and top to bottom
+        }
+    }
+    // No steps: a plain rectangle. Nothing for an empty size.
+    rows = burndot::notched_rect(4, 3, 0, 1);
+    CHECK_EQ(rows.size(), 3u);
+    for (const auto& run : rows) CHECK(run.x0 == 0 && run.x1 == 4);
+    CHECK(burndot::notched_rect(0, 5, 2, 1).empty());
+    CHECK(burndot::notched_rect(5, 0, 2, 1).empty());
+}
+
+TEST(notched_frames_outline_the_notched_rect_without_overlap) {
+    for (const auto& [w, h, steps, step, border] :
+         {std::array{12, 9, 2, 1, 1}, std::array{24, 18, 2, 2, 1}, std::array{12, 9, 2, 1, 2},
+          std::array{390, 120, 2, 1, 1}, std::array{30, 30, 0, 1, 1}}) {
+        const auto frame = cells_of(burndot::notched_frame(w, h, steps, step, border));
+        const auto outer = cells_of(burndot::notched_rect(w, h, steps, step));
+        const int b = border * step;
+        std::set<std::pair<int, int>> inner;
+        for (const auto& c : cells_of(burndot::notched_rect(w - 2 * b, h - 2 * b, std::max(0, steps - border), step)))
+            inner.insert({c.first + b, c.second + b});
+        std::set<std::pair<int, int>> both = frame;
+        for (const auto& c : inner) {
+            CHECK(frame.count(c) == 0);
+            CHECK(outer.count(c) == 1);  // the inside lies within the outline
+            both.insert(c);
+        }
+        CHECK(both == outer);  // outline and inside make the whole shape
+    }
+    // The 100% card corner: the top row from x = 2, then one diagonal cell at (1, 1), then the left column.
+    const auto frame = cells_of(burndot::notched_frame(12, 9, 2, 1, 1));
+    CHECK(frame.count({2, 0}) && frame.count({9, 0}) && !frame.count({1, 0}));
+    CHECK(frame.count({1, 1}) && !frame.count({2, 1}) && !frame.count({0, 1}));
+    CHECK(frame.count({0, 2}) && !frame.count({1, 2}));
+    CHECK(frame.count({10, 1}) && frame.count({1, 7}) && frame.count({10, 7}));
+    CHECK(burndot::notched_frame(12, 9, 2, 1, 0).empty());
+}
+
+TEST(token_share_segments_snap_to_whole_pixels_with_equal_gaps) {
+    const std::vector<int> widths{182, 88, 0, 28, 7, 45};
+    for (const double scale : {1.0, 1.25, 1.5, 1.75, 2.0}) {
+        const double left = 30;
+        const auto spans = burndot::snap_bar_segments(widths, left, 2, scale);
+        CHECK_EQ(spans.size(), widths.size());
+        const int gap = std::max(1, burndot::snap_px(2, scale));
+        int previous = -1;
+        for (std::size_t i = 0; i < widths.size(); ++i) {
+            if (widths[i] <= 0) {
+                CHECK_EQ(spans[i].x0, spans[i].x1);
+                continue;
+            }
+            CHECK(spans[i].x1 > spans[i].x0);
+            if (previous < 0)
+                CHECK_EQ(spans[i].x0, burndot::snap_px(left, scale));
+            else
+                CHECK_EQ(spans[i].x0 - previous, gap);  // every gap the same, never an overlap
+            // Each segment is within a pixel of its smooth width.
+            CHECK(std::abs((spans[i].x1 - spans[i].x0) - widths[i] * scale) <= 1.5 + 1e-9);
+            previous = spans[i].x1;
+        }
+        // The bar ends where the smooth bar ends: 182 + 88 + 28 + 7 + 45 DIPs and four gaps of 2.
+        CHECK_EQ(previous, burndot::snap_px(left + 350 + 8, scale));
+    }
+    // A segment never collapses below 1 px.
+    const auto tiny = burndot::snap_bar_segments({1, 1, 1}, 0, 2, 0.5);
+    for (const auto& s : tiny) CHECK(s.x1 - s.x0 >= 1);
+    CHECK(burndot::snap_bar_segments({}, 0, 2, 1).empty());
+}
+
+TEST(pixel_chevrons_fit_their_box_and_differ) {
+    using burndot::PixelChevron;
+    for (const auto& [arm, run] : {std::pair{3, 2}, std::pair{5, 3}, std::pair{7, 4}}) {
+        std::vector<std::set<std::pair<int, int>>> shapes;
+        for (const auto direction : {PixelChevron::Right, PixelChevron::Down, PixelChevron::Up}) {
+            const auto mask = burndot::pixel_chevron(direction, arm, run);
+            if (direction == PixelChevron::Right) {
+                CHECK_EQ(mask.width, arm + run);
+                CHECK_EQ(mask.height, 2 * arm + 1);
+            } else {
+                CHECK_EQ(mask.width, 2 * arm + 1);
+                CHECK_EQ(mask.height, arm + run);
+            }
+            const auto cells = cells_of(mask.runs);
+            for (const auto& [x, y] : cells) CHECK(x >= 0 && x < mask.width && y >= 0 && y < mask.height);
+            // Every row and column of the box has a cell: the chevron fills its box.
+            for (int y = 0; y < mask.height; ++y) {
+                bool any = false;
+                for (int x = 0; x < mask.width; ++x) any = any || cells.count({x, y});
+                CHECK(any);
+            }
+            for (int x = 0; x < mask.width; ++x) {
+                bool any = false;
+                for (int y = 0; y < mask.height; ++y) any = any || cells.count({x, y});
+                CHECK(any);
+            }
+            shapes.push_back(cells);
+        }
+        CHECK(shapes[0] != shapes[1] && shapes[1] != shapes[2] && shapes[0] != shapes[2]);
+        // Right points right: its tip is the middle row's last cell. Down is Right turned; Up is Down flipped.
+        const auto right = shapes[0];
+        CHECK(right.count({arm + run - 1, arm}));
+        CHECK(!right.count({arm + run - 1, 0}));
+        for (const auto& [x, y] : right) CHECK(shapes[1].count({y, x}));
+        for (const auto& [x, y] : shapes[1]) CHECK(shapes[2].count({x, arm + run - 1 - y}));
+        CHECK_EQ(shapes[1].size(), right.size());
+        CHECK_EQ(shapes[2].size(), right.size());
+    }
+    // The 100% chevron: rows of 2 px stepping 1 px out and back, 5 x 7.
+    const auto mask = burndot::pixel_chevron(PixelChevron::Right, 3, 2);
+    CHECK_EQ(mask.runs.size(), 7u);
+    CHECK_EQ(mask.runs[0].x0, 0);
+    CHECK_EQ(mask.runs[3].x0, 3);
+    CHECK_EQ(mask.runs[3].x1, 5);
+    CHECK_EQ(mask.runs[6].x0, 0);
+    CHECK(burndot::pixel_chevron(PixelChevron::Down, 0, 2).runs.empty());
 }

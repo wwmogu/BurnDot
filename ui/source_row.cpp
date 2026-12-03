@@ -1,4 +1,5 @@
 #include "source_row.hpp"
+#include "pixel_paint.hpp"
 #include "theme.hpp"
 #include "utf.hpp"
 #include "view_text.hpp"
@@ -9,6 +10,13 @@
 
 namespace ui {
 void paint_chevron(Canvas& c, float x, float y, Chevron direction, Role color) {
+    if (pixel::active()) {
+        const auto shape = direction == Chevron::Right  ? burndot::PixelChevron::Right
+                           : direction == Chevron::Down ? burndot::PixelChevron::Down
+                                                        : burndot::PixelChevron::Up;
+        pixel::draw_chevron(*c.target(), c.brush(color), shape, {x, y});
+        return;
+    }
     constexpr float half = 3.5f;
     switch (direction) {
         case Chevron::Right:
@@ -30,8 +38,12 @@ float paint_chip(Canvas& c, IDWriteFactory* factory, IDWriteTextFormat* font, st
                  float mid_y, float limit, Role border, Role ink) {
     const float w = Canvas::width(factory, font, label) + 10;
     if (x + w > limit) return 0;
-    const D2D1_RECT_F box{x + 0.5f, mid_y - 8 + 0.5f, x + w - 0.5f, mid_y + 8 - 0.5f};
-    c.round(box, theme::skin.metrics.control_radius, border, true);
+    if (pixel::active()) {
+        pixel::frame(*c.target(), c.brush(border), {x, mid_y - 8, x + w, mid_y + 8}, pixel::line_width());
+    } else {
+        const D2D1_RECT_F box{x + 0.5f, mid_y - 8 + 0.5f, x + w - 0.5f, mid_y + 8 - 0.5f};
+        c.round(box, theme::skin.metrics.control_radius, border, true);
+    }
     c.centered(label, font, {x, mid_y - 8, x + w, mid_y + 8}, ink);
     return w;
 }
@@ -47,7 +59,12 @@ void paint_row(Canvas& c, IDWriteFactory* factory, RowFonts font, const burndot:
     const bool active = burndot::row_active(row);
     const Role ink = active && row.show_numbers ? Role::Ink : Role::InkMuted;
 
-    c.round({at(cols.dot), mid - 4, at(cols.dot) + 8, mid + 4}, 4, burndot::source_role(row.source));
+    // The source dot; the pixel style draws it as a square of the same size on whole device pixels.
+    if (pixel::active())
+        pixel::fill_rect(*c.target(), c.brush(burndot::source_role(row.source)),
+                         {at(cols.dot), mid - 4, at(cols.dot) + 8, mid + 4});
+    else
+        c.round({at(cols.dot), mid - 4, at(cols.dot) + 8, mid + 4}, 4, burndot::source_role(row.source));
     const auto name = tr(row.label_key);
     c.aligned(name, font.body, {at(cols.name), top, at(cols.name_end), top + line_h}, ink,
               DWRITE_TEXT_ALIGNMENT_LEADING);

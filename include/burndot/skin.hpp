@@ -44,8 +44,8 @@ inline constexpr SkinRole source_role(Source source) {
     return static_cast<SkinRole>(static_cast<int>(SkinRole::SourceClaude) + static_cast<int>(source));
 }
 
-// How shapes are drawn. The ball draws Pixel from square cells on whole device pixels; the card still
-// draws Pixel like Smooth.
+// How shapes are drawn. Pixel draws the ball and the card's shapes from square cells on whole device
+// pixels, with anti-aliasing off; text stays in the system fonts.
 enum class SkinStyle : std::uint8_t { Smooth, Pixel };
 
 // A skin's own mark: a square on/off mask of cells, drawn in the accent role where the BITE mark
@@ -181,7 +181,7 @@ inline constexpr Skin builtin_skin() {
 }
 
 // Pixel: a warm paper-and-ink palette with square corners, a heavier rim and an 8x8 bitten-dot mark.
-// The ball draws it from square cells (SkinStyle::Pixel); the card still draws it with smooth shapes.
+// The ball and the card draw it from square cells on whole device pixels (SkinStyle::Pixel).
 inline constexpr Skin pixel_skin() {
     Skin skin;
     skin.style = SkinStyle::Pixel;
