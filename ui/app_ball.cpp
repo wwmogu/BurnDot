@@ -296,8 +296,8 @@ void paint_ball() {
         g.ball_surface.reset();
         return;
     }
-    const bool interactive = g.ball_ui.hovering || g.ball_ui.dragging || g.panel_open || g.ball_ui.down ||
-                             g.menu_open || GetFocus() == g.ball || ui::theme::high_contrast();
+    const bool interactive = g.ball_ui.hovering || g.ball_ui.dragging || g.pair_dragging || g.panel_open ||
+                             g.ball_ui.down || g.menu_open || GetFocus() == g.ball || ui::theme::high_contrast();
     const bool resting = g.ball_state.hidden || g.ball_state.idle;
     const int target = burndot::ball_opacity(g.settings_data.opacity_percent, interactive, resting);
     // Fading out takes kBallFadeMs; coming back is at once. Without Windows animations it jumps.
