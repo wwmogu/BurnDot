@@ -17,7 +17,8 @@
 // control they show, and row-expanded the chart's tip for the day under the mouse. periods-today-week,
 // periods-week-month, periods-month-more, rows-hover-focus, inactive-hover-focus and compact-hover-focus
 // each show a hover ring next to a focus ring on a neighbouring control. Ball-only scenes, which have no card
-// picture: tokens (the tokens face), long-cost, attention, refreshing, pace-above, pace-near and pace-below (today
+// picture: tokens (the tokens face), long-cost, huge-cost (too long for the pixel style's glyphs), attention,
+// refreshing, pace-above, pace-near and pace-below (today
 // against the usual pace on the cost face; pace-above-tokens and so on on the tokens face), docked-left,
 // docked-right, docked-top,
 // docked-right-failed, docked-right-loading and docked-right-empty. A docked ball is parked half outside that screen
@@ -332,6 +333,13 @@ std::vector<Scene> scenes() {
     long_cost.ball_only = true;
     out.push_back(long_cost);
 
+    // A value too long for pixel glyphs even at 1 px cells (≈$100000B): the pixel style draws it in the
+    // system font, as the smooth style does.
+    Scene huge_cost{"huge-cost", many.input};
+    huge_cost.input.today = bucket({agent(Source::Claude, {{"claude-sonnet-4-5", 1'000'000'000}}, 1e11)});
+    huge_cost.ball_only = true;
+    out.push_back(huge_cost);
+
     // A model with no price used today.
     Scene attention{"attention", many.input};
     auto unpriced = agent(Source::Codex, {{"example-new-model", 400'000}}, 0);
@@ -468,8 +476,9 @@ int wmain(int argc, wchar_t** argv) {
             CoUninitialize();
             return 1;
         }
-        // BITE is drawn in both languages and both scales. Other skins are drawn in English at 100% only, to
-        // keep the run short, with the skin id in the file name: many-rows-en-100-pixel-dark-card.png.
+        // BITE is drawn in both languages and both scales. Other skins are drawn in English only, to keep the
+        // run short, with the skin id in the file name: many-rows-en-100-pixel-dark-card.png. Their cards are
+        // drawn at 100% only and their balls at 100% and 150%: many-rows-en-150-pixel-dark-ball.png.
         struct Pass {
             burndot::SkinChoice skin;
             const char* language;
@@ -500,7 +509,9 @@ int wmain(int argc, wchar_t** argv) {
                 const std::wstring caption = ui::widen(ui::ui_string(language, model.ball_caption_key));
                 const std::wstring age = L"12" + ui::widen(ui::ui_string(language, "secondsAgo"));
                 for (const UINT dpi : {96u, 144u}) {
-                    if (!bite && dpi != 96u) continue;
+                    // Other skins' cards are drawn at 100% only; their balls also at 150%, where the pixel
+                    // style's cells are two device pixels.
+                    const bool card = !scene.ball_only && (bite || dpi == 96u);
                     for (const bool light : {false, true}) {
                         ui::theme::use_light(light);
                         const std::string stem = std::string(scene.name) + "-" + language + "-" +
@@ -508,7 +519,7 @@ int wmain(int argc, wchar_t** argv) {
                                                  (light ? "-light" : "-dark");
                         ui::BrushCache colors;
                         bool card_ok = true;
-                        if (!scene.ball_only)
+                        if (card)
                             card_ok = renderer.shoot(
                                 out_dir / (stem + "-card.png"), layout.width + 2 * ui::theme::shadow,
                                 layout.height + 2 * ui::theme::shadow, dpi, [&](ID2D1RenderTarget& target) {
@@ -526,7 +537,7 @@ int wmain(int argc, wchar_t** argv) {
                             [&](ID2D1RenderTarget& target) {
                                 ui::BallWindow::paint(target, model, fonts.ball, fonts.ball_caption, value, caption);
                             });
-                        if (!scene.ball_only) card_ok ? ++written : ++failures;
+                        if (card) card_ok ? ++written : ++failures;
                         ball_ok ? ++written : ++failures;
                         if (!card_ok || !ball_ok) std::fprintf(stderr, "failed: %s\n", stem.c_str());
                     }

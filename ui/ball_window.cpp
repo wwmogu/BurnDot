@@ -1,9 +1,11 @@
 #include "ball_window.hpp"
 #include "bite_mark.hpp"
+#include "pixel_paint.hpp"
 #include "theme.hpp"
 #include "utf.hpp"
 #include "view_text.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <windowsx.h>
 #include "burndot/geometry.hpp"
@@ -195,18 +197,23 @@ void pace_cue(ID2D1RenderTarget& rt, ID2D1Brush* brush, burndot::Pace pace, floa
     style->Release();
 }
 
+// Where the one sign of a tucked ball goes: the middle of the visible half.
+D2D1_POINT_2F tucked_spot(const burndot::PanelModel& model) {
+    using burndot::ScreenEdge;
+    const float near_edge = kCenter.x - kFaceRadius + kTuckedInset;
+    const float far_edge = kCenter.x + kFaceRadius - kTuckedInset;
+    return model.ball_tucked_edge == ScreenEdge::Right  ? D2D1_POINT_2F{near_edge, kCenter.y}
+           : model.ball_tucked_edge == ScreenEdge::Left ? D2D1_POINT_2F{far_edge, kCenter.y}
+                                                        : D2D1_POINT_2F{kCenter.x, far_edge};
+}
+
 // The face while the ball is parked half outside a screen edge: no text that the edge would cut,
 // only one sign in the middle of the visible half, upright at every edge. A failed scan, no logs
 // and a first scan keep their sign; everything else shows the mark.
 void paint_tucked(ID2D1RenderTarget& rt, ID2D1SolidColorBrush* brush, const burndot::PanelModel& model,
                   IDWriteTextFormat* font, std::wstring_view value) {
     using burndot::BallVisual;
-    using burndot::ScreenEdge;
-    const float near_edge = kCenter.x - kFaceRadius + kTuckedInset;
-    const float far_edge = kCenter.x + kFaceRadius - kTuckedInset;
-    const D2D1_POINT_2F spot = model.ball_tucked_edge == ScreenEdge::Right  ? D2D1_POINT_2F{near_edge, kCenter.y}
-                               : model.ball_tucked_edge == ScreenEdge::Left ? D2D1_POINT_2F{far_edge, kCenter.y}
-                                                                            : D2D1_POINT_2F{kCenter.x, far_edge};
+    const D2D1_POINT_2F spot = tucked_spot(model);
     if (model.ball == BallVisual::Failed || model.ball == BallVisual::NoLogs || model.ball == BallVisual::Scanning) {
         brush->SetColor(D2D1::ColorF(theme::color(model.ball == BallVisual::Failed ? Role::Error : Role::Ink)));
         fitted_text(rt, brush, font, value, spot, kTuckedWidth, kValueMinSize);
@@ -214,6 +221,151 @@ void paint_tucked(ID2D1RenderTarget& rt, ID2D1SolidColorBrush* brush, const burn
     }
     brush->SetColor(D2D1::ColorF(theme::color(Role::Accent)));
     draw_bite_mark(rt, brush, spot, kTuckedMarkDiameter);
+}
+
+// The pixel style (SkinStyle::Pixel). The same layout as above, built from square cells on whole device
+// pixels with anti-aliasing off. One cell of the face, rim, cue and attention ring is 1 DIP rounded to
+// whole device pixels; the value's glyph cells are up to 2 DIP.
+constexpr float kPixelValueHeight = 16;     // the room for the value's seven cell rows
+constexpr float kPixelGlyphCellDip = 2;     // the value's preferred cell
+constexpr int kPixelAttentionDiameter = 7;  // cells; outer radius 3.5 DIP like the smooth ring
+// Glyph cells run to the edge of their box, where a font keeps side bearings, so a tucked ball's value
+// gets a narrower box than kTuckedWidth to stay clear of the rim.
+constexpr float kPixelTuckedWidth = 20;
+
+// The mark: the skin's mask, or the BITE mark when the skin has none.
+void pixel_mark(ID2D1RenderTarget& rt, ID2D1SolidColorBrush* brush, D2D1_POINT_2F center, float diameter) {
+    brush->SetColor(D2D1::ColorF(theme::color(Role::Accent)));
+    if (theme::skin.mark.empty())
+        draw_bite_mark(rt, brush, center, diameter);
+    else
+        pixel::draw_mark(rt, brush, theme::skin.mark, center, diameter);
+}
+
+// The value in pixel glyphs, centred on `center` in a box `width` DIPs wide. False, with nothing drawn,
+// when the value has a character without a glyph or does not fit even at 1 px cells.
+bool pixel_value(ID2D1RenderTarget& rt, ID2D1Brush* brush, std::wstring_view value, D2D1_POINT_2F center, float width) {
+    const float scale = pixel::scale_of(rt);
+    const int box_width = static_cast<int>(std::floor(width * scale));
+    const int box_height = static_cast<int>(std::floor(kPixelValueHeight * scale));
+    const auto layout = burndot::layout_pixel_text(narrow(value), box_width, box_height,
+                                                   pixel::whole_px_down(kPixelGlyphCellDip, scale));
+    if (!layout.fits) return false;
+    const int left = static_cast<int>(std::lround(center.x * scale - static_cast<float>(box_width) / 2));
+    const int top = static_cast<int>(std::lround(center.y * scale - static_cast<float>(box_height) / 2));
+    pixel::draw_glyphs(rt, brush, layout, left, top, scale);
+    return true;
+}
+
+// The pace cue in cells: an arrow seven cells square (a shaft and two stepped arms, the shape of the
+// smooth arrow) or a level bar five cells wide and one tall. `left` and `middle_y` are DIPs.
+constexpr std::array<const char*, 7> kPixelArrowUp{"...#...", "..###..", ".#.#.#.", "#..#..#",
+                                                   "...#...", "...#...", "...#..."};
+constexpr int kPixelArrowCells = 7;
+constexpr int kPixelLevelCells = 5;
+
+float pixel_cue_width(burndot::Pace pace, int cell, float scale) {
+    if (pace == burndot::Pace::Unknown) return 0;
+    const int cells = pace == burndot::Pace::Near ? kPixelLevelCells : kPixelArrowCells;
+    return static_cast<float>(cells * cell) / scale;
+}
+
+void pixel_cue(ID2D1RenderTarget& rt, ID2D1Brush* brush, burndot::Pace pace, float left, float middle_y, int cell) {
+    if (pace == burndot::Pace::Unknown) return;
+    const float scale = pixel::scale_of(rt);
+    const int x = static_cast<int>(std::lround(left * scale));
+    if (pace == burndot::Pace::Near) {
+        const int y = static_cast<int>(std::lround(middle_y * scale - static_cast<float>(cell) / 2));
+        pixel::fill_px(rt, brush, x, y, kPixelLevelCells * cell, cell, scale);
+        return;
+    }
+    const int top = static_cast<int>(std::lround(middle_y * scale - static_cast<float>(kPixelArrowCells * cell) / 2));
+    for (int row = 0; row < kPixelArrowCells; ++row) {
+        // The down arrow is the up arrow upside down.
+        const char* art = kPixelArrowUp[static_cast<std::size_t>(pace == burndot::Pace::Above ? row : 6 - row)];
+        for (int col = 0; col < kPixelArrowCells; ++col) {
+            if (art[col] == '#') pixel::fill_px(rt, brush, x + col * cell, top + row * cell, cell, cell, scale);
+        }
+    }
+}
+
+void paint_pixel(ID2D1RenderTarget& rt, const burndot::PanelModel& model, IDWriteTextFormat* font,
+                 IDWriteTextFormat* caption_font, std::wstring_view value, std::wstring_view caption) {
+    using burndot::BallVisual;
+    ID2D1SolidColorBrush* brush = nullptr;
+    if (FAILED(rt.CreateSolidColorBrush(D2D1::ColorF(theme::color(Role::Surface)), &brush))) return;
+    const pixel::Aliased aliased(rt);
+    const float scale = pixel::scale_of(rt);
+    const int cell = pixel::whole_px(1, scale);
+    // The face and its rim, as one stepped disc centred in the window: its outer edge is where the
+    // smooth rim's outer edge is. The rim is ball_rim_width cells wide (2 in high contrast, like the
+    // smooth rim).
+    const float rim_dip = theme::high_contrast() ? 2.f : theme::skin.metrics.ball_rim_width;
+    const int rim = std::max(1, static_cast<int>(std::lround(rim_dip)));
+    const int extent = static_cast<int>(rt.GetPixelSize().width);
+    int diameter = static_cast<int>(std::floor((2 * kFaceRadius + rim_dip) * scale / static_cast<float>(cell)));
+    if ((extent - diameter * cell) % 2 != 0) --diameter;  // so that the disc is centred on whole pixels
+    const int origin = (extent - diameter * cell) / 2;
+    const int inner = std::max(0, diameter - 2 * rim);
+    pixel::fill_runs(rt, brush, burndot::stepped_disc(inner), origin + rim * cell, origin + rim * cell, cell, scale);
+    // Scan progress: the rim cells clockwise from 12 o'clock up to the done share, in the accent.
+    const bool scanning = model.ball == BallVisual::Scanning || model.ball == BallVisual::Refreshing;
+    const double progress =
+        !model.ball_tucked && scanning && model.progress_total > 0
+            ? std::clamp(static_cast<double>(model.progress_done) / static_cast<double>(model.progress_total), 0.0, 1.0)
+            : 0.0;
+    const auto ring = burndot::stepped_ring(diameter, rim);
+    const unsigned rim_rgb = theme::color(Role::BallRim);
+    const unsigned accent_rgb = theme::color(Role::Accent);
+    brush->SetColor(D2D1::ColorF(rim_rgb));
+    if (progress <= 0) {
+        pixel::fill_runs(rt, brush, ring, origin, origin, cell, scale);
+    } else {
+        for (const auto& run : ring) {
+            for (int x = run.x0; x < run.x1; ++x) {
+                const bool done = burndot::cell_turn(diameter, x, run.y) < progress;
+                brush->SetColor(D2D1::ColorF(done ? accent_rgb : rim_rgb));
+                pixel::fill_px(rt, brush, origin + x * cell, origin + run.y * cell, cell, cell, scale);
+            }
+        }
+    }
+    if (model.ball_tucked) {
+        // As paint_tucked: one sign in the middle of the visible half.
+        const D2D1_POINT_2F spot = tucked_spot(model);
+        if (model.ball == BallVisual::Failed || model.ball == BallVisual::NoLogs ||
+            model.ball == BallVisual::Scanning) {
+            brush->SetColor(D2D1::ColorF(theme::color(model.ball == BallVisual::Failed ? Role::Error : Role::Ink)));
+            if (!pixel_value(rt, brush, value, spot, kPixelTuckedWidth))
+                fitted_text(rt, brush, font, value, spot, kTuckedWidth, kValueMinSize);
+        } else {
+            pixel_mark(rt, brush, spot, kTuckedMarkDiameter);
+        }
+        brush->Release();
+        return;
+    }
+    pixel_mark(rt, brush, kMarkCenter, kMarkDiameter);
+    if (model.ball == BallVisual::Attention) {
+        brush->SetColor(D2D1::ColorF(theme::color(Role::Ink)));
+        const int span = kPixelAttentionDiameter * cell;
+        const int left = static_cast<int>(std::lround(kAttentionCenter.x * scale - static_cast<float>(span) / 2));
+        const int top = static_cast<int>(std::lround(kAttentionCenter.y * scale - static_cast<float>(span) / 2));
+        pixel::fill_runs(rt, brush, burndot::stepped_ring(kPixelAttentionDiameter, 1), left, top, cell, scale);
+    }
+    brush->SetColor(D2D1::ColorF(theme::color(model.ball == BallVisual::Failed ? Role::Error : Role::Ink)));
+    // The value in pixel glyphs, or in the system font, exactly as the smooth style draws it, when it has a
+    // character without a glyph or does not fit.
+    const D2D1_POINT_2F value_center = model.show_caption ? kValueCenter : kLoneValueCenter;
+    if (!pixel_value(rt, brush, value, value_center, kValueWidth))
+        fitted_text(rt, brush, font, value, value_center, kValueWidth, kValueMinSize);
+    if (model.show_caption) {
+        brush->SetColor(D2D1::ColorF(theme::color(Role::InkMuted)));
+        const float cue = pixel_cue_width(model.ball_pace, cell, scale);
+        const FittedLine line = fitted_text(rt, brush, caption_font, caption, kCaptionCenter, kCaptionWidth,
+                                            kCaptionMinSize, cue > 0 ? kCueGap + cue : 0);
+        if (cue > 0 && line.drawn)
+            pixel_cue(rt, brush, model.ball_pace, line.right + kCueGap, line.baseline - kXHeight * line.size / 2, cell);
+    }
+    brush->Release();
 }
 }  // namespace
 
@@ -306,6 +458,10 @@ std::wstring ball_value_text(const burndot::PanelModel& model) {
 
 void BallWindow::paint(ID2D1RenderTarget& rt, const burndot::PanelModel& model, IDWriteTextFormat* font,
                        IDWriteTextFormat* caption_font, std::wstring_view value, std::wstring_view caption) {
+    if (theme::skin.style == burndot::SkinStyle::Pixel) {
+        paint_pixel(rt, model, font, caption_font, value, caption);
+        return;
+    }
     using burndot::BallVisual;
     ID2D1SolidColorBrush* brush = nullptr;
     if (FAILED(rt.CreateSolidColorBrush(D2D1::ColorF(theme::color(Role::Surface)), &brush))) return;
