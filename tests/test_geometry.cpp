@@ -146,8 +146,8 @@ TEST(launch_restores_a_free_position_and_docks_only_near_an_edge) {
 
 TEST(missing_home_does_not_search_and_missing_folders_are_listed) {
     burndot::DiscoverOptions empty;
-    empty.load_codex = true;
-    empty.load_grok = true;
+    empty.set_loaded(burndot::Source::Codex, true);
+    empty.set_loaded(burndot::Source::Grok, true);
     auto none = burndot::discover_logs(empty);
     CHECK(none.files.empty());
     CHECK(none.home_missing);
