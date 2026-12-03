@@ -370,8 +370,8 @@ TEST(token_share_segments_snap_to_whole_pixels_with_equal_gaps) {
 
 TEST(chart_columns_fit_with_one_gap_inside_their_hover_rings) {
     // The real 14-day chart: its slots, and each slot's hover ring as the window draws it (control_ring,
-    // shifted by the card's 14-DIP shadow margin and snapped, the stroke whole pixels thick). The painter
-    // gives each column the inside of the ring less a pixel of air.
+    // shifted by the card's 14-DIP shadow margin and snapped, the outline one cell thick, in high
+    // contrast too). burndot::chart_columns gives each column the inside of the ring less a pixel of air.
     burndot::PanelModel model;
     burndot::PanelModelRow row;
     row.status = burndot::SourceStatus::Ok;
@@ -383,50 +383,46 @@ TEST(chart_columns_fit_with_one_gap_inside_their_hover_rings) {
     CHECK_EQ(layout.bars.size(), 14u);
     constexpr int kShadow = 14;
     const auto px = [](int dips, double scale) { return burndot::snap_px(dips + kShadow, scale); };
-    for (const double line_dips : {1.0, 2.0}) {  // the ring's stroke: 1 DIP, 2 in high contrast
-        for (const double scale : {1.0, 1.25, 1.5, 1.75, 2.0}) {
-            const int line = std::max(1, burndot::snap_px(line_dips, scale));
-            std::vector<burndot::PixelSpan> rooms;
-            std::vector<int> widths;
-            for (const auto& bar : layout.bars) {
-                const auto ring = burndot::control_ring(layout, bar.id, bar.rect);
-                rooms.push_back({px(ring.x, scale) + line + 1, px(ring.right(), scale) - line - 1});
-                widths.push_back(bar.rect.w - 6);
-            }
-            const int gap = std::max(1, burndot::snap_px(6, scale));
-            auto columns = burndot::fit_columns(rooms, gap);
-            const bool fitted = !columns.empty();
-            // Only the thicker high-contrast ring leaves too little room; the painter then lines the
-            // columns up from their smooth right edges with the same gap.
-            CHECK(fitted || line_dips == 2.0);
-            if (!fitted) columns = burndot::snap_bar_segments(widths, layout.bars[0].rect.x + kShadow + 3, 6, scale);
-            CHECK_EQ(columns.size(), layout.bars.size());
-            if (columns.size() != layout.bars.size()) continue;
-            int narrow = columns[0].x1 - columns[0].x0, wide = narrow;
-            for (std::size_t i = 0; i < columns.size(); ++i) {
-                const auto& col = columns[i];
-                const auto& slot = layout.bars[i].rect;
-                narrow = std::min(narrow, col.x1 - col.x0);
-                wide = std::max(wide, col.x1 - col.x0);
-                CHECK(col.x1 - col.x0 >= 1);
-                // Inside its ring with a pixel of air on both sides when fitted; always inside its slot and the chart.
-                if (fitted) CHECK(col.x0 >= rooms[i].x0 && col.x1 <= rooms[i].x1);
-                CHECK(col.x0 >= px(slot.x, scale) && col.x1 <= px(slot.right(), scale));
-                CHECK(col.x0 >= px(layout.chart.x, scale) && col.x1 <= px(layout.chart.right(), scale));
-                // Within a pixel of the smooth column (3 DIPs inside the slot).
-                CHECK(std::abs(col.x0 - burndot::snap_px(slot.x + kShadow + 3, scale)) <= 1);
-                CHECK(std::abs(col.x1 - burndot::snap_px(slot.right() + kShadow - 3, scale)) <= 1);
-                if (i > 0) CHECK_EQ(col.x0 - columns[i - 1].x1, gap);  // every gap the same, never an overlap
-            }
-            // The slots are 26 or 27 DIPs wide, so the widths may differ, but by at most a pixel where the
-            // rooms allow; at 150% every column already touches its room's edges.
-            if (line_dips == 1.0) {
-                CHECK(fitted);
-                CHECK(wide - narrow <= (scale == 1.5 ? 2 : 1));
-                if (scale == 1.75) CHECK_EQ(wide, narrow);
-            }
+    for (const double scale : {1.0, 1.25, 1.5, 1.75, 2.0}) {
+        const int line = burndot::pixel_cell_px(scale);
+        std::vector<burndot::PixelSpan> rings;
+        for (const auto& bar : layout.bars) {
+            const auto ring = burndot::control_ring(layout, bar.id, bar.rect);
+            rings.push_back({px(ring.x, scale), px(ring.right(), scale)});
         }
+        const auto columns = burndot::chart_columns(rings, line);
+        CHECK_EQ(columns.size(), layout.bars.size());
+        if (columns.size() != layout.bars.size()) continue;
+        const int gap = columns[1].x0 - columns[0].x1;
+        // At least the smooth gap of 6 DIPs less a pixel, and no wider than two rings' lines and air
+        // plus the 2 DIPs between rings and a pixel of rounding.
+        CHECK(gap >= burndot::snap_px(6, scale) - 1);
+        CHECK(gap <= 2 * (line + 1) + burndot::snap_px(2, scale) + 1);
+        int narrow = columns[0].x1 - columns[0].x0, wide = narrow;
+        for (std::size_t i = 0; i < columns.size(); ++i) {
+            const auto& col = columns[i];
+            const auto& slot = layout.bars[i].rect;
+            narrow = std::min(narrow, col.x1 - col.x0);
+            wide = std::max(wide, col.x1 - col.x0);
+            // Inside its ring's line with a pixel of air on both sides, inside its slot and the chart.
+            CHECK(col.x0 >= rings[i].x0 + line + 1 && col.x1 <= rings[i].x1 - line - 1);
+            CHECK(col.x0 >= px(slot.x, scale) && col.x1 <= px(slot.right(), scale));
+            CHECK(col.x0 >= px(layout.chart.x, scale) && col.x1 <= px(layout.chart.right(), scale));
+            // Within a cell of the smooth column (3 DIPs inside the slot) on each side.
+            CHECK(std::abs(col.x0 - burndot::snap_px(slot.x + kShadow + 3, scale)) <= line);
+            CHECK(std::abs(col.x1 - burndot::snap_px(slot.right() + kShadow - 3, scale)) <= line);
+            if (i > 0) CHECK_EQ(col.x0 - columns[i - 1].x1, gap);  // every gap the same, never an overlap
+        }
+        // The slots are 26 or 27 DIPs wide, so the widths may differ, but by at most a pixel or two.
+        CHECK(narrow >= 1);
+        CHECK(wide - narrow <= 2);
     }
+    // Rings closer than the line and air allow: the widest room gap still spaces every column equally.
+    const auto tight = burndot::chart_columns({{0, 20}, {21, 41}, {43, 63}}, 2);
+    CHECK_EQ(tight.size(), 3u);
+    if (tight.size() == 3u) CHECK_EQ(tight[1].x0 - tight[0].x1, tight[2].x0 - tight[1].x1);
+    CHECK(burndot::chart_columns({}, 2).empty());
+    CHECK(burndot::chart_columns({{0, 6}}, 2).empty());  // no room inside the line and air
 }
 
 TEST(fit_columns_prefers_wide_then_equal_columns) {
@@ -460,7 +456,7 @@ TEST(fit_columns_prefers_wide_then_equal_columns) {
 
 TEST(pixel_chevrons_fit_their_box_and_differ) {
     using burndot::PixelChevron;
-    for (const auto& [arm, run] : {std::pair{3, 2}, std::pair{5, 3}, std::pair{7, 4}}) {
+    for (const auto& [arm, run] : {std::pair{2, 1}, std::pair{3, 2}, std::pair{5, 3}, std::pair{7, 4}}) {
         std::vector<std::set<std::pair<int, int>>> shapes;
         for (const auto direction : {PixelChevron::Right, PixelChevron::Down, PixelChevron::Up}) {
             const auto mask = burndot::pixel_chevron(direction, arm, run);
@@ -496,13 +492,19 @@ TEST(pixel_chevrons_fit_their_box_and_differ) {
         CHECK_EQ(shapes[1].size(), right.size());
         CHECK_EQ(shapes[2].size(), right.size());
     }
-    // The 100% chevron: rows of 2 px stepping 1 px out and back, 5 x 7.
-    const auto mask = burndot::pixel_chevron(PixelChevron::Right, 3, 2);
-    CHECK_EQ(mask.runs.size(), 7u);
+    // The card's chevron: arms of 2 cells and a stroke of 1, 3 x 5 cells (6 x 10 DIPs on the 2 DIP cell).
+    const auto mask = burndot::pixel_chevron(PixelChevron::Right, 2, 1);
+    CHECK_EQ(mask.width, 3);
+    CHECK_EQ(mask.height, 5);
+    CHECK_EQ(mask.runs.size(), 5u);
     CHECK_EQ(mask.runs[0].x0, 0);
-    CHECK_EQ(mask.runs[3].x0, 3);
-    CHECK_EQ(mask.runs[3].x1, 5);
-    CHECK_EQ(mask.runs[6].x0, 0);
+    CHECK_EQ(mask.runs[0].x1, 1);
+    CHECK_EQ(mask.runs[2].x0, 2);
+    CHECK_EQ(mask.runs[2].x1, 3);
+    CHECK_EQ(mask.runs[4].x0, 0);
+    const auto down = burndot::pixel_chevron(PixelChevron::Down, 2, 1);
+    CHECK_EQ(down.width, 5);
+    CHECK_EQ(down.height, 3);
     CHECK(burndot::pixel_chevron(PixelChevron::Down, 0, 2).runs.empty());
 }
 
@@ -512,7 +514,7 @@ TEST(pixel_icon_masks_are_square_non_empty_and_distinct) {
     std::vector<std::pair<int, std::set<std::pair<int, int>>>> seen;  // size, cells
     for (const auto icon : icons) {
         const auto masks = burndot::pixel_icon_masks(icon);
-        CHECK_EQ(masks.size(), 2u);
+        CHECK_EQ(masks.size(), 1u);
         int previous = 0;
         for (const auto& mask : masks) {
             CHECK(mask.icon == icon);
@@ -543,7 +545,9 @@ TEST(pixel_icon_masks_are_square_non_empty_and_distinct) {
             seen.emplace_back(mask.size, cells);
         }
     }
-    CHECK_EQ(seen.size(), 8u);
+    CHECK_EQ(seen.size(), 4u);
+    // Seven cells square: about 14 DIPs on the style's 2 DIP cell, where the font glyphs are 13.
+    for (const auto icon : icons) CHECK_EQ(burndot::pixel_icon_masks(icon)[0].size, 7);
 }
 
 TEST(pixel_icon_masks_are_symmetric_as_their_shapes) {
@@ -570,11 +574,19 @@ TEST(pixel_icon_masks_are_symmetric_as_their_shapes) {
         const int n = mask.size - 1;
         for (int y = 0; y <= n; ++y)
             for (int x = 0; x <= n; ++x) CHECK_EQ(mask.on(x, y), mask.on(n - x, y));  // left to right
-        // A full base, a one-cell apex, and the exclamation mark's stem and dot on the middle column
-        // with a gap between them.
+        // A full base, a one-cell apex, and the exclamation mark cut out of the filled triangle on the
+        // middle column: the stem (two cells), a filled cell, the dot, and the base.
         for (int x = 0; x <= n; ++x) CHECK(mask.on(x, n));
         CHECK(mask.on(n / 2, 0) && !mask.on(n / 2 - 1, 0));
-        CHECK(mask.on(n / 2, n / 2) && !mask.on(n / 2, n - 3) && mask.on(n / 2, n - 2) && !mask.on(n / 2, n - 1));
+        CHECK(mask.on(n / 2, 1) && !mask.on(n / 2, 2) && !mask.on(n / 2, 3));
+        CHECK(mask.on(n / 2, n - 2) && !mask.on(n / 2, n - 1));
+        // Filled: every row between the apex and the base is solid from edge to edge but for the mark.
+        for (int y = 1; y < n; ++y) {
+            int first = n, last = 0;
+            for (int x = 0; x <= n; ++x)
+                if (mask.on(x, y)) first = std::min(first, x), last = std::max(last, x);
+            for (int x = first; x <= last; ++x) CHECK(mask.on(x, y) || x == n / 2);
+        }
     }
     // Refresh is a turning arrow: not the same mirrored.
     for (const auto& mask : burndot::pixel_icon_masks(PixelIcon::Refresh)) {
@@ -588,25 +600,166 @@ TEST(pixel_icon_masks_are_symmetric_as_their_shapes) {
 
 TEST(pixel_icon_fit_stays_near_the_font_glyph) {
     using burndot::PixelIcon;
-    // The card's icon font is 13 DIP; the pixel style's cell is 1 DIP rounded to whole pixels.
+    // The card's icon font is 13 DIP; the pixel style's cell is 2 DIPs rounded to whole pixels.
     const struct {
         double scale;
         int cell;
-        int size;
         int px;
-    } cases[] = {{1.0, 1, 13, 13}, {1.25, 1, 13, 13}, {1.5, 2, 11, 22}, {1.75, 2, 11, 22},
-                 {2.0, 2, 13, 26}, {2.5, 3, 11, 33},  {3.0, 3, 13, 39}};
+    } cases[] = {{1.0, 2, 14}, {1.25, 3, 21}, {1.5, 3, 21}, {1.75, 4, 28}, {2.0, 4, 28}, {3.0, 6, 42}};
     for (const auto icon : {PixelIcon::Refresh, PixelIcon::Settings, PixelIcon::Close, PixelIcon::Warning}) {
         for (const auto& c : cases) {
+            CHECK_EQ(burndot::pixel_cell_px(c.scale), c.cell);
             const auto fit = burndot::fit_pixel_icon(icon, c.cell, 13 * c.scale);
             CHECK(fit.mask != nullptr);
             if (!fit.mask) continue;
             CHECK(fit.mask->icon == icon);
-            CHECK_EQ(fit.mask->size, c.size);
+            CHECK_EQ(fit.mask->size, 7);
             CHECK_EQ(fit.cell, c.cell);
             CHECK_EQ(fit.px, c.px);
+            // Never more than 4 DIPs larger than the glyph it replaces.
+            CHECK(fit.px <= (13 + 4) * c.scale);
         }
         // A cell below 1 pixel is drawn at 1.
         CHECK_EQ(burndot::fit_pixel_icon(icon, 0, 13).cell, 1);
     }
+}
+
+TEST(pixel_cell_is_two_dips_in_whole_pixels) {
+    CHECK_EQ(burndot::kPixelCellDips, 2);
+    const struct {
+        double scale;
+        int cell;
+    } cases[] = {{1.0, 2}, {1.25, 3}, {1.5, 3}, {1.75, 4}, {2.0, 4}, {2.25, 5}, {2.5, 5}, {3.0, 6}, {0.25, 1}};
+    for (const auto& c : cases) CHECK_EQ(burndot::pixel_cell_px(c.scale), c.cell);
+    // Never below 1 pixel.
+    CHECK_EQ(burndot::pixel_cell_px(0.1), 1);
+    CHECK_EQ(burndot::pixel_cell_px(0), 1);
+}
+
+TEST(card_corners_step_in_whole_cells_at_every_scale) {
+    // The Pixel card: 2 steps (cardRadius) of one cell. Each corner is cut by 2 cells on the first cell
+    // row and 1 on the second; the outline is one cell thick and turns the corner through one cell.
+    for (const double scale : {1.0, 1.25, 1.5, 1.75, 2.0}) {
+        const int cell = burndot::pixel_cell_px(scale);
+        const int w = burndot::snap_px(390, scale), h = burndot::snap_px(581, scale);
+        const auto rows = burndot::notched_rect(w, h, 2, cell);
+        CHECK_EQ(static_cast<int>(rows.size()), h);
+        for (int y = 0; y < cell; ++y) {
+            CHECK_EQ(rows[static_cast<std::size_t>(y)].x0, 2 * cell);
+            CHECK_EQ(rows[static_cast<std::size_t>(cell + y)].x0, cell);
+            CHECK_EQ(rows[static_cast<std::size_t>(2 * cell + y)].x0, 0);
+            CHECK_EQ(rows[static_cast<std::size_t>(h - 1 - y)].x0, 2 * cell);
+        }
+        const auto frame = cells_of(burndot::notched_frame(w, h, 2, cell, 1));
+        // Every pixel of the corner's diagonal cell is on, and the outline is one cell thick on each side.
+        for (int y = 0; y < cell; ++y) {
+            for (int x = 0; x < cell; ++x) {
+                CHECK(frame.count({cell + x, cell + y}) == 1);
+                CHECK(frame.count({2 * cell + x, y}) == 1);
+                CHECK(frame.count({x, 2 * cell + y}) == 1);
+            }
+        }
+        CHECK(frame.count({2 * cell, cell}) == 0);
+        CHECK(frame.count({cell, 2 * cell}) == 0);
+        CHECK(frame.count({w / 2, cell}) == 0 && frame.count({w / 2, cell - 1}) == 1);
+        CHECK(frame.count({cell, h / 2}) == 0 && frame.count({cell - 1, h / 2}) == 1);
+    }
+}
+
+TEST(notched_outlines_keep_their_thickness_round_the_corner) {
+    for (const auto& [w, h, line] : {std::array{20, 16, 2}, std::array{60, 30, 3}, std::array{48, 22, 4},
+                                     std::array{9, 9, 2}, std::array{7, 5, 2}}) {
+        const auto outline = cells_of(burndot::notched_outline(w, h, line));
+        const bool notched = w >= 4 * line && h >= 4 * line;
+        for (const auto& [x, y] : outline) {
+            CHECK(x >= 0 && x < w && y >= 0 && y < h);
+            CHECK(outline.count({w - 1 - x, y}) == 1);  // symmetric left to right
+            CHECK(outline.count({x, h - 1 - y}) == 1);  // and top to bottom
+        }
+        // The corner cell is cut and the cell inside it is on; without room for a notch, the corner is square.
+        CHECK(outline.count({0, 0}) == (notched ? 0u : 1u));
+        CHECK(outline.count({line, line}) == (notched ? 1u : 0u));
+        CHECK(outline.count({line - 1, line}) == 1);
+        CHECK(outline.count({line, line - 1}) == 1);
+        // The sides are `line` pixels thick and the inside is empty.
+        for (int d = 0; d < line; ++d) {
+            CHECK(outline.count({w / 2, d}) == 1);
+            CHECK(outline.count({w / 2, h - 1 - d}) == 1);
+            CHECK(outline.count({d, h / 2}) == 1);
+            CHECK(outline.count({w - 1 - d, h / 2}) == 1);
+        }
+        if (w > 2 * line && h > 2 * line) CHECK(outline.count({w / 2, h / 2}) == 0);
+        if (notched) {
+            // Outline and notched fill together are the notched fill: nothing outside it.
+            const auto fill = cells_of(burndot::notched_rect(w, h, 1, line));
+            for (const auto& c : outline) CHECK(fill.count(c) == 1);
+        }
+    }
+    // A 16 DIP chip at 100%: the top row from x = 2, the inner corner cell at (2, 2), the left side from y = 2.
+    const auto chip = cells_of(burndot::notched_outline(30, 16, 2));
+    CHECK(!chip.count({1, 1}) && chip.count({2, 0}) && chip.count({2, 2}) && chip.count({3, 3}));
+    CHECK(!chip.count({4, 2}) && !chip.count({2, 4}) && chip.count({0, 2}) && chip.count({1, 13}));
+    CHECK(burndot::notched_outline(0, 10, 2).empty());
+    CHECK(burndot::notched_outline(10, 10, 0).empty());
+}
+
+TEST(hard_shadow_is_a_band_right_and_below_the_card) {
+    for (const double scale : {1.0, 1.25, 1.5, 1.75, 2.0}) {
+        const int cell = burndot::pixel_cell_px(scale);
+        const int offset = burndot::kPixelShadowCells * cell;
+        const int w = burndot::snap_px(390, scale), h = burndot::snap_px(300, scale);
+        const auto shadow = cells_of(burndot::notched_shadow(w, h, 2, cell, offset));
+        const auto body = cells_of(burndot::notched_rect(w, h, 2, cell));
+        std::set<std::pair<int, int>> moved;
+        for (const auto& [x, y] : body) moved.insert({x + offset, y + offset});
+        // Exactly the moved shape less the body: nothing under the card and nothing above or left of it.
+        std::set<std::pair<int, int>> expected;
+        for (const auto& c : moved)
+            if (!body.count(c)) expected.insert(c);
+        CHECK(shadow == expected);
+        for (const auto& [x, y] : shadow) CHECK(x >= offset && y >= offset);
+        // `offset` pixels wide down the right side and along the bottom, 4 DIPs or a little more.
+        for (int d = 0; d < offset; ++d) {
+            CHECK(shadow.count({w + d, h / 2}) == 1);
+            CHECK(shadow.count({w / 2, h + d}) == 1);
+        }
+        CHECK(shadow.count({w + offset, h / 2}) == 0);
+        CHECK(offset >= burndot::snap_px(4, scale));
+        // It stays inside the window's 14 DIP margin.
+        CHECK(offset <= burndot::snap_px(14, scale));
+    }
+    CHECK(burndot::notched_shadow(10, 10, 2, 2, 0).empty());
+}
+
+TEST(pixel_ball_disc_sits_on_whole_cells_at_every_scale) {
+    // The Pixel ball: a 64 DIP window, the face 60 DIPs across inside a 2 DIP rim.
+    for (const double scale : {1.0, 1.25, 1.5, 1.75, 2.0}) {
+        const int extent = burndot::snap_px(64, scale);
+        const auto grid = burndot::pixel_ball_grid(extent, scale, 62, 2);
+        CHECK_EQ(grid.cell, burndot::pixel_cell_px(scale));
+        CHECK_EQ(grid.rim, 1);
+        const int span = grid.diameter * grid.cell;
+        // Within a cell of the smooth outer edge and never beyond it.
+        CHECK(span <= 62 * scale + 1e-9);
+        CHECK(span > 62 * scale - grid.cell);
+        // Centred: the same margin on both sides, or one pixel more on the bottom right.
+        CHECK(grid.origin >= 0);
+        const int far = extent - grid.origin - span;
+        CHECK(far == grid.origin || far == grid.origin + 1);
+        // The rim's ring and the face's disc make the whole disc.
+        const auto ring = cells_of(burndot::stepped_ring(grid.diameter, grid.rim));
+        CHECK(!ring.empty());
+        CHECK(static_cast<int>(burndot::stepped_disc(grid.diameter - 2 * grid.rim).size()) ==
+              grid.diameter - 2 * grid.rim);
+    }
+    // The 100% ball: 31 cells of 2 px from pixel 1; at 150% 31 cells of 3 px from pixel 1.
+    auto grid = burndot::pixel_ball_grid(64, 1.0, 62, 2);
+    CHECK_EQ(grid.diameter, 31);
+    CHECK_EQ(grid.origin, 1);
+    grid = burndot::pixel_ball_grid(96, 1.5, 62, 2);
+    CHECK_EQ(grid.diameter, 31);
+    CHECK_EQ(grid.origin, 1);
+    // A wider rim in whole cells: 3 DIPs is 2 cells, 1 DIP still 1.
+    CHECK_EQ(burndot::pixel_ball_grid(64, 1.0, 63, 3).rim, 2);
+    CHECK_EQ(burndot::pixel_ball_grid(64, 1.0, 61, 1).rim, 1);
 }

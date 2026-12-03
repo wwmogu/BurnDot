@@ -224,11 +224,16 @@ void paint_tucked(ID2D1RenderTarget& rt, ID2D1SolidColorBrush* brush, const burn
 }
 
 // The pixel style (SkinStyle::Pixel). The same layout as above, built from square cells on whole device
-// pixels with anti-aliasing off. One cell of the face, rim, cue and attention ring is 1 DIP rounded to
-// whole device pixels; the value's glyph cells are up to 2 DIP.
+// pixels with anti-aliasing off. The face, rim, mark and attention ring are on the style's 2 DIP cell
+// (burndot::pixel_cell_px); the pace cue beside the caption keeps 1 DIP cells, and the value's glyph
+// cells are up to 2 DIP.
 constexpr float kPixelValueHeight = 16;     // the room for the value's seven cell rows
 constexpr float kPixelGlyphCellDip = 2;     // the value's preferred cell
-constexpr int kPixelAttentionDiameter = 7;  // cells; outer radius 3.5 DIP like the smooth ring
+constexpr int kPixelAttentionDiameter = 4;  // cells: 8 DIPs, the smooth ring is 7
+// The mark: 16 DIPs, so that an 8 x 8 mark is drawn on the 2 DIP cell. On the face its centre is a DIP
+// lower than the smooth mark's, which keeps its top clear of the rim.
+constexpr float kPixelMarkDiameter = 16;
+constexpr D2D1_POINT_2F kPixelMarkCenter{kMarkCenter.x, kMarkCenter.y + 1};
 // Glyph cells run to the edge of their box, where a font keeps side bearings, so a tucked ball's value
 // gets a narrower box than kTuckedWidth to stay clear of the rim.
 constexpr float kPixelTuckedWidth = 20;
@@ -296,16 +301,14 @@ void paint_pixel(ID2D1RenderTarget& rt, const burndot::PanelModel& model, IDWrit
     if (FAILED(rt.CreateSolidColorBrush(D2D1::ColorF(theme::color(Role::Surface)), &brush))) return;
     const pixel::Aliased aliased(rt);
     const float scale = pixel::scale_of(rt);
-    const int cell = pixel::whole_px(1, scale);
-    // The face and its rim, as one stepped disc centred in the window: its outer edge is where the
-    // smooth rim's outer edge is. The rim is ball_rim_width cells wide (2 in high contrast, like the
-    // smooth rim).
+    // The face and its rim, as one stepped disc centred in the window (burndot::pixel_ball_grid): its
+    // outer edge is within a cell of where the smooth rim's outer edge is. The rim is ball_rim_width
+    // (2 DIPs in high contrast, like the smooth rim) in whole cells, at least one.
     const float rim_dip = theme::high_contrast() ? 2.f : theme::skin.metrics.ball_rim_width;
-    const int rim = std::max(1, static_cast<int>(std::lround(rim_dip)));
-    const int extent = static_cast<int>(rt.GetPixelSize().width);
-    int diameter = static_cast<int>(std::floor((2 * kFaceRadius + rim_dip) * scale / static_cast<float>(cell)));
-    if ((extent - diameter * cell) % 2 != 0) --diameter;  // so that the disc is centred on whole pixels
-    const int origin = (extent - diameter * cell) / 2;
+    const auto grid =
+        burndot::pixel_ball_grid(static_cast<int>(rt.GetPixelSize().width), scale, 2 * kFaceRadius + rim_dip, rim_dip);
+    const int cell = grid.cell, diameter = grid.diameter, origin = grid.origin, rim = grid.rim;
+    const int fine = pixel::whole_px(1, scale);  // the pace cue's cell
     const int inner = std::max(0, diameter - 2 * rim);
     pixel::fill_runs(rt, brush, burndot::stepped_disc(inner), origin + rim * cell, origin + rim * cell, cell, scale);
     // Scan progress: the rim cells clockwise from 12 o'clock up to the done share, in the accent.
@@ -338,12 +341,22 @@ void paint_pixel(ID2D1RenderTarget& rt, const burndot::PanelModel& model, IDWrit
             if (!pixel_value(rt, brush, value, spot, kPixelTuckedWidth))
                 fitted_text(rt, brush, font, value, spot, kTuckedWidth, kValueMinSize);
         } else {
-            pixel_mark(rt, brush, spot, kTuckedMarkDiameter);
+            pixel_mark(rt, brush, spot, kPixelMarkDiameter);
         }
         brush->Release();
         return;
     }
-    pixel_mark(rt, brush, kMarkCenter, kMarkDiameter);
+    // Where a cell rounds up (3 px at 125%), the mark grows past 16 DIPs: it moves down just enough to
+    // keep a pixel of face between its top and the rim.
+    D2D1_POINT_2F mark_center = kPixelMarkCenter;
+    if (!theme::skin.mark.empty()) {
+        const int mark_px = pixel::whole_px(kPixelMarkDiameter / static_cast<float>(theme::skin.mark.size), scale) *
+                            theme::skin.mark.size;
+        const int lowest_top = origin + rim * cell + 1;
+        mark_center.y =
+            std::max(mark_center.y, (static_cast<float>(lowest_top) + static_cast<float>(mark_px) / 2) / scale);
+    }
+    pixel_mark(rt, brush, mark_center, kPixelMarkDiameter);
     if (model.ball == BallVisual::Attention) {
         brush->SetColor(D2D1::ColorF(theme::color(Role::Ink)));
         const int span = kPixelAttentionDiameter * cell;
@@ -359,11 +372,11 @@ void paint_pixel(ID2D1RenderTarget& rt, const burndot::PanelModel& model, IDWrit
         fitted_text(rt, brush, font, value, value_center, kValueWidth, kValueMinSize);
     if (model.show_caption) {
         brush->SetColor(D2D1::ColorF(theme::color(Role::InkMuted)));
-        const float cue = pixel_cue_width(model.ball_pace, cell, scale);
+        const float cue = pixel_cue_width(model.ball_pace, fine, scale);
         const FittedLine line = fitted_text(rt, brush, caption_font, caption, kCaptionCenter, kCaptionWidth,
                                             kCaptionMinSize, cue > 0 ? kCueGap + cue : 0);
         if (cue > 0 && line.drawn)
-            pixel_cue(rt, brush, model.ball_pace, line.right + kCueGap, line.baseline - kXHeight * line.size / 2, cell);
+            pixel_cue(rt, brush, model.ball_pace, line.right + kCueGap, line.baseline - kXHeight * line.size / 2, fine);
     }
     brush->Release();
 }

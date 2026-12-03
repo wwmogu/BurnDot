@@ -39,7 +39,9 @@ float paint_chip(Canvas& c, IDWriteFactory* factory, IDWriteTextFormat* font, st
     const float w = Canvas::width(factory, font, label) + 10;
     if (x + w > limit) return 0;
     if (pixel::active()) {
-        pixel::frame(*c.target(), c.brush(border), {x, mid_y - 8, x + w, mid_y + 8}, pixel::line_width());
+        // A DIP larger on every side than the smooth chip (into the gap after it), so that the one-cell
+        // outline and its notched corners keep clear of Chinese labels, which fill the smooth chip's height.
+        pixel::outline(*c.target(), c.brush(border), {x - 1, mid_y - 9, x + w + 1, mid_y + 9});
     } else {
         const D2D1_RECT_F box{x + 0.5f, mid_y - 8 + 0.5f, x + w - 0.5f, mid_y + 8 - 0.5f};
         c.round(box, theme::skin.metrics.control_radius, border, true);

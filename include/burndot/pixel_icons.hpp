@@ -25,8 +25,8 @@ struct PixelIconMask {
     }
 };
 
-// The icon's drawings, smallest first: 11 cells (for cells of 2 pixels and more) and 13 cells (one
-// cell a pixel at 100%, where the font glyph is about 13 pixels).
+// The icon's drawings, smallest first. There is one, 7 cells square, for the style's 2 DIP cell
+// (kPixelCellDips): about 14 DIPs where the font glyph is about 13.
 std::span<const PixelIconMask> pixel_icon_masks(PixelIcon icon);
 
 struct PixelIconFit {
@@ -36,7 +36,7 @@ struct PixelIconFit {
 };
 
 // The drawing of `icon` to use where the smooth style draws a font glyph about `glyph_px` device pixels
-// across, at the pixel style's cell of `cell` device pixels (1 DIP in whole pixels, at least 1): of the
+// across, at the pixel style's cell of `cell` device pixels (pixel_cell_px, at least 1): of the
 // icon's drawings at that cell, the one nearest glyph_px across, a tie going to the larger.
 PixelIconFit fit_pixel_icon(PixelIcon icon, int cell, double glyph_px);
 
