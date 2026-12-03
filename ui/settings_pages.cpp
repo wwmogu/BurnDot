@@ -22,10 +22,10 @@ namespace {
 // A folder path short enough for one line of the About page: Windows separators, and the middle
 // replaced by an ellipsis so that the drive and the folder's own name stay visible.
 std::wstring shorten_path(std::filesystem::path path) {
-    constexpr std::size_t kMax = 64;
+    constexpr std::size_t kMax = 52;  // fits the line in Segoe UI and in Microsoft YaHei UI, which is wider
     std::wstring text = path.make_preferred().wstring();
     if (text.size() <= kMax) return text;
-    const std::size_t head = 20, tail = kMax - head - 1;
+    const std::size_t head = 16, tail = kMax - head - 1;
     return text.substr(0, head) + L"\u2026" + text.substr(text.size() - tail);
 }
 }  // namespace
