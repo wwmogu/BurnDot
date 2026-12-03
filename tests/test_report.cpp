@@ -481,6 +481,23 @@ TEST(text_summary_can_be_chinese) {
     CHECK_EQ(std::string(burndot::tr("fr", "today")), "Today");
 }
 
+TEST(problem_report_scrubs_a_non_ascii_user_name_on_its_own) {
+    // Placeholder name ("test user" in Chinese), not a real one.
+    const std::string home = "C:\\Users\\\u6d4b\u8bd5\u7528\u6237";
+    const std::string name = "\u6d4b\u8bd5\u7528\u6237";
+    std::string text = "a signed in as " + name + "\n";
+    text += "b (" + name + ")\n";
+    text += "c \u7528\u6237" + name + "\u7684\u7b14\u8bb0\n";
+    text += "d x" + name + " and " + name + "_2 stay\n";
+    const std::string report = burndot::scrub_problem_report(text, home);
+    CHECK(report.find("a signed in as <user>\n") != std::string::npos);
+    CHECK(report.find("b (<user>)") != std::string::npos);
+    // Chinese text has no spaces between words, so the name is replaced inside it.
+    CHECK(report.find("c \u7528\u6237<user>\u7684\u7b14\u8bb0") != std::string::npos);
+    // Joined to ASCII letters, digits or '_', it is part of a longer name and kept, as for ASCII names.
+    CHECK(report.find("d x" + name + " and " + name + "_2 stay") != std::string::npos);
+}
+
 TEST(problem_report_scrubs_the_home_in_any_case_and_slash_direction) {
     const std::string home = "C:\\Users\\alice";
     const std::string text =
