@@ -57,6 +57,8 @@ struct Settings {
     bool exclude_cn_holidays = false;
     // system, dark, or light. A missing key or any other value loads as system.
     std::string theme = "system";
+    // A built-in skin id (see skin_id in skin.hpp). A missing key or any other value loads as bite.
+    std::string skin = "bite";
 };
 
 // Missing file yields defaults and writes nothing.

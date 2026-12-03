@@ -409,6 +409,28 @@ TEST(theme_setting_round_trips_and_defaults_to_system) {
     std::filesystem::remove_all(root);
 }
 
+TEST(skin_setting_round_trips_and_defaults_to_bite) {
+    auto root = scratch("skin");
+    write_file(root / "settings.json", "{\"language\":\"en\"}\n");
+    CHECK_EQ(burndot::load_settings(root).skin, "bite");
+    write_file(root / "settings.json", "{\"skin\":\"vapor\"}\n");
+    CHECK_EQ(burndot::load_settings(root).skin, "bite");
+    write_file(root / "settings.json", "{\"skin\":3}\n");
+    CHECK_EQ(burndot::load_settings(root).skin, "bite");
+    std::string error;
+    for (const char* name : {"bite", "pixel"}) {
+        burndot::Settings settings;
+        settings.skin = name;
+        CHECK(burndot::save_settings(root, settings, error));
+        CHECK_EQ(burndot::load_settings(root).skin, name);
+    }
+    burndot::Settings odd;
+    odd.skin = "Pixel";
+    CHECK(burndot::save_settings(root, odd, error));
+    CHECK_EQ(burndot::load_settings(root).skin, "bite");
+    std::filesystem::remove_all(root);
+}
+
 TEST(theme_choice_picks_the_palette) {
     using burndot::ThemeChoice;
     CHECK(!burndot::theme_is_light(ThemeChoice::System, false));

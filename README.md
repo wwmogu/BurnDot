@@ -60,7 +60,7 @@ On first launch BurnDot asks where to keep its cache and price snapshot: choose 
 
 **The card.** Tabs for Today, This week, and This month (More: Yesterday, Last 7 days, Last 30 days, This year, All, or a custom range). The `Auto ▾` menu beside the total picks the cost mode: Auto, Price table, or Logged only. A "Token share" bar above the source rows and a percent on each row show each source's share of the tokens. Click a source to expand input, output, and cache counts and the top models; sources with no usage in the period are grouped under "Inactive (N)", which opens to list them. Details shows the same text as `--diagnose`.
 
-**Theme.** The ball, the card and BurnDot's windows have a light and a dark look. Settings → Theme picks Follow system (the Windows app mode, the default), Dark, or Light. Windows high contrast always uses the system colours.
+**Theme.** The ball, the card and BurnDot's windows have a light and a dark look. Settings → Theme picks Follow system (the Windows app mode, the default), Dark, or Light. Settings → Skin picks BITE (the default) or Pixel, a warm paper-and-ink palette with square corners; each has a light and a dark version. Windows high contrast always uses the system colours.
 
 **Command line** (`burndot-cli.exe` on Windows, `burndot` on Linux):
 

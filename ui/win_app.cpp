@@ -75,10 +75,13 @@ void repaint_colors() {
 
 }  // namespace
 
-// The Theme setting changed, or Windows announced a change of the light or dark app mode.
+// The Theme or Skin setting changed, or Windows announced a change of the light or dark app mode.
+// The skin's sizes are read per paint like its colours, so the repaint also re-measures.
 void apply_theme() {
     const bool light = theme_wanted_light();
-    if (light == ui::theme::light()) return;
+    const auto skin = burndot::skin_from_id(g.settings_data.skin);
+    if (light == ui::theme::light() && skin == ui::theme::skin_choice) return;
+    ui::theme::use_skin(skin);
     ui::theme::use_light(light);
     theme_menus();
     repaint_colors();
@@ -312,6 +315,7 @@ int run_ui(HINSTANCE instance) {
     InitCommonControlsEx(&controls);
     register_classes();
     choose_data_dir();
+    ui::theme::use_skin(burndot::skin_from_id(g.settings_data.skin));
     ui::theme::use_light(theme_wanted_light());
     theme_menus();
     if (FAILED(

@@ -27,7 +27,7 @@ public:
 
 private:
     HWND language_box{}, mode_box{}, zone_box{}, week_box{}, opacity_box{}, top_box{}, path_label{}, status_label{},
-        face_box{}, holiday_box{}, theme_box{};
+        face_box{}, holiday_box{}, theme_box{}, skin_box{};
     HWND zone_error{}, price_label{}, update_button{};
     HWND source_checks[burndot::kSourceCount]{};
     HWND source_status[burndot::kSourceCount]{};
