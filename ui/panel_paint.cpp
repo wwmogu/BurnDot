@@ -118,6 +118,26 @@ void chart(Canvas& c, IDWriteTextFormat* font, const CardScene& scene, int hover
         const std::size_t count = std::min(bars.size(), scene.days.size());
         // The newest day is last; it alone takes the accent.
         const std::size_t first_day = scene.days.size() - count;
+        // The pixel style lays the columns out together on whole device pixels with one gap. Each column
+        // keeps a pixel of air inside the hover ring of its slot, drawn as the window draws it
+        // (burndot::control_ring, pixel::frame), so the ring surrounds it (burndot::fit_columns). Where
+        // that cannot fit (the thicker high-contrast ring), each column ends at its smooth right edge
+        // rounded and starts one gap after the previous one (burndot::snap_bar_segments).
+        std::vector<burndot::PixelSpan> columns;
+        if (pixel::active()) {
+            const float scale = pixel::scale_of(*c.target());
+            const int line = pixel::whole_px(pixel::line_width(), scale);
+            std::vector<burndot::PixelSpan> rooms;
+            std::vector<int> widths;
+            for (const auto& bar : bars) {
+                const auto ring = pixel::snap(box(burndot::control_ring(scene.layout, bar.id, bar.rect)), scale);
+                rooms.push_back({ring.x0 + line + 1, ring.x1 - line - 1});
+                widths.push_back(bar.rect.w - 6);
+            }
+            columns = burndot::fit_columns(rooms, std::max(1, burndot::snap_px(6, scale)));
+            if (columns.empty())
+                columns = burndot::snap_bar_segments(widths, box(bars.front().rect).left + 3, 6, scale);
+        }
         for (std::size_t i = 0; i < count; ++i) {
             const auto slot = box(bars[i].rect);
             const float h = static_cast<float>(scene.days[first_day + i].cost / peak) * (slot.bottom - slot.top);
@@ -126,11 +146,11 @@ void chart(Canvas& c, IDWriteTextFormat* font, const CardScene& scene, int hover
                                                             : Role::ChartBar;
             if (h <= 0) continue;
             if (pixel::active()) {
-                // Square-ended columns on whole device pixels: each edge rounded to a pixel, at least 1 pixel tall.
+                // Square-ended columns on whole device pixels, at least 1 pixel tall.
                 auto& rt = *c.target();
                 const pixel::Aliased aliased(rt);
                 const float scale = pixel::scale_of(rt);
-                const int x0 = burndot::snap_px(slot.left + 3, scale), x1 = burndot::snap_px(slot.right - 3, scale);
+                const int x0 = columns[i].x0, x1 = columns[i].x1;
                 const int bottom = burndot::snap_px(slot.bottom, scale);
                 const int height = std::max(1, static_cast<int>(std::lround(h * scale)));
                 pixel::fill_px(rt, c.brush(color), x0, bottom - height, x1 - x0, height, scale);
