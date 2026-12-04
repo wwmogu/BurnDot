@@ -250,7 +250,6 @@ void SettingsWindow::build_ball(int& y) {
     page.captions.push_back({{kLeft, y, kRight - kLeft, 24}, label("skin")});
     y += 30;
     const std::string wanted = burndot::normalize_skin_setting(settings->skin);
-    const kit::Fonts fonts = host.fonts ? host.fonts() : preview_fonts;
     const bool chinese = settings->language == "zh";
     std::wstring chosen_error;
     const int count = static_cast<int>(skins.size()) + 1;
@@ -282,8 +281,9 @@ void SettingsWindow::build_ball(int& y) {
             tile.note = label("skinBroken");
             tile.note_is_error = true;
             const std::wstring error = entry.error;
-            IDWriteTextFormat* font = fonts.detail;
-            tile.preview = [error, font](ID2D1RenderTarget& rt, D2D1_RECT_F r) {
+            // The fonts are looked up when the tile paints: a DPI change rebuilds them without rebuilding the page.
+            tile.preview = [this, error](ID2D1RenderTarget& rt, D2D1_RECT_F r) {
+                IDWriteTextFormat* font = (host.fonts ? host.fonts() : preview_fonts).detail;
                 ID2D1SolidColorBrush* brush = nullptr;
                 if (!font || FAILED(rt.CreateSolidColorBrush(D2D1::ColorF(theme::color(Role::Error)), &brush))) return;
                 rt.DrawText(error.c_str(), static_cast<UINT32>(error.size()), font, r, brush,
@@ -296,8 +296,8 @@ void SettingsWindow::build_ball(int& y) {
                 const burndot::Skin look = *entry.skin;
                 const std::wstring caption = label("capToday");
                 PixelText* text = &pixel_text;
-                tile.preview = [look, fonts, caption, text, chinese](ID2D1RenderTarget& rt, D2D1_RECT_F r) {
-                    paint_skin_preview(rt, r, look, fonts, caption, *text, chinese);
+                tile.preview = [this, look, caption, text, chinese](ID2D1RenderTarget& rt, D2D1_RECT_F r) {
+                    paint_skin_preview(rt, r, look, host.fonts ? host.fonts() : preview_fonts, caption, *text, chinese);
                 };
             }
         }

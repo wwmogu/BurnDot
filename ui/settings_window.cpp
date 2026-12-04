@@ -252,7 +252,10 @@ void SettingsWindow::open_skins_folder() {
     const Path folder = active_dir / "skins";
     std::error_code error;
     std::filesystem::create_directories(folder, error);
-    ShellExecuteW(hwnd, L"open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    // Only a real folder is opened: a file named "skins" could otherwise be run through a default extension.
+    if (!std::filesystem::is_directory(folder, error)) return;
+    const std::wstring target = folder.wstring() + L"\\";
+    ShellExecuteW(hwnd, L"explore", target.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
 // The data folder changes only on an explicit pick and a confirmation; then BurnDot scans again.
