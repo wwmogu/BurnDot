@@ -1,6 +1,7 @@
 #include "settings_window.hpp"
 #include "settings_layout.hpp"
 #include "native_properties.hpp"
+#include <shellapi.h>
 #include "utf.hpp"
 #include "ui_strings.hpp"
 #include "burndot/zones.hpp"

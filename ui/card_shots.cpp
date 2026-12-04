@@ -991,7 +991,7 @@ int settings_pass(Renderer& renderer, const std::filesystem::path& out_dir, int&
                 // A data folder that does not exist: the pages show it and read no skin from it.
                 const std::filesystem::path dir = out_dir / "no-such-data-folder";
                 // Sources: Claude opened.
-                auto page = window.preview(index, settings, scan, warnings, dir, 1u);
+                auto page = window.preview(index, settings, scan, warnings, dir, 1u, fonts);
                 page.set_focus(1 + index);
                 for (const UINT dpi : kBaseDpis) {
                     for (const bool light : {false, true}) {

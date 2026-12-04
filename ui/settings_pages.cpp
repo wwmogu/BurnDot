@@ -227,7 +227,7 @@ void SettingsWindow::build_ball(int& y) {
     page.captions.push_back({{kLeft, y, kRight - kLeft, 24}, label("skin")});
     y += 30;
     const std::string wanted = burndot::normalize_skin_setting(settings->skin);
-    const kit::Fonts fonts = host.fonts ? host.fonts() : kit::Fonts{};
+    const kit::Fonts fonts = host.fonts ? host.fonts() : preview_fonts;
     const bool chinese = settings->language == "zh";
     std::wstring chosen_error;
     const int count = static_cast<int>(skins.size()) + 1;
@@ -523,10 +523,13 @@ void SettingsWindow::build_about(int& y) {
 void SettingsWindow::fill_skins() {
     skins.clear();
     static_assert(burndot::kBuiltinSkins.size() == 2, "add each built-in skin to the Skin list");
-    skins.push_back({burndot::skin_id(burndot::SkinChoice::Bite), label("skinBite"), {},
-                     burndot::builtin_skin(burndot::SkinChoice::Bite)});
-    skins.push_back({burndot::skin_id(burndot::SkinChoice::Pixel), label("skinPixel"), {},
-                     burndot::builtin_skin(burndot::SkinChoice::Pixel)});
+    for (const auto choice : burndot::kBuiltinSkins) {
+        SkinEntry entry;
+        entry.setting = burndot::skin_id(choice);
+        entry.label = label(choice == burndot::SkinChoice::Bite ? "skinBite" : "skinPixel");
+        entry.skin = burndot::builtin_skin(choice);
+        skins.push_back(std::move(entry));
+    }
     auto ids = burndot::list_local_skins(active_dir);
     // The chosen skin stays in the list even when its folder is gone or beyond the first 128 entries,
     // so that opening Settings never changes the choice by itself.
@@ -534,7 +537,9 @@ void SettingsWindow::fill_skins() {
     if (!chosen.empty() && std::find(ids.begin(), ids.end(), chosen) == ids.end()) ids.push_back(chosen);
     for (const auto& id : ids) {
         const std::wstring folder = L"skins/" + widen(id);
-        SkinEntry entry{burndot::local_skin_setting(id), folder, {}};
+        SkinEntry entry;
+        entry.setting = burndot::local_skin_setting(id);
+        entry.label = folder;
         entry.local = true;
         entry.folder = folder;
         const auto loaded = burndot::load_local_skin(active_dir, id);
@@ -591,7 +596,8 @@ void SettingsWindow::place_zone_box() {
 
 const kit::Page& SettingsWindow::preview(int page_index, const burndot::Settings& data, const burndot::ScanStats& usage,
                                          const std::vector<burndot::Warning>& problems, const Path& dir,
-                                         unsigned open_sources) {
+                                         unsigned open_sources, kit::Fonts fonts) {
+    preview_fonts = fonts;
     settings = &data;
     scan = &usage;
     warnings = &problems;

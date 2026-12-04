@@ -47,7 +47,8 @@ public:
     // without a window. Not for a SettingsWindow that has one.
     // `expanded`: Sources page sources shown open, by source index.
     const kit::Page& preview(int page_index, const burndot::Settings&, const burndot::ScanStats&,
-                             const std::vector<burndot::Warning>&, const Path& dir, unsigned expanded = 0);
+                             const std::vector<burndot::Warning>&, const Path& dir, unsigned expanded = 0,
+                             kit::Fonts fonts = {});
 
 private:
     struct SkinEntry {
@@ -64,6 +65,7 @@ private:
     const burndot::ScanStats* scan{};
     const std::vector<burndot::Warning>* warnings{};
     unsigned expanded = 0;  // Sources page: bit i set when source i is open
+    kit::Fonts preview_fonts;  // preview(): the fonts the skin tiles draw the ball's text with
     Path active_dir;
     Tab tab = Tab::General;
     kit::Page page;

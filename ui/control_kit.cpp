@@ -485,10 +485,17 @@ void paint_tile(Canvas& c, const Control& ctl, D2D1_RECT_F r, const Fonts& fonts
         text(c, ctl.note, fonts.detail, note, ctl.note_is_error ? Role::Error : Role::InkMuted,
              DWRITE_TEXT_ALIGNMENT_CENTER);
     }
-    // Chosen: a 2 DIP accent edge. Otherwise the usual box edge.
-    if (chosen && look.enabled)
+    // Chosen: a 2 DIP accent edge and a check in an accent badge at the top right. Otherwise the usual
+    // box edge.
+    if (chosen && look.enabled) {
         stroke(c, r, Role::Accent, radius(), 2);
-    else
+        const D2D1_RECT_F badge{r.right - 22, r.top + 4, r.right - 6, r.top + 20};
+        fill(c, badge, Role::Accent, pixel::active() ? 0.f : 8.f);
+        auto* rt = c.target();
+        auto* ink = c.brush(Role::Surface);
+        rt->DrawLine({badge.left + 4, badge.top + 8.5f}, {badge.left + 7, badge.top + 11.5f}, ink, 2);
+        rt->DrawLine({badge.left + 7, badge.top + 11.5f}, {badge.left + 12.5f, badge.top + 5}, ink, 2);
+    } else
         stroke(c, r, edge(look), radius(), line());
 }
 
