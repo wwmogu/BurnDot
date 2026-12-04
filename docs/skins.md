@@ -34,34 +34,36 @@ never downloads a skin, never writes into the `skins` folder and never creates i
 - BurnDot looks at no more than the first 128 entries in `skins` (files and folders alike), in the
   order the file system lists them. A skin that is already chosen is still loaded by its id.
 
-Then pick the skin in Settings → Skin and press Apply. The list shows BITE, Pixel, then each local
-skin as its name followed by its folder, for example `Coal  (skins/coal)`, so a local skin cannot pass
-for a built-in one. The choice is saved in `settings.json` as `"skin": "local:coal"`. The built-in ids
-`bite` and `pixel` are reserved: a folder named `skins/pixel` is the local skin `local:pixel`, never
-the built-in Pixel.
+Then click the skin's tile in Settings → Ball & appearance; it applies at once. The tiles show BITE,
+Pixel, then each local skin. A tile shows the skin's name, and under it a note: "Built in" for BITE
+and Pixel, the folder (for example `skins/coal`) for a local skin, so a local skin cannot pass for a
+built-in one. The choice is saved in `settings.json` as
+`"skin": "local:coal"`. The built-in ids `bite` and `pixel` are reserved: a folder named `skins/pixel`
+is the local skin `local:pixel`, never the built-in Pixel.
 
 ### When the file is read
 
 BurnDot has no file watcher and no timer for skins. It reads `skin.json`:
 
 - when it starts, for the chosen skin;
-- when Settings opens, for every listed skin (at most 128 files of at most 32 KiB), to show each
-  skin's name and whether it loads;
-- when you press Apply in Settings.
+- when Settings builds its Ball & appearance page, for every listed skin (at most 128 files of at
+  most 32 KiB), to show each skin's name, a preview and whether it loads;
+- whenever you click a tile or change any other setting in Settings, for the chosen skin.
 
-After editing a skin, press Apply (or restart BurnDot) to see the change.
+After editing a skin, click its tile again (or restart BurnDot) to see the change.
 
 ### When a skin does not load
 
-BurnDot then shows BITE, and keeps your choice. Settings shows one line under the Skin list naming
-the skin, the reason and the field, for example:
+BurnDot then shows BITE, and keeps your choice. In Settings → Ball & appearance the skin's tile says
+why, and when it is the chosen skin, two lines under the tiles name the skin, the reason and the
+field, and say that BITE is shown instead, for example:
 
 ```text
 Skin "coal" was not loaded: dark.inkMuted on dark.surface has contrast 3.1, needs 4.5
 ```
 
-Fix the file and press Apply. A chosen skin whose folder has gone stays in the list, marked
-"Folder not found", so opening Settings never changes the choice by itself.
+Fix the file and click its tile again. A chosen skin whose folder has gone keeps its
+tile, marked "Folder not found", so opening Settings never changes the choice by itself.
 
 ### How the file is opened
 
@@ -210,7 +212,7 @@ The line in Settings reads `Skin "<id>" was not loaded: <reason>`. The reasons, 
 | `<path> has more than one hard link` | Copy the file instead of linking it. |
 | `<path> is larger than 32 KiB` | |
 | `<path> could not be read` | Permissions, another program holding it, or a disk error. |
-| `<path> is not inside the data folder` | It was moved while BurnDot opened it. Press Apply again. |
+| `<path> is not inside the data folder` | It was moved while BurnDot opened it. Pick the skin again. |
 | `no data folder is selected` | Choose a data folder in Settings. |
 | `the text is not valid UTF-8` / `<field> is not valid UTF-8` | Save the file as UTF-8. |
 | `not valid JSON at byte <n>` | Byte offsets count from the start of the file, a byte order mark included; the first byte is 0. |
