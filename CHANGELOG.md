@@ -22,6 +22,7 @@ Added:
 
 Fixed:
 
+- Windows: the Settings window, Report a problem and the custom date range dialog showed the default Windows icon instead of BurnDot's, in the title bar and on the taskbar. They now use BurnDot's icon at the window's scale.
 - The problem report kept some folder names: those under a Windows home folder, such as a project folder in a log path (`<home>\.claude\projects\<project>\...`), and folder names in Chinese, starting with `-` or `(`, or holding a space. The folders searched and the paths of warnings are now written as `<home>\<path>` or `<path>`, keeping only a file's extension, and the same paths quoted in a warning's message are replaced the same way.
 - Windows: screen readers named every notice on the card "{n} logs were only partly read", with the number left out, whatever the notice said. Each notice is now named with the text the card shows for it, count filled in, in the UI language.
 - Windows: the card's notices and the Settings source list now use the singular for a count of one: "1 model has no price. Its cost shows as $0.", "1 log was skipped", "1 log was only partly read" and "1 file" instead of "1 models have no price", "1 logs ..." and "1 files".

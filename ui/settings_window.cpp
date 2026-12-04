@@ -364,6 +364,7 @@ void SettingsWindow::show(HWND owner, RECT anchor, HMONITOR monitor, const Dialo
                            nullptr, instance, this);
     if (!hwnd) return;
     themed_caption(hwnd);
+    set_app_icons(hwnd);
     zone_box = CreateWindowW(L"COMBOBOX", L"", WS_CHILD | WS_TABSTOP | CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL, 0,
                              0, 1, 1, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kZoneBox)), instance, nullptr);
     make_zone_font();
@@ -536,6 +537,7 @@ LRESULT CALLBACK SettingsWindow::proc(HWND window, UINT msg, WPARAM wp, LPARAM l
         }
         case WM_DPICHANGED:
             suggested_rect(window, lp);
+            set_app_icons(window);
             self->make_zone_font();
             self->place_zone_box();
             self->repaint();
