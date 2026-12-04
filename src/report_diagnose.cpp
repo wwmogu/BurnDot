@@ -50,8 +50,14 @@ void replace_path(std::string& text, std::string_view path, std::string_view to,
         bool match = i + path.size() <= text.size();
         for (std::size_t j = 0; match && j < path.size(); ++j) match = path_fold(text[i + j]) == path_fold(path[j]);
         if (match && whole && i + path.size() < text.size()) {
-            const char next = text[i + path.size()];
-            match = next == '/' || next == '\\' || !path_char(static_cast<unsigned char>(next));
+            const std::size_t at = i + path.size();
+            const char next = text[at];
+            // A ':' or closing punctuation ends the path when the text goes on with a space, a quote or the
+            // end: "<path>: error", "[<path>]" (#218). Elsewhere it can be part of a name, as ':' is on POSIX.
+            const bool ends_after = at + 1 == text.size() || !path_char(static_cast<unsigned char>(text[at + 1]));
+            const bool closing = next == ']' || next == ')' || next == '}' || next == ',' || next == ';';
+            const bool closes = (next == ':' && ends_after) || (closing && (ends_after || text[at + 1] == ':'));
+            match = next == '/' || next == '\\' || closes || !path_char(static_cast<unsigned char>(next));
         }
         if (match) {
             out.append(to);
