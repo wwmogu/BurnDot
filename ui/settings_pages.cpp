@@ -68,8 +68,8 @@ void paint_skin_preview(ID2D1RenderTarget& rt, D2D1_RECT_F r, const burndot::Ski
             else
                 rt.FillRoundedRectangle(D2D1::RoundedRect(b, corner, corner), brush);
         };
-        // The card piece, to the right of the ball.
-        const D2D1_RECT_F card{ball.right + 6, r.top + 4, r.right, r.bottom - 2};
+        // The card piece, to the right of the ball. Its top stays clear of the chosen tile's check badge.
+        const D2D1_RECT_F card{ball.right + 6, r.top + 18, r.right, r.bottom - 2};
         const float corner = std::min(look.metrics.card_radius, 6.f) * 0.5f;
         box(card, Role::Border, corner);
         box({card.left + 1, card.top + 1, card.right - 1, card.bottom - 1}, Role::Surface, corner);
