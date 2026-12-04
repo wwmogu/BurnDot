@@ -1,0 +1,98 @@
+"""Examples that the check scripts must fail and must pass (#213): every rule of scripts/check_layers.py,
+and the pre-commit hook mode check in scripts/check_privacy.py."""
+
+import contextlib
+import io
+import pathlib
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import check_layers  # noqa: E402
+import check_privacy  # noqa: E402
+
+# A tiny tree that passes every layer rule. Each test changes or adds one file.
+BASE = {
+    "include/burndot/core.hpp": "#pragma once\n#include <string>\n",
+    "src/core.cpp": '#include "burndot/core.hpp"\n#include <vector>\n',
+    "src/files.cpp": "#include <windows.h>\n#include <unistd.h>\n",
+    "ui/app.hpp": "#pragma once\n",
+    "ui/app.cpp": '#include "ui/app.hpp"\n#include "burndot/core.hpp"\n#include <windows.h>\n#include <d2d1.h>\n',
+    "cli/cli.hpp": "#pragma once\n",
+    "CMakeLists.txt": "set(CORE_SOURCES\n  src/core.cpp\n)\n",
+}
+
+
+def run_layers(changes):
+    with tempfile.TemporaryDirectory() as directory:
+        root = pathlib.Path(directory)
+        for name, text in {**BASE, **changes}.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text, encoding="utf-8")
+        out = io.StringIO()
+        with mock.patch.object(check_layers, "ROOT", root), contextlib.redirect_stdout(out):
+            code = check_layers.main()
+        return code, out.getvalue()
+
+
+class LayerRuleTests(unittest.TestCase):
+    def assert_fails(self, changes, rule):
+        code, out = run_layers(changes)
+        self.assertEqual(code, 1, out)
+        self.assertIn(rule, out)
+
+    def assert_passes(self, changes):
+        code, out = run_layers(changes)
+        self.assertEqual(code, 0, out)
+
+    def test_the_base_tree_passes(self):
+        self.assert_passes({})
+
+    def test_rule_1_core_must_not_include_ui_or_cli(self):
+        self.assert_fails({"src/core.cpp": '#include "ui/app.hpp"\n'}, "rule 1")
+        self.assert_fails({"src/core.cpp": '#include "../cli/cli.hpp"\n'}, "rule 1")
+        self.assert_fails({"include/burndot/core.hpp": '#include "ui/app.hpp"\n'}, "rule 1")
+        self.assert_passes({"src/core.cpp": '#include "burndot/core.hpp"\n'})
+
+    def test_rule_2_only_listed_platform_files_include_os_headers(self):
+        self.assert_fails({"src/core.cpp": "#include <windows.h>\n"}, "rule 2")
+        self.assert_fails({"src/core.cpp": "#include <sys/stat.h>\n"}, "rule 2")
+        self.assert_fails({"src/core.cpp": "#include <some/unknown.h>\n"}, "rule 2")
+        self.assert_passes({"src/core.cpp": "#include <vector>\n#include <cstdio>\n"})
+        self.assert_passes({"src/files.cpp": "#include <windows.h>\n"})
+
+    def test_rule_3_public_headers_include_no_os_headers(self):
+        self.assert_fails({"include/burndot/core.hpp": "#include <unistd.h>\n"}, "rule 3")
+        self.assert_passes({"include/burndot/core.hpp": "#include <string_view>\n"})
+
+    def test_rule_4_ui_includes_only_ui_and_public_headers(self):
+        self.assert_fails({"ui/app.cpp": '#include "cli/cli.hpp"\n'}, "rule 4")
+        self.assert_fails({"ui/app.cpp": '#include "../src/files.cpp"\n'}, "rule 4")
+        self.assert_passes({"ui/app.cpp": '#include "app.hpp"\n#include "burndot/core.hpp"\n#include <windows.h>\n'})
+
+    def test_rule_5_core_does_not_build_platform_files(self):
+        self.assert_fails({"CMakeLists.txt": "set(CORE_SOURCES\n  src/core.cpp\n  src/files.cpp\n)\n"}, "rule 5")
+        self.assert_fails({"CMakeLists.txt": "add_library(x)\n"}, "rule 5")
+
+    def test_comments_and_strings_are_not_includes(self):
+        self.assert_passes({"src/core.cpp": '// #include "ui/app.hpp"\nconst char* s = "#include <windows.h>";\n'})
+        self.assert_passes({"src/core.cpp": '/*\n#include "ui/app.hpp"\n*/\n'})
+
+
+class HookModeTests(unittest.TestCase):
+    def test_an_executable_hook_passes(self):
+        self.assertIsNone(check_privacy.hook_mode_problem("100755 a8e19e6b 0\t.githooks/pre-commit\n"))
+
+    def test_a_hook_without_the_executable_bit_fails(self):
+        self.assertIn("100644", check_privacy.hook_mode_problem("100644 a8e19e6b 0\t.githooks/pre-commit\n"))
+
+    def test_a_missing_hook_fails(self):
+        self.assertIsNotNone(check_privacy.hook_mode_problem(""))
+        self.assertIsNotNone(check_privacy.hook_mode_problem(None))
+
+
+if __name__ == "__main__":
+    unittest.main()
