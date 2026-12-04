@@ -90,8 +90,10 @@ Fixture build(const Layout& at) {
                             burndot::WarningKind::Failed};
     burndot::Warning slashes{"", "retrying \"" + swap_slashes(cn + s + "rollout.jsonl.zst") + "\" after a timeout",
                              burndot::WarningKind::Failed};
-    // A known path directly followed by ':' or ']' still leaks a folder word: #218. Add that case here with its fix.
-    burndot::Warning outside_text{"", "skipped " + outside + " (not a log folder)", burndot::WarningKind::Skipped};
+    // A known path directly followed by ':' or by closing punctuation (#218), as libstdc++ filesystem errors write.
+    burndot::Warning outside_text{"", "skipped " + outside + ": not a log folder", burndot::WarningKind::Skipped};
+    burndot::Warning bracketed{"", "directory iterator cannot open directory: Permission denied [" + outside + "]",
+                               burndot::WarningKind::Failed};
     // Paths no scan field knows: one under the home whose folder starts with punctuation, one elsewhere.
     burndot::Warning under_home{"", "cannot create " + at.home + s + "(Ironbark)" + s + "cache: disk full",
                                 burndot::WarningKind::Failed};
@@ -100,7 +102,7 @@ Fixture build(const Layout& at) {
     burndot::Warning account{"", "account " + kUser + " has no read access", burndot::WarningKind::Failed};
     // A line that reads like a conversation is dropped whole, words and all.
     burndot::Warning chat{"", "assistant said: ship the launchpad build tonight", burndot::WarningKind::Info};
-    f.warnings = {cut, zst, dir, quoted, slashes, outside_text, under_home, stray, account, chat};
+    f.warnings = {cut, zst, dir, quoted, slashes, outside_text, bracketed, under_home, stray, account, chat};
     return f;
 }
 
@@ -112,7 +114,7 @@ void check_shareable(const std::string& name, const std::string& text) {
     }
     // The useful parts stay.
     for (const char* kept : {"987654", "17", "line 3 is cut short", "frame 2 is damaged", "access denied",
-                             "Could not read directory", "has no read access", "disk full", "stale lock", ".jsonl", ".zst", "<home>"}) {
+                             "Could not read directory", "has no read access", "Permission denied", "not a log folder", "disk full", "stale lock", ".jsonl", ".zst", "<home>"}) {
         if (text.find(kept) == std::string::npos) throw test::Fail(name + " lost \"" + kept + "\":\n" + text);
     }
 }

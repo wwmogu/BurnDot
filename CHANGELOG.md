@@ -4,6 +4,8 @@ All notable changes are listed here, newest first. Costs are estimates.
 
 ## Unreleased
 
+- Report a problem no longer keeps part of a folder name when an error message quotes a scanned folder followed by `:` or a closing bracket, as file system errors do (#218).
+
 ## 0.6.0 - 2026-12-04
 
 A new look for the ball and the card, skins (with a built-in Pixel skin and your own skin files), a rebuilt Settings window, and Google Antigravity as a new source.
