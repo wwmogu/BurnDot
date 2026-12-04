@@ -351,6 +351,8 @@ add_test(NAME layers COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/c
 add_test(NAME check_scripts COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_check_scripts.py)
 add_test(NAME repo_consistency COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_repo.py)
 add_test(NAME repo_consistency_examples COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_check_repo.py)
+add_test(NAME ui_colours COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_colors.py)
+add_test(NAME ui_colours_examples COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_check_colors.py)
 
 # Windows only: renders the card and the ball off-screen to PNG files from fixed synthetic inputs,
 # through the same painters as burndot.exe. The pictures are review material for ui/ changes; the
