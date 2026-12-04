@@ -5,12 +5,16 @@
 #include "test_runner.hpp"
 
 #include "burndot/diagnose.hpp"
+#include "burndot/paths.hpp"
 #include "burndot/record.hpp"
 #include "burndot/scan.hpp"
 #include "burndot/source.hpp"
 #include "burndot/version.hpp"
 
+#include <filesystem>
+#include <stdexcept>
 #include <string>
+#include <system_error>
 #include <vector>
 
 namespace {
@@ -24,7 +28,7 @@ const std::string kOutside = "Tidewater Rookery";                   // a drive f
 
 // Words that must not appear in any shareable output, compared without ASCII case.
 const std::vector<std::string> kSecrets = {
-    "zo\xC3\xAB", "marlowe", "orchid", "quayside", "tidewater", "rookery", "ledger", "archive", "heronwood", "ironbark", "mossgate", kCnProject, "users", "/home", "launchpad",
+    "zo\xC3\xAB", "marlowe", "orchid", "quayside", "tidewater", "rookery", "ledger", "archive", "heronwood", "ironbark", "mossgate", "kestrel", "wharfside", kCnProject, "users", "/home", "launchpad",
 };
 
 struct Layout {
@@ -106,6 +110,12 @@ Fixture build(const Layout& at) {
     burndot::Warning chat{"", "assistant said: ship the launchpad build tonight", burndot::WarningKind::Info};
     f.warnings = {cut, zst, dir, quoted, slashes, outside_text, bracketed, under_home, stray, account, chat};
     if (s == '/') f.warnings.push_back(colon_name);
+    // A file system error about a path no scan field knows, with a space in a folder name (#225).
+    const std::string unknown = at.home + s + "Kestrel Wharfside" + s + "drafts";
+    f.warnings.push_back(burndot::exception_warning(
+        std::filesystem::filesystem_error("directory iterator cannot open directory", burndot::path_from_utf8(unknown),
+                                          std::make_error_code(std::errc::permission_denied)),
+        burndot::WarningKind::Failed));
     return f;
 }
 
@@ -117,7 +127,7 @@ void check_shareable(const std::string& name, const std::string& text) {
     }
     // The useful parts stay.
     for (const char* kept : {"987654", "17", "line 3 is cut short", "frame 2 is damaged", "access denied",
-                             "Could not read directory", "has no read access", "Permission denied", "not a log folder", "disk full", "stale lock", ".jsonl", ".zst", "<home>"}) {
+                             "Could not read directory", "has no read access", "Permission denied", "cannot open directory", "not a log folder", "disk full", "stale lock", ".jsonl", ".zst", "<home>"}) {
         if (text.find(kept) == std::string::npos) throw test::Fail(name + " lost \"" + kept + "\":\n" + text);
     }
 }
@@ -153,4 +163,19 @@ TEST(every_shareable_output_drops_a_hard_synthetic_user_and_keeps_the_useful_par
             }
         }
     }
+}
+
+TEST(an_exception_warning_moves_file_system_paths_out_of_the_message) {
+    const std::string folder = "/" + std::string("home/") + kUser + "/Kestrel Wharfside";
+    const std::filesystem::filesystem_error error("cannot open directory", burndot::path_from_utf8(folder),
+                                                  std::make_error_code(std::errc::permission_denied));
+    const burndot::Warning warning = burndot::exception_warning(error, burndot::WarningKind::Failed);
+    CHECK_EQ(warning.path, folder);
+    CHECK(warning.message.find("Kestrel") == std::string::npos);
+    CHECK(warning.message.find("cannot open directory") != std::string::npos);
+    CHECK(warning.kind == burndot::WarningKind::Failed);
+    // Any other exception keeps its text.
+    const burndot::Warning plain = burndot::exception_warning(std::runtime_error("bad cache"), burndot::WarningKind::Info);
+    CHECK_EQ(plain.message, std::string("bad cache"));
+    CHECK(plain.path.empty());
 }

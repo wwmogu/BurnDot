@@ -120,7 +120,7 @@ void start_refresh() {
             try {
                 loaded = burndot::load_usage(load);
             } catch (const std::exception& ex) {
-                burndot::note_scan_exception(loaded.scan, loaded.warnings, ex.what());
+                burndot::note_scan_exception(loaded.scan, loaded.warnings, ex);
             } catch (...) {
                 burndot::note_scan_exception(loaded.scan, loaded.warnings,
                                                 burndot::tr(report.language, "scanFailed"));
