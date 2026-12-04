@@ -188,7 +188,7 @@ and the issue link.
 
 ## Reporting bugs
 
-Use the bug report issue template and paste the output of `burndot-cli --diagnose`. It removes your home directory and account name, but please read it before posting. Do not attach raw logs.
+Use the bug report issue template. On Windows, open Report a problem (tray menu, Settings → About, or a "Scan failed" notice on the card): it removes your home directory, other full paths, and the account name, and shows the exact text before you copy or save it. `burndot-cli --diagnose` does not remove anything: it prints your home directory and every searched folder as they are. If you use it, replace the paths by hand, or paste only the counts and error text. Read whatever you paste before posting. Do not attach raw logs.
 
 ## Releasing (maintainers)
 
