@@ -52,13 +52,12 @@ void replace_path(std::string& text, std::string_view path, std::string_view to,
         if (match && whole && i + path.size() < text.size()) {
             const std::size_t at = i + path.size();
             const char next = text[at];
-            // ':' cannot be in a Windows file name, so the path ends before it ("<path>: error"). Closing
-            // punctuation ends it too when the text goes on with a space, a quote or the end ("[<path>]") (#218).
-            const bool closes = (next == ']' || next == ')' || next == '}' || next == ',' || next == ';') &&
-                                (at + 1 == text.size() || !path_char(static_cast<unsigned char>(text[at + 1])) ||
-                                 text[at + 1] == ':');
-            match = next == '/' || next == '\\' || next == ':' || closes ||
-                    !path_char(static_cast<unsigned char>(next));
+            // A ':' or closing punctuation ends the path when the text goes on with a space, a quote or the
+            // end: "<path>: error", "[<path>]" (#218). Elsewhere it can be part of a name, as ':' is on POSIX.
+            const bool ends_after = at + 1 == text.size() || !path_char(static_cast<unsigned char>(text[at + 1]));
+            const bool closing = next == ']' || next == ')' || next == '}' || next == ',' || next == ';';
+            const bool closes = (next == ':' && ends_after) || (closing && (ends_after || text[at + 1] == ':'));
+            match = next == '/' || next == '\\' || closes || !path_char(static_cast<unsigned char>(next));
         }
         if (match) {
             out.append(to);

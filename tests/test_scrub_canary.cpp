@@ -24,7 +24,7 @@ const std::string kOutside = "Tidewater Rookery";                   // a drive f
 
 // Words that must not appear in any shareable output, compared without ASCII case.
 const std::vector<std::string> kSecrets = {
-    "zo\xC3\xAB", "marlowe", "orchid", "quayside", "tidewater", "rookery", "ledger", "archive", "heronwood", "ironbark", kCnProject, "users", "/home", "launchpad",
+    "zo\xC3\xAB", "marlowe", "orchid", "quayside", "tidewater", "rookery", "ledger", "archive", "heronwood", "ironbark", "mossgate", kCnProject, "users", "/home", "launchpad",
 };
 
 struct Layout {
@@ -94,6 +94,8 @@ Fixture build(const Layout& at) {
     burndot::Warning outside_text{"", "skipped " + outside + ": not a log folder", burndot::WarningKind::Skipped};
     burndot::Warning bracketed{"", "directory iterator cannot open directory: Permission denied [" + outside + "]",
                                burndot::WarningKind::Failed};
+    // On POSIX ':' may be part of a folder name, so a known path followed by ":name" is not cut there.
+    burndot::Warning colon_name{"", "open " + claude + ":mossgate" + s + "x failed", burndot::WarningKind::Failed};
     // Paths no scan field knows: one under the home whose folder starts with punctuation, one elsewhere.
     burndot::Warning under_home{"", "cannot create " + at.home + s + "(Ironbark)" + s + "cache: disk full",
                                 burndot::WarningKind::Failed};
@@ -103,6 +105,7 @@ Fixture build(const Layout& at) {
     // A line that reads like a conversation is dropped whole, words and all.
     burndot::Warning chat{"", "assistant said: ship the launchpad build tonight", burndot::WarningKind::Info};
     f.warnings = {cut, zst, dir, quoted, slashes, outside_text, bracketed, under_home, stray, account, chat};
+    if (s == '/') f.warnings.push_back(colon_name);
     return f;
 }
 
