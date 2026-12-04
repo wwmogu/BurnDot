@@ -17,6 +17,8 @@ inline constexpr int kNavWidth = 180;  // the page list, left
 inline constexpr int kBarHeight = 56;  // the bottom bar: status line and Close
 inline constexpr int kLeft = kNavWidth + 24, kRight = kWidth - 24;
 inline constexpr int kFieldX = kLeft + 180, kFieldW = kRight - kFieldX;
+// The skin tiles on the Ball page: three to a row across the page.
+inline constexpr int kTileW = 132, kTileH = 104, kTileGap = 8;
 inline constexpr int kRow = 32, kStep = 44;
 inline constexpr int kGap = 12;  // from the ball and card
 
@@ -41,6 +43,8 @@ inline constexpr int kSourceOpenBase = 40;  // the source's expander, one per so
 inline constexpr int kHeader = 60;
 inline constexpr int kVendorBase = 70;  // the Pricing page's section headers
 inline constexpr int kZoneBox = 100;  // the native time zone box
+inline constexpr int kOpenSkins = 101;
+inline constexpr int kSkinTileBase = 1000;  // one tile per skin in the Skin list, in list order
 static_assert(kSourceBase + burndot::kSourceCount <= kSourceOpenBase, "source ids overlap");
 static_assert(kSourceOpenBase + burndot::kSourceCount <= kHeader, "source ids overlap the header id");
 

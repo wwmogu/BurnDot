@@ -1,6 +1,7 @@
 #include "settings_window.hpp"
 #include "settings_layout.hpp"
 #include "native_properties.hpp"
+#include <shellapi.h>
 #include "utf.hpp"
 #include "ui_strings.hpp"
 #include "burndot/zones.hpp"
@@ -233,9 +234,28 @@ void SettingsWindow::handle(const kit::Event& event) {
                 host.rescan();
             } else if (event.id == kReport) {
                 host.report();
+            } else if (event.id >= kSkinTileBase && event.id < kSkinTileBase + static_cast<int>(skins.size())) {
+                // A skin tile was chosen (click, Space or an arrow): it applies at once.
+                const std::string before = settings->skin;
+                change(kSkin, event.id - kSkinTileBase);
+                if (settings->skin != before) repaint(false, event.id);
+            } else if (event.id == kOpenSkins) {
+                open_skins_folder();
             }
             return;
     }
+}
+
+// Opens <data folder>/skins in Explorer, creating it first so that there is somewhere to put a skin.
+void SettingsWindow::open_skins_folder() {
+    if (active_dir.empty()) return;
+    const Path folder = active_dir / "skins";
+    std::error_code error;
+    std::filesystem::create_directories(folder, error);
+    // Only a real folder is opened: a file named "skins" could otherwise be run through a default extension.
+    if (!std::filesystem::is_directory(folder, error)) return;
+    const std::wstring target = folder.wstring() + L"\\";
+    ShellExecuteW(hwnd, L"explore", target.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
 // The data folder changes only on an explicit pick and a confirmation; then BurnDot scans again.

@@ -9,6 +9,7 @@
 #include "burndot/record.hpp"
 #include "burndot/scan.hpp"
 #include "burndot/settings.hpp"
+#include "burndot/skin.hpp"
 #include "burndot/source.hpp"
 #include <atomic>
 #include <filesystem>
@@ -46,13 +47,17 @@ public:
     // without a window. Not for a SettingsWindow that has one.
     // `expanded`: Sources page sources shown open, by source index.
     const kit::Page& preview(int page_index, const burndot::Settings&, const burndot::ScanStats&,
-                             const std::vector<burndot::Warning>&, const Path& dir, unsigned expanded = 0);
+                             const std::vector<burndot::Warning>&, const Path& dir, unsigned expanded = 0,
+                             kit::Fonts fonts = {});
 
 private:
     struct SkinEntry {
         std::string setting;
         std::wstring label;
+        std::wstring folder;  // "skins/<id>" for a local skin
         std::wstring error;  // why it does not load; empty when it loads
+        std::optional<burndot::Skin> skin;  // the loaded skin, for its preview tile
+        bool local = false;                 // from <data folder>/skins, not built in
     };
     Host host{};
     DialogStyle style{};
@@ -60,6 +65,7 @@ private:
     const burndot::ScanStats* scan{};
     const std::vector<burndot::Warning>* warnings{};
     unsigned expanded = 0;  // Sources page: bit i set when source i is open
+    kit::Fonts preview_fonts;  // preview(): the fonts the skin tiles draw the ball's text with
     Path active_dir;
     Tab tab = Tab::General;
     kit::Page page;
@@ -90,6 +96,7 @@ private:
     void change(int id, int value);
     bool commit(const burndot::Settings& draft, const Path& dir);
     void choose_folder();
+    void open_skins_folder();
     void update_prices();
     void finish_price(bool ok, const std::string& detail);
     void repaint(bool focus_changed = false, int changed_id = 0);

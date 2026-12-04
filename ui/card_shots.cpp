@@ -984,6 +984,7 @@ int settings_pass(Renderer& renderer, const std::filesystem::path& out_dir, int&
         settings.timezone = "UTC";  // the same latest-usage times on every machine
         for (const auto skin : burndot::kBuiltinSkins) {
             ui::theme::use_skin(skin);
+            settings.skin = burndot::skin_id(skin);  // the Ball page marks the skin in use
             const std::string skin_part =
                 skin == burndot::SkinChoice::Bite ? "" : std::string("-") + burndot::skin_id(skin);
             for (int index = 0; index < 5; ++index) {
@@ -991,7 +992,7 @@ int settings_pass(Renderer& renderer, const std::filesystem::path& out_dir, int&
                 // A data folder that does not exist: the pages show it and read no skin from it.
                 const std::filesystem::path dir = out_dir / "no-such-data-folder";
                 // Sources: Claude opened.
-                auto page = window.preview(index, settings, scan, warnings, dir, 1u);
+                auto page = window.preview(index, settings, scan, warnings, dir, 1u, fonts);
                 page.set_focus(1 + index);
                 for (const UINT dpi : kBaseDpis) {
                     for (const bool light : {false, true}) {
