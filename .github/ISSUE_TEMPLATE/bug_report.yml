@@ -41,8 +41,8 @@ body:
   - type: textarea
     id: diagnose
     attributes:
-      label: Output of `burndot-cli --diagnose`
-      description: It reads logs and writes nothing. Paste the text, or use Details > Copy in the window. Remove anything you do not want public.
+      label: Diagnostic text
+      description: On Windows, use Report a problem (tray menu or Settings > About); it removes your home directory, other full paths, and the account name, and shows the text before you copy it. `burndot-cli --diagnose` prints your real home directory and folder paths, so replace them by hand or paste only the counts and error text. Read it before posting.
       render: text
     validations:
       required: true
