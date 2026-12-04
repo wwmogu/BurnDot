@@ -984,6 +984,7 @@ int settings_pass(Renderer& renderer, const std::filesystem::path& out_dir, int&
         settings.timezone = "UTC";  // the same latest-usage times on every machine
         for (const auto skin : burndot::kBuiltinSkins) {
             ui::theme::use_skin(skin);
+            settings.skin = burndot::skin_id(skin);  // the Ball page marks the skin in use
             const std::string skin_part =
                 skin == burndot::SkinChoice::Bite ? "" : std::string("-") + burndot::skin_id(skin);
             for (int index = 0; index < 5; ++index) {

@@ -2,11 +2,12 @@
 // use. No network and no window of its own, so burndot_card_shots draws the pages too (preview).
 #include "settings_layout.hpp"
 #include "settings_window.hpp"
-#include "ball_window.hpp"
+#include "draw.hpp"
 #include "ui_strings.hpp"
 #include "utf.hpp"
 #include "view_text.hpp"
 #include "burndot/ball_readout.hpp"
+#include "burndot/pixel_shapes.hpp"
 #include "burndot/pricing.hpp"
 #include "burndot/scan.hpp"
 #include "burndot/source_health.hpp"
@@ -47,47 +48,69 @@ std::string home_relative(const std::string& path, const std::string& home) {
     return "~" + path.substr(home.size());
 }
 
-// A skin's miniature for its tile: the ball, drawn by its own painter with that skin, and a piece of
-// the card in the skin's colours and corners. The skin in use is put back afterwards.
+// A skin's miniature for its tile: the ball with today's value and a piece of the card, in that skin's
+// colours, corners and style (a stepped disc and pixel letters for the pixel style). Drawn here at tile
+// size, since the ball's own painter fills a whole window. The skin in use is put back afterwards.
 void paint_skin_preview(ID2D1RenderTarget& rt, D2D1_RECT_F r, const burndot::Skin& look, const kit::Fonts& fonts,
                         const std::wstring& caption, PixelText& text, bool chinese) {
     const burndot::Skin in_use = theme::skin;
     theme::use_skin(look);
     ID2D1SolidColorBrush* brush = nullptr;
     if (SUCCEEDED(rt.CreateSolidColorBrush(D2D1::ColorF(theme::color(Role::Surface)), &brush))) {
-        // The card piece, to the right of the ball.
-        const float side = r.bottom - r.top;
-        const D2D1_RECT_F card{r.left + side * 0.62f, r.top + 4, r.right, r.bottom - 2};
-        const float corner = std::min(look.metrics.card_radius, 6.f) * 0.5f;
         const bool square = look.style == burndot::SkinStyle::Pixel;
-        const auto box = [&](D2D1_RECT_F b, Role role) {
+        const float side = r.bottom - r.top;
+        const float d = std::min(side, (r.right - r.left) * 0.46f);  // the ball's diameter
+        const D2D1_RECT_F ball{r.left, (r.top + r.bottom - d) / 2, r.left + d, (r.top + r.bottom + d) / 2};
+        const auto box = [&](D2D1_RECT_F b, Role role, float corner) {
             brush->SetColor(D2D1::ColorF(theme::color(role)));
-            if (square)
+            if (square || corner <= 0)
                 rt.FillRectangle(b, brush);
             else
                 rt.FillRoundedRectangle(D2D1::RoundedRect(b, corner, corner), brush);
         };
-        box(card, Role::Border);
-        box({card.left + 1, card.top + 1, card.right - 1, card.bottom - 1}, Role::Surface);
+        // The card piece, to the right of the ball.
+        const D2D1_RECT_F card{ball.right + 6, r.top + 4, r.right, r.bottom - 2};
+        const float corner = std::min(look.metrics.card_radius, 6.f) * 0.5f;
+        box(card, Role::Border, corner);
+        box({card.left + 1, card.top + 1, card.right - 1, card.bottom - 1}, Role::Surface, corner);
         const float w = card.right - card.left - 12, x = card.left + 6;
-        box({x, card.top + 6, x + w * 0.5f, card.top + 10}, Role::Ink);
-        box({x, card.top + 14, x + w * 0.8f, card.top + 17}, Role::InkMuted);
+        box({x, card.top + 6, x + w * 0.5f, card.top + 10}, Role::Ink, 0);
+        box({x, card.top + 14, x + w * 0.8f, card.top + 17}, Role::InkMuted, 0);
         const float base = card.bottom - 6;
         const float bars[] = {0.4f, 0.7f, 0.5f, 0.9f, 0.6f};
         for (int i = 0; i < 5; ++i) {
             const float bx = x + static_cast<float>(i) * (w / 5);
-            box({bx, base - (base - card.top - 22) * bars[i], bx + w / 5 - 3, base}, i == 3 ? Role::Accent : Role::ChartBar);
+            box({bx, base - (base - card.top - 22) * bars[i], bx + w / 5 - 3, base}, i == 3 ? Role::Accent : Role::ChartBar,
+                0);
+        }
+        // The ball: rim, face, and the value with its caption.
+        const float rim = std::max(1.f, look.metrics.ball_rim_width);
+        if (square) {
+            constexpr int cells = 15;
+            const float cell = d / cells;
+            const auto disc = [&](int diameter, float inset, Role role) {
+                brush->SetColor(D2D1::ColorF(theme::color(role)));
+                for (const auto& run : burndot::stepped_disc(diameter))
+                    rt.FillRectangle({ball.left + inset + run.x0 * cell, ball.top + inset + run.y * cell,
+                                      ball.left + inset + run.x1 * cell, ball.top + inset + (run.y + 1) * cell},
+                                     brush);
+            };
+            disc(cells, 0, Role::BallRim);
+            disc(cells - 2, cell, Role::Surface);
+        } else {
+            const D2D1_ELLIPSE face{{(ball.left + ball.right) / 2, (ball.top + ball.bottom) / 2}, d / 2 - rim, d / 2 - rim};
+            brush->SetColor(D2D1::ColorF(theme::color(Role::Surface)));
+            rt.FillEllipse(face, brush);
+            brush->SetColor(D2D1::ColorF(theme::color(Role::BallRim)));
+            rt.DrawEllipse(face, brush, rim);
         }
         brush->Release();
-        // The ball, scaled from its window size into the tile's height.
-        D2D1_MATRIX_3X2_F before{};
-        rt.GetTransform(&before);
-        const float scale = side / static_cast<float>(theme::ball_dip);
-        rt.SetTransform(D2D1::Matrix3x2F::Scale(scale, scale) * D2D1::Matrix3x2F::Translation(r.left, r.top) * before);
-        burndot::PanelModel model;
-        model.ball_cost = 4.2;
-        BallWindow::paint(rt, model, fonts.strong, fonts.detail, L"$4.20", caption, text, chinese);
-        rt.SetTransform(before);
+        Canvas c(&rt, square ? &text : nullptr, chinese);
+        const float mid = (ball.top + ball.bottom) / 2;
+        c.aligned(L"$4.20", fonts.strong, {ball.left, mid - 13, ball.right, mid + 5}, Role::Ink,
+                  DWRITE_TEXT_ALIGNMENT_CENTER);
+        c.aligned(caption, fonts.detail, {ball.left, mid + 4, ball.right, mid + 18}, Role::InkMuted,
+                  DWRITE_TEXT_ALIGNMENT_CENTER);
     }
     theme::use_skin(in_use);
 }
@@ -239,7 +262,8 @@ void SettingsWindow::build_ball(int& y) {
             open.id = kOpenSkins;
             open.rect = at;
             open.text = label("openSkins");
-            open.enabled = !active_dir.empty();
+            std::error_code missing;
+            open.enabled = !active_dir.empty() && std::filesystem::is_directory(active_dir, missing);
             page.controls.push_back(open);
             break;
         }
