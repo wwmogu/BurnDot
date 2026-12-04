@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="BurnDot app icon">
+  <!-- A disc (centre 512,512, r 448) with one circular bite (centre 768,128, r 240) taken out. -->
+  <path d="M536.506 64.671 A448 448 0 1 0 915.494 317.329 A240 240 0 0 1 536.506 64.671 Z" fill="#C36732"/>
+</svg>

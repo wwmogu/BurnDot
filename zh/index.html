@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BurnDot：本地统计 AI 编程 Agent 的 token 用量和费用</title>
+<meta name="description" content="BurnDot 读取你电脑上 Claude Code、Codex、Grok Build、Pi、DeepSeek Harness 和 Google Antigravity 的本地日志，显示 token 用量和估算费用。Windows 悬浮球加命令行工具，离线运行，没有遥测，开源免费。">
+<link rel="canonical" href="https://wwmogu.github.io/BurnDot/zh/">
+<link rel="alternate" hreflang="en" href="https://wwmogu.github.io/BurnDot/">
+<link rel="alternate" hreflang="zh-Hans" href="https://wwmogu.github.io/BurnDot/zh/">
+<link rel="alternate" hreflang="x-default" href="https://wwmogu.github.io/BurnDot/">
+<link rel="icon" href="../assets/burndot.svg" type="image/svg+xml">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="../assets/burndot.png">
+<meta name="theme-color" content="#121315">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BurnDot">
+<meta property="og:title" content="BurnDot：看看你的 AI 编程 Agent 烧了多少">
+<meta property="og:description" content="从本地日志统计 Claude Code、Codex、Grok Build、Pi、DeepSeek Harness、Google Antigravity 的 token 用量和估算费用。Windows 悬浮球加命令行，离线、无遥测。">
+<meta property="og:url" content="https://wwmogu.github.io/BurnDot/zh/">
+<meta property="og:image" content="https://wwmogu.github.io/BurnDot/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="BurnDot：显示 AI 编程 token 用量和估算费用的悬浮球和卡片">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:locale:alternate" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "BurnDot",
+  "alternateName": "Burn Dot",
+  "description": "本地、离线的 AI 编程 Agent token 用量和估算费用统计工具（Claude Code、Codex、Grok Build、Pi、DeepSeek Harness、Google Antigravity）：Windows 悬浮球加命令行。",
+  "inLanguage": "zh-Hans",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Windows 10, Windows 11",
+  "url": "https://wwmogu.github.io/BurnDot/zh/",
+  "downloadUrl": "https://github.com/wwmogu/BurnDot/releases/latest",
+  "image": "https://wwmogu.github.io/BurnDot/assets/screenshot-panel.png",
+  "license": "https://opensource.org/licenses/MIT",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "sameAs": ["https://github.com/wwmogu/BurnDot"]
+}
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="../assets/burndot.svg" alt="" width="26" height="26">BurnDot</a>
+    <nav aria-label="主导航">
+      <a href="#features">功能</a>
+      <a href="#privacy">隐私</a>
+      <a href="#install">安装</a>
+      <a class="gh" href="https://github.com/wwmogu/BurnDot">GitHub</a>
+      <a class="lang" href="../" hreflang="en" lang="en">English</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="hero">
+  <div class="wrap">
+    <div>
+      <p class="eyebrow">AI 编程 Agent 的 token 和费用统计</p>
+      <h1>看看你的 AI 编程 Agent 烧了多少。</h1>
+      <p class="lead">Claude Code、Codex、Grok Build、Pi、DeepSeek Harness 和 Google Antigravity 本来就会在你电脑上写使用日志。BurnDot 读取这些日志，在 Windows 屏幕边缘的悬浮小球里显示 token 用量和估算费用。它离线运行，不会上传你的用量。</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/wwmogu/BurnDot/releases/latest">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
+          下载 Windows 版
+        </a>
+        <a class="btn" href="https://github.com/wwmogu/BurnDot">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
+          在 GitHub 查看
+        </a>
+      </div>
+      <p class="fine">免费开源（MIT）· Windows 10 及以上，x64 · 另附命令行工具</p>
+    </div>
+    <div class="shot">
+      <img class="card" src="../assets/screenshot-panel.png" width="604" height="802" alt="深色主题的 BurnDot 卡片：本周估算费用、token 占比条、按来源的 token 和费用，以及 14 天柱状图">
+      <img class="ball" src="../assets/screenshot-ball-cost.png" width="92" height="92" alt="悬浮小球显示今天的估算费用">
+    </div>
+  </div>
+</div>
+
+<section id="features">
+  <div class="wrap">
+    <h2>一眼看清 AI 编程花了多少</h2>
+    <p class="sub">每次请求 Agent 都已经记在日志里。BurnDot 在你本机按来源、按时间段把它们加起来。</p>
+    <div class="grid">
+      <div class="tile">
+        <h3>贴边的悬浮小球</h3>
+        <p>显示今天的估算费用、今天的 token，或本周费用。可以拖到任意位置，靠近屏幕边缘时会吸附并收起一半。</p>
+      </div>
+      <div class="tile">
+        <h3>点开就是明细卡片</h3>
+        <p>今天、本周、本月或自定义区间，显示每个来源的 token 占比、输入/输出/缓存数量，以及用得最多的模型。</p>
+      </div>
+      <div class="tile">
+        <h3>和你平时比一比</h3>
+        <p>小球上的小箭头告诉你，今天到目前为止，比你最近几天同一时刻用得多、差不多，还是更少。</p>
+      </div>
+      <div class="tile">
+        <h3>如实的估算</h3>
+        <p>优先用 Agent 日志里记录的费用，没有时用内置价格表。价格未知的模型会点名标出，绝不当作免费。</p>
+      </div>
+      <div class="tile">
+        <h3>浅色、深色和皮肤</h3>
+        <p>跟随 Windows 主题，也可以手动选择。内置 BITE 和 Pixel 两套皮肤，也能用一个小小的 JSON 颜色文件做你自己的皮肤。</p>
+      </div>
+      <div class="tile">
+        <h3>命令行和稳定的 JSON</h3>
+        <p><code>burndot-cli</code> 以文本或 JSON 输出同样的数字：按天、周、月或会话，支持任意时区。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="sources">
+  <div class="wrap">
+    <h2>支持你在用的 Agent</h2>
+    <p class="sub">BurnDot 会在各 Agent 的默认目录里找日志，也可以指定其他目录。</p>
+    <ul class="sources">
+      <li style="--c: var(--claude)">Claude Code</li>
+      <li style="--c: var(--codex)">Codex</li>
+      <li style="--c: var(--grok)">Grok Build</li>
+      <li style="--c: var(--pi)">Pi</li>
+      <li style="--c: var(--dsh)">DeepSeek Harness</li>
+      <li style="--c: var(--agy)">Google Antigravity</li>
+    </ul>
+  </div>
+</section>
+
+<section id="privacy">
+  <div class="wrap split">
+    <div>
+      <h2>你的用量只留在你的电脑上</h2>
+      <ul class="checks">
+        <li><strong>没有遥测、没有统计、没有匿名 ID。</strong>用量不会上传。</li>
+        <li><strong>默认离线。</strong>价格表内置在程序里。唯一的联网请求是更新价格表，而且只在你主动要求时发生。</li>
+        <li><strong>日志只读。</strong>看起来像凭据的文件一律不打开。</li>
+        <li><strong>你选好文件夹之前，什么都不写。</strong>删掉那个文件夹就能清除全部数据。</li>
+        <li><strong>“报告问题”</strong>在你本机生成去除隐私信息的报告并展示给你看，BurnDot 从不自动发送。</li>
+      </ul>
+    </div>
+    <div class="themes">
+      <img src="../assets/screenshot-panel.png" width="604" height="802" loading="lazy" alt="深色主题的 BurnDot 卡片">
+      <img src="../assets/screenshot-panel-light.png" width="604" height="802" loading="lazy" alt="浅色主题的同一张卡片">
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap split">
+    <div>
+      <h2>安装</h2>
+      <ol class="steps">
+        <li>从<a href="https://github.com/wwmogu/BurnDot/releases/latest">最新发布</a>下载 <code>BurnDot-X.Y.Z-windows-x64.zip</code> 和 <code>SHA256SUMS.txt</code>。</li>
+        <li>用校验文件核对 zip，然后解压到任意位置。</li>
+        <li>运行 <code>burndot.exe</code>。第一次启动时选择缓存保存的文件夹，或使用便携模式。</li>
+      </ol>
+      <p class="note">可执行文件没有代码签名，Windows SmartScreen 可能提示发布者未知。如果提示缺少 <code>VCRUNTIME140.dll</code>，请安装 Microsoft Visual C++ Redistributable (x64)。</p>
+    </div>
+    <div>
+      <h2>或者让你的 Agent 来装</h2>
+      <p class="sub">对 Claude Code、Codex、Cursor 或任何编程 Agent 说：</p>
+      <pre><code>Read https://raw.githubusercontent.com/wwmogu/BurnDot/main/AGENTS.md and help me install and run BurnDot.</code></pre>
+      <p class="note">也可以用 CMake 和 C++20 编译器从源码构建，见 <a href="https://github.com/wwmogu/BurnDot/blob/main/README_CN.md">中文 README</a>。</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="links">
+      <a href="https://github.com/wwmogu/BurnDot">GitHub</a>
+      <a href="https://github.com/wwmogu/BurnDot/releases">发布版本</a>
+      <a href="https://github.com/wwmogu/BurnDot/blob/main/CHANGELOG.md">更新日志</a>
+      <a href="https://github.com/wwmogu/BurnDot/issues">问题反馈</a>
+      <a href="../" hreflang="en" lang="en">English</a>
+    </div>
+    <p>费用为估算值，可能与账单不同。BurnDot 以 MIT 许可证发布。</p>
+    <p>BurnDot 是独立项目，与 Anthropic、OpenAI、xAI、DeepSeek、Google 以及它所读取日志的其他工具作者没有隶属、认可或赞助关系。Claude、Claude Code、Codex、Grok、Grok Build、Pi、DeepSeek、Antigravity、Gemini 等名称归各自所有者，此处仅用于说明可读取哪些日志。</p>
+  </div>
+</footer>
+</body>
+</html>

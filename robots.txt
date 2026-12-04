@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://wwmogu.github.io/BurnDot/sitemap.xml

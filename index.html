@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BurnDot: local token and cost tracker for AI coding agents</title>
+<meta name="description" content="BurnDot shows the tokens and estimated cost of Claude Code, Codex, Grok Build, Pi, DeepSeek Harness and Google Antigravity from the logs on your own computer. A floating ball for Windows plus a CLI. Offline, no telemetry, open source.">
+<link rel="canonical" href="https://wwmogu.github.io/BurnDot/">
+<link rel="alternate" hreflang="en" href="https://wwmogu.github.io/BurnDot/">
+<link rel="alternate" hreflang="zh-Hans" href="https://wwmogu.github.io/BurnDot/zh/">
+<link rel="alternate" hreflang="x-default" href="https://wwmogu.github.io/BurnDot/">
+<link rel="icon" href="assets/burndot.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="assets/burndot.png">
+<meta name="theme-color" content="#121315">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BurnDot">
+<meta property="og:title" content="BurnDot: see what your AI coding agents burn">
+<meta property="og:description" content="Tokens and estimated cost for Claude Code, Codex, Grok Build, Pi, DeepSeek Harness and Google Antigravity, read from your local logs. Windows floating ball plus CLI. Offline, no telemetry.">
+<meta property="og:url" content="https://wwmogu.github.io/BurnDot/">
+<meta property="og:image" content="https://wwmogu.github.io/BurnDot/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="BurnDot: a floating ball and a card that show AI coding token usage and estimated cost">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "BurnDot",
+  "alternateName": "Burn Dot",
+  "description": "Local, offline token and estimated cost tracker for AI coding agents (Claude Code, Codex, Grok Build, Pi, DeepSeek Harness, Google Antigravity): a floating ball on Windows plus a CLI.",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Windows 10, Windows 11",
+  "url": "https://wwmogu.github.io/BurnDot/",
+  "downloadUrl": "https://github.com/wwmogu/BurnDot/releases/latest",
+  "image": "https://wwmogu.github.io/BurnDot/assets/screenshot-panel.png",
+  "license": "https://opensource.org/licenses/MIT",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "sameAs": ["https://github.com/wwmogu/BurnDot"]
+}
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/burndot.svg" alt="" width="26" height="26">BurnDot</a>
+    <nav aria-label="Main">
+      <a href="#features">Features</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#install">Install</a>
+      <a class="gh" href="https://github.com/wwmogu/BurnDot">GitHub</a>
+      <a class="lang" href="zh/" hreflang="zh-Hans" lang="zh-Hans">中文</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="hero">
+  <div class="wrap">
+    <div>
+      <p class="eyebrow">Token and cost tracker for AI coding agents</p>
+      <h1>See what your AI coding agents burn.</h1>
+      <p class="lead">BurnDot reads the usage logs that Claude Code, Codex, Grok Build, Pi, DeepSeek Harness and Google Antigravity already write on your computer, and shows your tokens and an estimated cost in a small floating ball on Windows. It runs offline and never uploads your usage.</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/wwmogu/BurnDot/releases/latest">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
+          Download for Windows
+        </a>
+        <a class="btn" href="https://github.com/wwmogu/BurnDot">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
+          View on GitHub
+        </a>
+      </div>
+      <p class="fine">Free and open source (MIT) · Windows 10 or later, x64 · plus a command-line tool</p>
+    </div>
+    <div class="shot">
+      <img class="card" src="assets/screenshot-panel.png" width="604" height="802" alt="The BurnDot card in the dark theme: this week's estimated cost, a token share bar, tokens and cost per source, and a 14-day chart">
+      <img class="ball" src="assets/screenshot-ball-cost.png" width="92" height="92" alt="The floating ball showing today's estimated cost">
+    </div>
+  </div>
+</div>
+
+<section id="features">
+  <div class="wrap">
+    <h2>One glance at your AI coding spend</h2>
+    <p class="sub">Your agents already log every request. BurnDot adds them up per source and per period, on your machine.</p>
+    <div class="grid">
+      <div class="tile">
+        <h3>A ball on the screen edge</h3>
+        <p>Shows today's estimated cost, today's tokens, or this week's cost. Drag it anywhere; near an edge it docks and tucks half out of sight.</p>
+      </div>
+      <div class="tile">
+        <h3>A card with the details</h3>
+        <p>Today, this week, this month or a custom range, with each source's share of the tokens, input, output and cache counts, and the top models.</p>
+      </div>
+      <div class="tile">
+        <h3>Compared with your usual day</h3>
+        <p>A small arrow on the ball says whether today so far is above, near or below your own recent days at the same time of day.</p>
+      </div>
+      <div class="tile">
+        <h3>Honest estimates</h3>
+        <p>Uses the cost an agent logged, or a built-in price table. A model with no known price is flagged by name, never counted as free.</p>
+      </div>
+      <div class="tile">
+        <h3>Light, dark and skins</h3>
+        <p>Follows the Windows theme or picks one. Choose the BITE or Pixel skin, or make your own from a small JSON file of colours.</p>
+      </div>
+      <div class="tile">
+        <h3>A CLI with stable JSON</h3>
+        <p><code>burndot-cli</code> prints the same numbers as text or JSON: daily, weekly, monthly or per session, in any time zone.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="sources">
+  <div class="wrap">
+    <h2>Works with the agents you use</h2>
+    <p class="sub">BurnDot finds each agent's logs in their default folders, or in the folders you point it to.</p>
+    <ul class="sources">
+      <li style="--c: var(--claude)">Claude Code</li>
+      <li style="--c: var(--codex)">Codex</li>
+      <li style="--c: var(--grok)">Grok Build</li>
+      <li style="--c: var(--pi)">Pi</li>
+      <li style="--c: var(--dsh)">DeepSeek Harness</li>
+      <li style="--c: var(--agy)">Google Antigravity</li>
+    </ul>
+  </div>
+</section>
+
+<section id="privacy">
+  <div class="wrap split">
+    <div>
+      <h2>Your usage stays on your computer</h2>
+      <ul class="checks">
+        <li><strong>No telemetry, no analytics, no anonymous ID.</strong> Usage is never uploaded.</li>
+        <li><strong>Offline by default.</strong> The price table is built in. The only network request is a price list update, and only when you ask for it.</li>
+        <li><strong>Logs are only read.</strong> Files that look like credentials are never opened.</li>
+        <li><strong>Writes nothing until you choose a folder.</strong> Delete that folder to remove everything.</li>
+        <li><strong>Report a problem</strong> builds a scrubbed report on your machine and shows it to you. BurnDot never sends it.</li>
+      </ul>
+    </div>
+    <div class="themes">
+      <img src="assets/screenshot-panel.png" width="604" height="802" loading="lazy" alt="The BurnDot card in the dark theme">
+      <img src="assets/screenshot-panel-light.png" width="604" height="802" loading="lazy" alt="The same card in the light theme">
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap split">
+    <div>
+      <h2>Install</h2>
+      <ol class="steps">
+        <li>Download <code>BurnDot-X.Y.Z-windows-x64.zip</code> and <code>SHA256SUMS.txt</code> from the <a href="https://github.com/wwmogu/BurnDot/releases/latest">latest release</a>.</li>
+        <li>Check the zip against the sum, then extract it anywhere.</li>
+        <li>Run <code>burndot.exe</code>. On first launch, choose where BurnDot keeps its cache, or use portable mode.</li>
+      </ol>
+      <p class="note">The executables are not code-signed, so Windows SmartScreen may warn about an unknown publisher. If Windows reports a missing <code>VCRUNTIME140.dll</code>, install the Microsoft Visual C++ Redistributable (x64).</p>
+    </div>
+    <div>
+      <h2>Or let your agent do it</h2>
+      <p class="sub">Tell Claude Code, Codex, Cursor or any other coding agent:</p>
+      <pre><code>Read https://raw.githubusercontent.com/wwmogu/BurnDot/main/AGENTS.md and help me install and run BurnDot.</code></pre>
+      <p class="note">Build from source with CMake and a C++20 compiler; see the <a href="https://github.com/wwmogu/BurnDot#build-from-source">README</a>.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="links">
+      <a href="https://github.com/wwmogu/BurnDot">GitHub</a>
+      <a href="https://github.com/wwmogu/BurnDot/releases">Releases</a>
+      <a href="https://github.com/wwmogu/BurnDot/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/wwmogu/BurnDot/issues">Issues</a>
+      <a href="zh/" hreflang="zh-Hans" lang="zh-Hans">简体中文</a>
+    </div>
+    <p>Costs are estimates and may differ from your bill. BurnDot is released under the MIT License.</p>
+    <p>BurnDot is an independent project. It is not affiliated with, endorsed by, or sponsored by Anthropic, OpenAI, xAI, DeepSeek, Google, or the authors of any other tool it reads. Claude, Claude Code, Codex, Grok, Grok Build, Pi, DeepSeek, Antigravity, Gemini, and other names are trademarks of their respective owners and are used only to say which logs BurnDot can read.</p>
+  </div>
+</footer>
+</body>
+</html>
