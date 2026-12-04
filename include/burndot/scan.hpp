@@ -9,6 +9,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <functional>
 #include <string>
@@ -59,6 +60,16 @@ struct ScanStats {
 };
 
 std::vector<std::string> collect_unpriced_models(const std::vector<UsageRecord>& records, const PriceTable& prices);
+
+// A warning for an exception. A std::filesystem::filesystem_error names paths inside what(); they go to the
+// warning's path field, which problem reports scrub as a known path, and the message keeps only the text
+// before them (#225).
+Warning exception_warning(const std::exception& ex, WarningKind kind);
+
+inline void note_scan_exception(ScanStats& scan, std::vector<Warning>& warnings, const std::exception& ex) {
+    warnings.push_back(exception_warning(ex, WarningKind::Failed));
+    scan.failed = true;
+}
 
 inline void note_scan_exception(ScanStats& scan, std::vector<Warning>& warnings, std::string_view what) {
     Warning warning;

@@ -4,6 +4,7 @@ All notable changes are listed here, newest first. Costs are estimates.
 
 ## Unreleased
 
+- Report a problem no longer keeps the words after a space in a folder name when a file system error names a folder the scan did not list: the folder moves out of the message into the scrubbed path (#225).
 - Report a problem no longer keeps part of a folder name when an error message quotes a scanned folder followed by `:` or a closing bracket, as file system errors do (#218).
 
 ## 0.6.0 - 2026-12-04

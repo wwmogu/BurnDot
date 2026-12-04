@@ -7,10 +7,12 @@
 
 #include "json_util.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <exception>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <mutex>
@@ -256,6 +258,24 @@ struct Cache {
 
 }  // namespace
 
+Warning exception_warning(const std::exception& ex, WarningKind kind) {
+    Warning warning;
+    warning.kind = kind;
+    warning.message = ex.what();
+    if (const auto* fs = dynamic_cast<const std::filesystem::filesystem_error*>(&ex)) {
+        if (!fs->path1().empty()) warning.path = path_to_utf8(fs->path1());
+        // libstdc++ appends " [path]", MSVC ": \"path\"". Keep what comes before; with neither, the
+        // system's text for the error code, which holds no path.
+        std::string& text = warning.message;
+        const std::size_t cut = std::min(text.find(" ["), text.find(": \""));
+        if (cut != std::string::npos)
+            text.erase(cut);
+        else if (!fs->path1().empty() || !fs->path2().empty())
+            text = fs->code().message();
+    }
+    return warning;
+}
+
 LoadOutput load_usage(const LoadOptions& options) {
     const auto started = std::chrono::steady_clock::now();
     LoadOutput output;
@@ -369,10 +389,8 @@ LoadOutput load_usage(const LoadOptions& options) {
                             piece.records = std::move(parsed.records);
                             piece.warnings = std::move(parsed.warnings);
                         } catch (const std::exception& ex) {
-                            Warning warning;
+                            Warning warning = exception_warning(ex, WarningKind::Failed);
                             warning.path = path_to_utf8(file.path);
-                            warning.message = ex.what();
-                            warning.kind = WarningKind::Failed;
                             warning.source = file.source;
                             warning.source_set = true;
                             piece.unread = true;
@@ -428,7 +446,7 @@ LoadOutput load_usage(const LoadOptions& options) {
             try {
                 options.on_snapshot(rows, output.prices, output.scan, update);
             } catch (const std::exception& ex) {
-                output.warnings.push_back({"", ex.what(), WarningKind::Info});
+                output.warnings.push_back(exception_warning(ex, WarningKind::Info));
             }
         };
         // A partial view while files are still being read. The finished rows are published once,
@@ -475,7 +493,7 @@ LoadOutput load_usage(const LoadOptions& options) {
         output.cancelled = true;
         output.records.clear();
     } catch (const std::exception& ex) {
-        note_scan_exception(output.scan, output.warnings, ex.what());
+        note_scan_exception(output.scan, output.warnings, ex);
     }
     output.scan.total_ms =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
