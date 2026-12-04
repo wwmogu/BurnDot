@@ -35,8 +35,9 @@ never downloads a skin, never writes into the `skins` folder and never creates i
   order the file system lists them. A skin that is already chosen is still loaded by its id.
 
 Then click the skin's tile in Settings → Ball & appearance; it applies at once. The tiles show BITE,
-Pixel, then each local skin as its name followed by its folder, for example `Coal  (skins/coal)`, so a
-local skin cannot pass for a built-in one. The choice is saved in `settings.json` as
+Pixel, then each local skin. A tile shows the skin's name, and under it a note: "Built in" for BITE
+and Pixel, the folder (for example `skins/coal`) for a local skin, so a local skin cannot pass for a
+built-in one. The choice is saved in `settings.json` as
 `"skin": "local:coal"`. The built-in ids `bite` and `pixel` are reserved: a folder named `skins/pixel`
 is the local skin `local:pixel`, never the built-in Pixel.
 
@@ -47,10 +48,9 @@ BurnDot has no file watcher and no timer for skins. It reads `skin.json`:
 - when it starts, for the chosen skin;
 - when Settings builds its Ball & appearance page, for every listed skin (at most 128 files of at
   most 32 KiB), to show each skin's name, a preview and whether it loads;
-- whenever a setting changes in Settings, for the chosen skin.
+- whenever you click a tile or change any other setting in Settings, for the chosen skin.
 
-Clicking the tile of the skin already chosen changes nothing, so after editing a skin, click another
-tile and then yours again (or restart BurnDot) to see the change.
+After editing a skin, click its tile again (or restart BurnDot) to see the change.
 
 ### When a skin does not load
 
@@ -62,7 +62,7 @@ field, and say that BITE is shown instead, for example:
 Skin "coal" was not loaded: dark.inkMuted on dark.surface has contrast 3.1, needs 4.5
 ```
 
-Fix the file, then click another tile and yours again. A chosen skin whose folder has gone keeps its
+Fix the file and click its tile again. A chosen skin whose folder has gone keeps its
 tile, marked "Folder not found", so opening Settings never changes the choice by itself.
 
 ### How the file is opened
