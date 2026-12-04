@@ -4,38 +4,43 @@ Thanks for helping. BurnDot is a small C++20 program; please keep changes focuse
 
 ## Ground rules
 
-- **Privacy is a feature.** No telemetry, no analytics, no network use except the user-requested price download in `src/price_update.cpp` (the `burndot_net` library). Changes that add network code, new files written outside the user's chosen data folder, or reading of credential-like files will not be accepted. `scripts/check_privacy.py` enforces part of this as a text scan.
-- **Never commit real data.** No real usage logs, no session ids, no account names, no paths from your own machine, no screenshots of your real numbers. Tests use synthetic fixtures only; use names like `alice`, `acme`, and `/home/alice`.
-- **Costs are estimates.** Do not describe them as exact. If a price is unknown, flag the model; do not guess.
-- **Dependencies are vendored and few** (yyjson, zstd). Adding one needs a license that is compatible with MIT, an entry in `THIRD_PARTY_NOTICES.md` with the full license text, and a reason it is needed.
-
-## Layout
-
-- `include/burndot`, `src/` — portable core: parsers, dedup, prices, time zones, cache, JSON.
-- `cli/` — command-line entry.
-- `ui/` — Win32 and Direct2D, Windows only.
-- `tests/` — unit tests with synthetic logs (no GoogleTest needed).
-- `data/` — embedded price table and time zone table. `scripts/` rebuilds them.
+- **The product promises bind every change.** No telemetry or background network, nothing written outside the chosen data folder, logs read-only, costs are estimates, no real data in the repository, and the JSON output is a contract. [AGENTS.md](AGENTS.md#product-promises) states each one with the check that holds it. Tests use synthetic fixtures only (`alice`, `acme`, `/home/alice`), and screenshots must not show your real numbers.
+- **Dependencies are vendored and few** (yyjson, zstd). Adding one needs a license that is compatible with MIT, an entry in `THIRD_PARTY_NOTICES.md` with the full license text, and a reason it is needed. Do not edit `third_party/` or hand-edit `data/tzdata.bin`.
 
 ## Documentation and language
 
-- Everything is written in English: code, comments, commit messages, and all documents. `README.md` is the canonical document.
-- Translated READMEs are separate files named `README_<LANG>.md` (Chinese: `README_CN.md`). They may lag; when you change install steps, privacy statements, or known limits in `README.md`, update the translation in the same pull request or say in the description that it still needs one.
-- `AGENTS.md` is the guide for AI coding agents and is English only. If you use an AI assistant, point it at that file; you remain responsible for the change it produces.
-- Text shown by the program itself is localized through the string table in `src/i18n.cpp` (English and Chinese). A new user-visible string needs both.
+| File | Audience | Language |
+| --- | --- | --- |
+| `README.md` | Users and contributors. The canonical document. | English |
+| `README_CN.md` | Chinese translation of the README. | Chinese |
+| `AGENTS.md` | AI coding agents. | English |
+| `docs/skins.md` (example: `docs/examples/skins/pixel/skin.json`) | People who make skins. `skinFormat` 1 is a compatibility promise. | English |
+| `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, `THIRD_PARTY_NOTICES.md` | Contributors and maintainers. | English |
+
+- Everything else is written in English: code, comments, commit messages, and documents. Do not translate `AGENTS.md`, code comments, or the other documents.
+- `README_CN.md` may lag, and English wins on conflict. Update it in the same pull request when you change install steps, privacy statements, known limits, the source table, or the supported holiday years (`scripts/check_repo.py` compares the last two); otherwise say in the description that it still needs updating. A further translation is a new `README_<LANG>.md` plus an entry in the language line at the top of every README.
+- If you use an AI assistant, point it at `AGENTS.md`; you remain responsible for the change it produces.
+- Text shown by the program is localized through the string table in `src/i18n.cpp` (window-only strings: `ui/ui_strings.hpp`). Every row needs English and Chinese; the unit tests check this. Strings the Settings window or the card shows are also listed in `settings_string_ids()` or `panel_string_ids()`. Chinese text belongs only in those tables and the tests that check them.
+- The release zips contain `README.md`, `README_CN.md`, `CHANGELOG.md`, `LICENSE`, and `THIRD_PARTY_NOTICES.md`. Renaming or adding one means updating `scripts/package_windows.ps1`, `scripts/package_windows.sh`, and "Releasing" below.
 
 ## Build and test
 
-On Linux (libcurl is required for the CLI and `burndot_net_tests`; `-DBURNDOT_WITH_NET=OFF` builds the core tests without it):
+On Linux (libcurl is required for the CLI and `burndot_net_tests`):
 
 ```sh
+sudo apt install build-essential cmake ninja-build python3 libcurl4-openssl-dev
 cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
 cmake --build build
-./build/burndot_tests
-./build/burndot_net_tests
+ctest --test-dir build --output-on-failure
 ```
 
-On Windows build with MSVC (see `README.md`) and run `ctest --test-dir build -C Release --output-on-failure`. Windows-only code in `ui/` has no automated tests; describe how you checked your change by hand.
+`ctest` runs `burndot_tests`, `burndot_net_tests`, the CLI golden comparison, and the check scripts (privacy, layers, repository consistency, `ui/` colours) with their own tests. Keep the build free of warnings (`-Wall -Wextra -Wpedantic`, `/W4` on MSVC).
+
+- **Without libcurl:** add `-DBURNDOT_WITH_NET=OFF`. It does not build `burndot_net`, the programs, `burndot_net_tests`, or `burndot_golden_cli` (so `cli_golden` is absent), and `tests/test_cli.cpp` joins `burndot_tests` only when the CLI is built.
+- **Sanitizers** (GCC or Clang; UBSan errors are fatal): `cmake -S . -B build-sanitize -G Ninja -DBURNDOT_SANITIZE=ON`, then build and `ctest` as above.
+- **Windows:** build with MSVC (see `README.md`) and run `ctest --test-dir build -C Release --output-on-failure`. Windows-only code in `ui/` has no automated tests; describe how you checked your change by hand.
+- **CLI golden output:** `cli_golden` compares JSON, text and diagnostic output from a synthetic home, including stderr. For an intentional change run `python3 tests/check_cli_golden.py build/burndot_golden_cli --update` (Windows: `python tests/check_cli_golden.py build/Release/burndot_golden_cli.exe --update`), review the diff in `tests/golden/`, and rerun the comparison.
+- **Layers:** `burndot_core` (pure logic, no OS headers) <- `burndot_platform` <- `burndot_net` <- the programs. `scripts/check_layers.py` holds the include rules and the list of files that may use OS headers.
 
 CI runs the same build and tests on Linux and Windows for pull requests from forks and for release tags.
 
@@ -155,8 +160,7 @@ code) is probably doing more than one thing. Check whether it can be split befor
 
 - Add or update a test for parser, pricing, or time behavior.
 - Only maintainers change the version (see "Releasing (maintainers)" below for the versioning rules).
-- Format C++ with `clang-format` (the repository's `.clang-format` is Google style with 4-space indent and 120 columns); `.editorconfig` covers the rest. Follow the [C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines) where the existing code does not already settle a question.
-- Warnings are errors you should not introduce (`/W4` on MSVC, `-Wall -Wextra -Wpedantic` elsewhere).
+- Match the style of the file you change. `.clang-format` (Google style, 4-space indent, 120 columns) is not enforced: many files differ from it today, so do not reformat code your change does not touch. `.editorconfig` covers the rest. Follow the [C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines) where the existing code does not already settle a question.
 - If the change is visible to users, add a line under "Unreleased" in `CHANGELOG.md`.
 - Be honest in the description about what you did and did not test.
 
@@ -170,7 +174,7 @@ code) is probably doing more than one thing. Check whether it can be split befor
 
 ### AI coding agents
 
-AI agents follow the same rules, plus the extra ones in [AGENTS.md](AGENTS.md#contribution-workflow).
+AI agents follow the same rules, plus the extra ones in [AGENTS.md](AGENTS.md#rules-no-check-can-hold).
 The person who asked the agent for the change is responsible for it and reviews it before merging.
 
 ### AI attribution
@@ -212,7 +216,7 @@ The version is written in two places and they must match:
 - `CMakeLists.txt`: `project(burndot VERSION X.Y.Z ...)`. This feeds the Windows version resources and the application manifest (`ui/app.manifest.in`) of the executables.
 - `include/burndot/version.hpp`: `kVersion = "X.Y.Z"`. This feeds `--version`, the report header, the Linux price-download User-Agent, and the text summary.
 
-`scripts/package_windows.ps1` refuses to package when the two differ.
+`scripts/check_repo.py` (a `ctest` test) fails when the two differ, and `scripts/package_windows.ps1` refuses to package.
 
 Then move the "Unreleased" items in `CHANGELOG.md` under a new `## X.Y.Z` heading with the release date.
 
@@ -224,7 +228,9 @@ The version bump and the changelog move are one pull request like any other chan
 Each refresh is its own pull request, merged before the release pull request.
 
 - `python3 scripts/refresh_prices.py` if the price snapshot should be newer.
-- `python3 scripts/refresh_holidays.py <years>` each autumn, once the State Council has published next year's holiday arrangement (the list of years must be consecutive, for example `2026 2027 2028`).
+- `python3 scripts/build_tzdata.py` rebuilds `data/tzdata.bin` from the system zoneinfo when the time zone rules changed.
+- The DeepSeek rates live in `src/pricing.cpp` and are dated; update the README when they change.
+- `python3 scripts/refresh_holidays.py <years>` each autumn, once the State Council has published next year's holiday arrangement (the list of years must be consecutive, for example `2026 2027 2028`). It rebuilds `src/cn_holidays.inc`; update the holiday years in both READMEs.
 
 ### 3. Check
 

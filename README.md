@@ -39,7 +39,7 @@ Tell your coding agent (Claude Code, Codex, Cursor, or any other):
 Read https://raw.githubusercontent.com/wwmogu/BurnDot/main/AGENTS.md and help me install and run BurnDot.
 ```
 
-To work on the code instead, clone the repository and tell the agent: `Read AGENTS.md, then help me with <task>`. [AGENTS.md](AGENTS.md) holds the install steps, the repository map, the build and test commands, and the rules a change must keep (no telemetry, no writes outside the chosen folder, synthetic test data only).
+To work on the code instead, clone the repository and tell the agent: `Read AGENTS.md, then help me with <task>`. [AGENTS.md](AGENTS.md) points to the install steps below and holds the repository map, the build and test commands, and the rules a change must keep (no telemetry, no writes outside the chosen folder, synthetic test data only).
 
 ## Install (Windows)
 
