@@ -41,7 +41,7 @@ Windows 上 `~` 指 `USERPROFILE`，Linux 上指 `HOME`。费用是估算值，�
 Read https://raw.githubusercontent.com/wwmogu/BurnDot/main/AGENTS.md and help me install and run BurnDot.
 ```
 
-想参与开发的话，克隆仓库后告诉助手：`Read AGENTS.md, then help me with <task>`。[AGENTS.md](AGENTS.md)（仅英文）包含安装步骤、目录说明、构建与测试命令，以及改动必须遵守的规则。
+想参与开发的话，克隆仓库后告诉助手：`Read AGENTS.md, then help me with <task>`。[AGENTS.md](AGENTS.md)（仅英文）会指向英文 README 的安装步骤，并包含目录说明、构建与测试命令，以及改动必须遵守的规则。
 
 ## 安装（Windows）
 
