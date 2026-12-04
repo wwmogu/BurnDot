@@ -11,6 +11,9 @@
 #include "burndot/source.hpp"
 #include "burndot/time.hpp"
 
+#include "../ui/ui_strings.hpp"
+
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 
@@ -553,6 +556,25 @@ TEST(counted_strings_use_the_singular_for_one) {
     }
     CHECK(listed(burndot::settings_string_ids(), "filesCount"));
     CHECK(listed(burndot::settings_string_ids(), "filesCountOne"));
+}
+
+TEST(every_string_table_row_has_a_unique_id_and_both_languages) {
+    // Both tables: burndot::tr's rows and the window-only rows in ui/ui_strings.hpp.
+    std::vector<std::string> seen;
+    const auto ids = burndot::string_table_ids();
+    CHECK(ids.size() >= 100);
+    for (const char* id : ids) {
+        seen.push_back(id);
+        if (!burndot::i18n_localized(id)) throw test::Fail(std::string("missing English or Chinese: ") + id);
+    }
+    for (const auto& entry : ui::ui_string_entries()) {
+        seen.emplace_back(entry.key);
+        if (entry.en[0] == '\0' || entry.zh[0] == '\0')
+            throw test::Fail("missing English or Chinese: " + std::string(entry.key));
+    }
+    std::sort(seen.begin(), seen.end());
+    for (std::size_t i = 1; i < seen.size(); ++i)
+        if (seen[i] == seen[i - 1]) throw test::Fail("string id used twice: " + seen[i]);
 }
 
 TEST(panel_strings_exist_in_english_and_chinese) {

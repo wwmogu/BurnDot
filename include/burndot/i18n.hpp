@@ -5,6 +5,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace burndot {
 
@@ -14,6 +15,8 @@ const char* tr(std::string_view language, std::string_view id);
 std::string tr_count(std::string_view language, std::string_view id, long long count);
 // True when id is in the string table and both English and Chinese text are non-empty.
 bool i18n_localized(std::string_view id);
+// Every id in the string table, in table order. The localization test checks each one.
+std::vector<const char*> string_table_ids();
 // Every string the Settings window can show. The UI and the localization test share this list.
 std::span<const char* const> settings_string_ids();
 std::span<const char* const> panel_string_ids();
