@@ -125,7 +125,7 @@ void chart(Canvas& c, IDWriteFactory* dw, IDWriteTextFormat* font, const CardSce
             if (columns.empty())
                 columns = burndot::snap_bar_segments(widths, box(bars.front().rect).left + 3, 6, scale);
         }
-        float hover_top = r.bottom;  // where the hovered bar's drawn column starts
+        float hover_top = r.bottom;  // where the hovered bar's drawn column starts, in painted DIPs
         for (std::size_t i = 0; i < count; ++i) {
             const auto slot = box(bars[i].rect);
             const float h = static_cast<float>(scene.days[first_day + i].cost / peak) * (slot.bottom - slot.top);
@@ -153,8 +153,9 @@ void chart(Canvas& c, IDWriteFactory* dw, IDWriteTextFormat* font, const CardSce
             const auto tip = widen(day.date + "  " + grouped(day.tokens) + "  " + money_full(day.cost));
             const float air = c.pixel_text() ? pixel_text_air(c) : 4.0f;
             const int tip_w = static_cast<int>(std::ceil(2 * air + c.measure(dw, font, tip)));
-            const auto at =
-                box(burndot::chart_tip(scene.layout, hover, static_cast<int>(std::floor(hover_top)), tip_w));
+            // chart_tip works in layout DIPs; box() adds the window's shadow margin.
+            const int bar_top = static_cast<int>(std::floor(hover_top)) - theme::shadow;
+            const auto at = box(burndot::chart_tip(scene.layout, hover, bar_top, tip_w));
             plate(c, at, theme::skin.metrics.control_radius, Role::Border);
             c.text(tip, font, {at.left + air, at.top, at.right, at.bottom}, Role::InkMuted);
         }
