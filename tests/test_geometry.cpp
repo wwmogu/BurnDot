@@ -530,6 +530,31 @@ TEST(hover_and_focus_rings_of_neighbours_never_overlap) {
     CHECK(scrolling >= 2);
 }
 
+// Issue #180: the tip for the hovered bar sits on the chart title's line beside the title, clear of the
+// title and of every bar, and stays inside the chart.
+TEST(the_chart_tip_sits_beside_the_title_and_clear_of_the_bars) {
+    const auto layout = burndot::layout_panel(five_rows({5, 4, 3, 2, 1}), -1, 900);
+    CHECK(layout.show_chart);
+    CHECK_EQ(layout.bars.size(), static_cast<std::size_t>(14));
+    for (const int title_w : {0, 90, 130}) {
+        for (const int tip_w : {60, 150, 200}) {
+            const auto tip = burndot::chart_tip(layout, title_w, tip_w);
+            const burndot::DipRect title{layout.chart.x, layout.chart.y, title_w, burndot::kChartTipHeight};
+            CHECK(!tip.overlaps(title));
+            CHECK(tip.x >= layout.chart.x + title_w + burndot::kChartTipGap);
+            CHECK_EQ(tip.right(), layout.chart.right());
+            CHECK_EQ(tip.w, tip_w);
+            CHECK(tip.y >= layout.chart.y && tip.bottom() <= layout.chart.bottom());
+            for (const auto& bar : layout.bars) CHECK(!tip.overlaps(bar.rect));
+        }
+    }
+    // A tip too wide to fit beside the title starts at the chart's left edge and stays inside the chart.
+    const auto wide = burndot::chart_tip(layout, 130, 1000);
+    CHECK_EQ(wide.x, layout.chart.x);
+    CHECK_EQ(wide.w, layout.chart.w);
+    for (const auto& bar : layout.bars) CHECK(!wide.overlaps(bar.rect));
+}
+
 TEST(pick_monitor_uses_the_saved_point_and_filter_zones_prefers_prefixes) {
     const std::vector<burndot::WorkArea> areas{{0, 0, 1920, 1080}, {1920, 0, 3440, 1440}};
     CHECK_EQ(burndot::pick_monitor(2000, 40, areas), 1);

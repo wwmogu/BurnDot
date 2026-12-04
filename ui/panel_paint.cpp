@@ -6,6 +6,8 @@
 #include "burndot/i18n.hpp"
 #include "burndot/report.hpp"
 
+#include <cmath>
+
 namespace ui {
 namespace {
 using burndot::DipRect;
@@ -96,7 +98,9 @@ void pixel_frame(ID2D1RenderTarget& rt, BrushCache& colors, D2D1_RECT_F body) {
 
 void chart(Canvas& c, IDWriteFactory* dw, IDWriteTextFormat* font, const CardScene& scene, int hover) {
     const auto r = box(scene.layout.chart);
-    auto title = widen(burndot::tr(scene.settings.language, "chart"));
+    const auto title = widen(burndot::tr(scene.settings.language, "chart"));
+    const float title_left = c.pixel_text() ? r.left + pixel_text_air(c) : r.left + 2;
+    bool show_title = true;
     double peak = 0.01;
     for (const auto& d : scene.days) peak = std::max(peak, d.cost);
     const auto& bars = scene.layout.bars;
@@ -144,17 +148,20 @@ void chart(Canvas& c, IDWriteFactory* dw, IDWriteTextFormat* font, const CardSce
             }
         }
         if (hover >= 0 && hover < static_cast<int>(count)) {
+            // The tip goes on the title's line, right-aligned, clear of the title and the bars (issue #180).
             const auto& day = scene.days[first_day + static_cast<std::size_t>(hover)];
-            title = widen(day.date + "  " + grouped(day.tokens) + "  " + money_full(day.cost));
-            // Pixel text: the tip is as wide as its text and keeps two cells of air on each side.
-            const float right =
-                c.pixel_text() ? r.left + 2 * pixel_text_air(c) + c.measure(dw, font, title) : r.left + 260;
-            plate(c, {r.left, r.top, std::min(right, r.right), r.top + 16}, theme::skin.metrics.control_radius,
-                  Role::Border);
+            const auto tip = widen(day.date + "  " + grouped(day.tokens) + "  " + money_full(day.cost));
+            const float air = c.pixel_text() ? pixel_text_air(c) : 4.0f;
+            const int title_w = static_cast<int>(std::ceil(title_left - r.left + c.measure(dw, font, title)));
+            const int tip_w = static_cast<int>(std::ceil(2 * air + c.measure(dw, font, tip)));
+            const auto tip_box = burndot::chart_tip(scene.layout, title_w, tip_w);
+            show_title = tip_box.x > scene.layout.chart.x;
+            const auto at = box(tip_box);
+            plate(c, at, theme::skin.metrics.control_radius, Role::Border);
+            c.text(tip, font, {at.left + air, at.top, at.right, at.bottom}, Role::InkMuted);
         }
     }
-    const float text_left = c.pixel_text() ? r.left + pixel_text_air(c) : r.left + 2;
-    c.text(title, font, {text_left, r.top, r.right, r.top + 16}, Role::InkMuted);
+    if (show_title) c.text(title, font, {title_left, r.top, r.right, r.top + 16}, Role::InkMuted);
 }
 }  // namespace
 void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, BrushCache& colors, const CardScene& s,
