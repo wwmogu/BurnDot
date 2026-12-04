@@ -306,6 +306,12 @@ std::string tr_count(std::string_view language, std::string_view id, long long c
     return text;
 }
 
+std::vector<const char*> string_table_ids() {
+    std::vector<const char*> ids;
+    for (const auto& line : kLines) ids.push_back(line.id);
+    return ids;
+}
+
 bool i18n_localized(std::string_view id) {
     for (const auto& line : kLines) {
         if (id == line.id) return line.en[0] != '\0' && line.zh[0] != '\0';

@@ -349,6 +349,8 @@ add_test(NAME privacy_account_names COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE
 add_test(NAME privacy_commit_emails COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_commit_emails.py)
 add_test(NAME layers COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_layers.py)
 add_test(NAME check_scripts COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_check_scripts.py)
+add_test(NAME repo_consistency COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_repo.py)
+add_test(NAME repo_consistency_examples COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_check_repo.py)
 
 # Windows only: renders the card and the ball off-screen to PNG files from fixed synthetic inputs,
 # through the same painters as burndot.exe. The pictures are review material for ui/ changes; the
