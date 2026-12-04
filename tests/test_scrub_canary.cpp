@@ -24,7 +24,7 @@ const std::string kOutside = "Tidewater Rookery";                   // a drive f
 
 // Words that must not appear in any shareable output, compared without ASCII case.
 const std::vector<std::string> kSecrets = {
-    "zo\xC3\xAB", "marlowe", "orchid", "quayside", "tidewater", "rookery", "ledger", "heronwood", "appdata", kCnProject, "users", "/home", "launchpad",
+    "zo\xC3\xAB", "marlowe", "orchid", "quayside", "tidewater", "rookery", "ledger", "archive", "heronwood", "ironbark", kCnProject, "users", "/home", "launchpad",
 };
 
 struct Layout {
@@ -66,7 +66,7 @@ Fixture build(const Layout& at) {
     const std::string claude = at.home + s + ".claude" + s + "projects";
     const std::string project = claude + s + kProject;
     const std::string cn = at.home + s + kCnProject + s + "sessions";
-    const std::string outside = at.outside_root + kOutside + s + "ledger";
+    const std::string outside = at.outside_root + kOutside + s + "ledger.archive";  // a dot in a folder name
 
     Fixture f;
     f.scan.home = at.home;
@@ -92,8 +92,8 @@ Fixture build(const Layout& at) {
                              burndot::WarningKind::Failed};
     // A known path directly followed by ':' or ']' still leaks a folder word: #218. Add that case here with its fix.
     burndot::Warning outside_text{"", "skipped " + outside + " (not a log folder)", burndot::WarningKind::Skipped};
-    // Paths no scan field knows: one under the home, one elsewhere without spaces.
-    burndot::Warning under_home{"", "cannot create " + at.home + s + "AppData" + s + "cache: disk full",
+    // Paths no scan field knows: one under the home whose folder starts with punctuation, one elsewhere.
+    burndot::Warning under_home{"", "cannot create " + at.home + s + "(Ironbark)" + s + "cache: disk full",
                                 burndot::WarningKind::Failed};
     burndot::Warning stray{"", "stale lock at " + at.outside_root + "heronwood" + s + "lock.tmp ignored",
                            burndot::WarningKind::Info};
@@ -132,7 +132,8 @@ TEST(every_shareable_output_drops_a_hard_synthetic_user_and_keeps_the_useful_par
         CHECK(raw.find("tidewater") != std::string::npos);
         for (const char* language : {"en", "zh"}) {
             const std::string where = at.home.substr(0, 1) + " " + language + ": ";
-            // Report a problem shows, copies and saves exactly build_problem_report's text.
+            // Report a problem shows, copies and saves exactly build_problem_report's text. The app no longer
+            // pre-fills an issue link (#199); the link is checked in case that comes back.
             const std::string report = burndot::build_problem_report(f.scan, f.warnings, language, "Windows");
             const std::string diagnose = burndot::format_diagnose_scrubbed(f.scan, f.warnings, language);
             const auto link = burndot::github_issue_link(burndot::kReportIssueUrl, "Scan failed", report, 1 << 20);
