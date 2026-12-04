@@ -33,6 +33,19 @@ EXTENSIONS = {".cpp", ".hpp", ".h", ".rc", ".manifest"}
 SKIP = ("third_party/", "build", "tests/")
 
 
+HOOK = ".githooks/pre-commit"
+
+
+def hook_mode_problem(ls_files_output):
+    """Why the pre-commit hook as git records it would not run (#25), or None. Takes `git ls-files -s HOOK`."""
+    fields = (ls_files_output or "").split()
+    if not fields:
+        return f"{HOOK} is not in the git index"
+    if fields[0] != "100755":
+        return f"{HOOK} has mode {fields[0]} in the git index, not 100755: run git update-index --chmod=+x {HOOK}"
+    return None
+
+
 def main() -> int:
     failures = []
     scanned = 0
@@ -53,6 +66,11 @@ def main() -> int:
                     failures.append(f"{relative} contains network API {word}")
     if scanned < 10:
         failures.append(f"only scanned {scanned} files")
+    # The mode git stores, not the file system's, so this works on Windows too. Skipped outside a clone.
+    if check_personal_data.in_git_work_tree():
+        problem = hook_mode_problem(check_personal_data.git("ls-files", "-s", "--", HOOK))
+        if problem:
+            failures.append(problem)
     personal, checked = check_personal_data.scan()
     failures += personal
     if failures:

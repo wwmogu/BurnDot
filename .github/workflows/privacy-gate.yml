@@ -23,6 +23,13 @@ jobs:
           fetch-depth: 0
       - name: Network and personal data scan
         run: python3 scripts/check_privacy.py
+      - name: Tests of the check scripts
+        # Must-fail and must-pass examples for the scans, the commit e-mail check, the layer check and the
+        # hook mode check. CTest runs them too, but no hosted check runs CTest for same-repository pull requests.
+        run: |
+          python3 tests/test_personal_data.py
+          python3 tests/test_commit_emails.py
+          python3 tests/test_check_scripts.py
       - name: Commit e-mail check
         env:
           EVENT: ${{ github.event_name }}

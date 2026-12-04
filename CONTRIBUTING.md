@@ -55,9 +55,10 @@ matched text. Use placeholders such as `alice`, `acme`, and `/home/alice` instea
 
    `.githooks/pre-commit` checks the commit e-mail (below), scans the staged files, and stops the commit on a
    finding.
-2. **With the tests.** `python3 scripts/check_privacy.py` runs it together with the network scan, and
-   `ctest` runs that script as the `privacy` test.
-3. **On GitHub.** The `privacy-gate` workflow runs it on every push and pull request. The maintainers
+2. **With the tests.** `python3 scripts/check_privacy.py` runs it together with the network scan and a check
+   that git records `.githooks/pre-commit` as executable, and `ctest` runs that script as the `privacy` test.
+3. **On GitHub.** The `privacy-gate` workflow runs it, and the Python tests of the check scripts, on every
+   push and pull request. The maintainers
    make it a required check for `main`, so a pull request that fails it cannot be merged.
 
 Commit metadata is public too: every commit's author and committer e-mail is published when it is
