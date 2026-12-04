@@ -99,6 +99,8 @@ void pixel_frame(ID2D1RenderTarget& rt, BrushCache& colors, D2D1_RECT_F body) {
 void chart(Canvas& c, IDWriteFactory* dw, IDWriteTextFormat* font, const CardScene& scene, int hover) {
     const auto r = box(scene.layout.chart);
     const auto title = widen(burndot::tr(scene.settings.language, "chart"));
+    const float title_left = c.pixel_text() ? r.left + pixel_text_air(c) : r.left + 2;
+    bool show_title = true;
     double peak = 0.01;
     for (const auto& d : scene.days) peak = std::max(peak, d.cost);
     const auto& bars = scene.layout.bars;
@@ -125,14 +127,12 @@ void chart(Canvas& c, IDWriteFactory* dw, IDWriteTextFormat* font, const CardSce
             if (columns.empty())
                 columns = burndot::snap_bar_segments(widths, box(bars.front().rect).left + 3, 6, scale);
         }
-        float hover_top = r.bottom;  // where the hovered bar's drawn column starts, in painted DIPs
         for (std::size_t i = 0; i < count; ++i) {
             const auto slot = box(bars[i].rect);
             const float h = static_cast<float>(scene.days[first_day + i].cost / peak) * (slot.bottom - slot.top);
             const Role color = static_cast<int>(i) == hover ? Role::Ink
                                : i + 1 == count             ? Role::Accent
                                                             : Role::ChartBar;
-            if (static_cast<int>(i) == hover) hover_top = slot.bottom - std::max(h, 0.0f);
             if (h <= 0) continue;
             if (pixel::active()) {
                 // Square-ended columns on whole device pixels, at least 1 pixel tall.
@@ -148,20 +148,20 @@ void chart(Canvas& c, IDWriteFactory* dw, IDWriteTextFormat* font, const CardSce
             }
         }
         if (hover >= 0 && hover < static_cast<int>(count)) {
-            // The tip goes inside the chart below its title, so the title stays readable (issue #180).
+            // The tip goes on the title's line, right-aligned, clear of the title and the bars (issue #180).
             const auto& day = scene.days[first_day + static_cast<std::size_t>(hover)];
             const auto tip = widen(day.date + "  " + grouped(day.tokens) + "  " + money_full(day.cost));
             const float air = c.pixel_text() ? pixel_text_air(c) : 4.0f;
+            const int title_w = static_cast<int>(std::ceil(title_left - r.left + c.measure(dw, font, title)));
             const int tip_w = static_cast<int>(std::ceil(2 * air + c.measure(dw, font, tip)));
-            // chart_tip works in layout DIPs; box() adds the window's shadow margin.
-            const int bar_top = static_cast<int>(std::floor(hover_top)) - theme::shadow;
-            const auto at = box(burndot::chart_tip(scene.layout, hover, bar_top, tip_w));
+            const auto tip_box = burndot::chart_tip(scene.layout, title_w, tip_w);
+            show_title = tip_box.x > scene.layout.chart.x;
+            const auto at = box(tip_box);
             plate(c, at, theme::skin.metrics.control_radius, Role::Border);
             c.text(tip, font, {at.left + air, at.top, at.right, at.bottom}, Role::InkMuted);
         }
     }
-    const float text_left = c.pixel_text() ? r.left + pixel_text_air(c) : r.left + 2;
-    c.text(title, font, {text_left, r.top, r.right, r.top + 16}, Role::InkMuted);
+    if (show_title) c.text(title, font, {title_left, r.top, r.right, r.top + 16}, Role::InkMuted);
 }
 }  // namespace
 void paint_card(ID2D1RenderTarget& rt, IDWriteFactory* dw, PanelWindow& panel, BrushCache& colors, const CardScene& s,

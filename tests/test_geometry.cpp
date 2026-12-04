@@ -530,31 +530,29 @@ TEST(hover_and_focus_rings_of_neighbours_never_overlap) {
     CHECK(scrolling >= 2);
 }
 
-// Issue #180: the tip for the hovered bar never covers the chart's title and stays inside the chart.
-TEST(the_chart_tip_stays_below_the_title_and_inside_the_chart) {
+// Issue #180: the tip for the hovered bar sits on the chart title's line beside the title, clear of the
+// title and of every bar, and stays inside the chart.
+TEST(the_chart_tip_sits_beside_the_title_and_clear_of_the_bars) {
     const auto layout = burndot::layout_panel(five_rows({5, 4, 3, 2, 1}), -1, 900);
     CHECK(layout.show_chart);
     CHECK_EQ(layout.bars.size(), static_cast<std::size_t>(14));
-    const burndot::DipRect title{layout.chart.x, layout.chart.y, layout.chart.w, burndot::kChartTipHeight};
-    for (std::size_t i = 0; i < layout.bars.size(); ++i) {
-        const auto& slot = layout.bars[i].rect;
-        for (const int tip_w : {60, 200, 260, 1000}) {
-            for (const int bar_top : {slot.y, slot.y + 10, slot.y + 30, slot.bottom()}) {
-                const auto tip = burndot::chart_tip(layout, static_cast<int>(i), bar_top, tip_w);
-                CHECK(!tip.overlaps(title));
-                CHECK(tip.x >= layout.chart.x && tip.right() <= layout.chart.right());
-                CHECK(tip.y >= layout.chart.y && tip.bottom() <= layout.chart.bottom());
-                CHECK_EQ(tip.w, std::min(tip_w, layout.chart.w));
-                CHECK_EQ(tip.h, burndot::kChartTipHeight);
-                // A short bar keeps its tip above it, clear of the bar.
-                if (bar_top >= slot.y + 30) CHECK(tip.bottom() <= bar_top);
-            }
+    for (const int title_w : {0, 90, 130}) {
+        for (const int tip_w : {60, 150, 200}) {
+            const auto tip = burndot::chart_tip(layout, title_w, tip_w);
+            const burndot::DipRect title{layout.chart.x, layout.chart.y, title_w, burndot::kChartTipHeight};
+            CHECK(!tip.overlaps(title));
+            CHECK(tip.x >= layout.chart.x + title_w + burndot::kChartTipGap);
+            CHECK_EQ(tip.right(), layout.chart.right());
+            CHECK_EQ(tip.w, tip_w);
+            CHECK(tip.y >= layout.chart.y && tip.bottom() <= layout.chart.bottom());
+            for (const auto& bar : layout.bars) CHECK(!tip.overlaps(bar.rect));
         }
     }
-    // A tall bar near the left edge gets its tip beside it, not over it.
-    const auto& first = layout.bars.front().rect;
-    const auto tip = burndot::chart_tip(layout, 0, first.y, 200);
-    CHECK(!tip.overlaps(first));
+    // A tip too wide to fit beside the title starts at the chart's left edge and stays inside the chart.
+    const auto wide = burndot::chart_tip(layout, 130, 1000);
+    CHECK_EQ(wide.x, layout.chart.x);
+    CHECK_EQ(wide.w, layout.chart.w);
+    for (const auto& bar : layout.bars) CHECK(!wide.overlaps(bar.rect));
 }
 
 TEST(pick_monitor_uses_the_saved_point_and_filter_zones_prefers_prefixes) {

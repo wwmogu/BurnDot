@@ -391,26 +391,18 @@ inline int period_label_left(const PanelLayout& layout, int id, DipRect slot) {
     return control_ring(layout, id, slot).x + kRingAir;
 }
 
-// The chart's tip for the hovered bar `bar` (an index into layout.bars), in card DIPs: a box `tip_w`
-// wide (at most the chart's width) and kChartTipHeight tall that stays inside the chart and below its
-// title, so the title stays readable (issue #180). `bar_top` is the y where the drawn bar starts. The
-// tip sits centred over the bar when there is room between the title and the bar; for a taller bar it
-// sits just below the title, beside the bar when it fits there, otherwise centred on it.
+// The chart's tip for the hovered bar, in card DIPs: a box `tip_w` wide (at most the chart's width) on
+// the title's line, right-aligned to the chart, so it covers neither the title (issue #180) nor the
+// bars. `title_w` is the width the title takes from the chart's left edge. Only when the two do not fit
+// on one line with kChartTipGap DIPs between them does the tip start at the chart's left edge, over
+// the title.
 constexpr int kChartTipHeight = 16;
-inline DipRect chart_tip(const PanelLayout& layout, int bar, int bar_top, int tip_w) {
+constexpr int kChartTipGap = 8;
+inline DipRect chart_tip(const PanelLayout& layout, int title_w, int tip_w) {
     const DipRect& chart = layout.chart;
-    const DipRect& slot = layout.bars[static_cast<std::size_t>(bar)].rect;
     const int w = std::clamp(tip_w, 0, chart.w);
-    const int top = chart.y + kChartTipHeight + 2;  // the title's line and 2 DIPs of air
-    const int centred = std::clamp(slot.x + slot.w / 2 - w / 2, chart.x, chart.right() - w);
-    if (bar_top - 2 - kChartTipHeight >= top)
-        return DipRect{centred, bar_top - 2 - kChartTipHeight, w, kChartTipHeight};
-    int x = centred;
-    if (slot.right() + 2 + w <= chart.right())
-        x = slot.right() + 2;
-    else if (slot.x - 2 - w >= chart.x)
-        x = slot.x - 2 - w;
-    return DipRect{x, top, w, kChartTipHeight};
+    const bool fits = title_w + kChartTipGap + w <= chart.w;
+    return DipRect{fits ? chart.right() - w : chart.x, chart.y, w, kChartTipHeight};
 }
 
 }  // namespace burndot
