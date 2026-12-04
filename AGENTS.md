@@ -53,9 +53,10 @@ A change that breaks one is rejected. A check only reports after the fact.
 ## Rules no check can hold
 
 - Stay inside the issue even when a nearby fix looks free; propose the new issue to the person instead.
-- Say what you tested and where, and what you did not. Never claim a Windows check from a Linux build.
+- Never claim a Windows check from a Linux build.
 - In the pull request, explain where the change sits and why not the obvious alternative.
 - Never skip or weaken a test or check to make a change pass.
+- Do not add speed or accuracy claims to the README that were not measured.
 - If a parser change alters the records of an unchanged file, bump `kParserVersion` in `src/load.cpp`.
 - Convert paths to and from UTF-8 explicitly (`path::string()` is not UTF-8 on Windows). Add token
   counts (`int64`) with `checked_add`.
@@ -73,6 +74,5 @@ a label in `src/i18n.cpp`, synthetic tests, a row in both README source tables. 
 
 ## Workflow
 
-Follow [CONTRIBUTING.md](CONTRIBUTING.md#contribution-workflow) (one issue, branch and pull request; the
-template; the AI trailer). For one step of a larger issue, work from its sub-issue: `Fixes #<sub-issue>`,
-`Part of #<parent>`, never a closing keyword on the parent.
+Follow [CONTRIBUTING.md](CONTRIBUTING.md#contribution-workflow): one issue, branch and pull request; the
+template; the AI trailer. For one step of a larger issue, rule 5 there (sub-issues) applies before you start.
