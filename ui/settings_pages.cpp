@@ -74,13 +74,13 @@ void paint_skin_preview(ID2D1RenderTarget& rt, D2D1_RECT_F r, const burndot::Ski
         box(card, Role::Border, corner);
         box({card.left + 1, card.top + 1, card.right - 1, card.bottom - 1}, Role::Surface, corner);
         const float w = card.right - card.left - 12, x = card.left + 6;
-        box({x, card.top + 6, x + w * 0.5f, card.top + 10}, Role::Ink, 0);
-        box({x, card.top + 14, x + w * 0.8f, card.top + 17}, Role::InkMuted, 0);
-        const float base = card.bottom - 6;
+        // One title line, then the bars, which get the rest of the height.
+        box({x, card.top + 5, x + w * 0.5f, card.top + 8}, Role::Ink, 0);
+        const float base = card.bottom - 5;
         const float bars[] = {0.4f, 0.7f, 0.5f, 0.9f, 0.6f};
         for (int i = 0; i < 5; ++i) {
             const float bx = x + static_cast<float>(i) * (w / 5);
-            box({bx, base - (base - card.top - 22) * bars[i], bx + w / 5 - 3, base}, i == 3 ? Role::Accent : Role::ChartBar,
+            box({bx, base - (base - card.top - 12) * bars[i], bx + w / 5 - 3, base}, i == 3 ? Role::Accent : Role::ChartBar,
                 0);
         }
         // The ball: rim, face, and the value with its caption.
