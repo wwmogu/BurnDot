@@ -52,6 +52,7 @@ Fixed:
 - Windows: closing Settings while prices are downloading no longer freezes the window, and a download whose server name cannot be resolved fails after about 15 seconds instead of waiting forever. "Update prices" saves `prices.json` only to the data folder in use, not to a folder you have browsed to but not applied.
 - Windows, several monitors: the ball no longer docks on an edge shared with another monitor, where its hidden half showed on the other screen. A ball saved on a shared edge comes back undocked, and "Reset position" uses the left edge when the right one is shared.
 - Windows: the docked ball no longer slides half out of view while its menu or Settings is open, and pointing at it while it slides away brings it back out.
+- Windows: the ball's tooltip, tray tip and screen-reader name said "est." after every value, also after a token count, which is not an estimate. Costs now read `≈` once, and token counts have no estimate mark.
 - Windows: switching high contrast on or off now repaints the ball, the card and BurnDot's open windows at once.
 - Windows: screen readers named every card notice "{n} logs were only partly read". Each notice is now named with its own text, count filled in.
 - Windows: notices and the source list use the singular for a count of one ("1 model has no price", "1 log was skipped", "1 file").
