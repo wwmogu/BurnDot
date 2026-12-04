@@ -530,6 +530,33 @@ TEST(hover_and_focus_rings_of_neighbours_never_overlap) {
     CHECK(scrolling >= 2);
 }
 
+// Issue #180: the tip for the hovered bar never covers the chart's title and stays inside the chart.
+TEST(the_chart_tip_stays_below_the_title_and_inside_the_chart) {
+    const auto layout = burndot::layout_panel(five_rows({5, 4, 3, 2, 1}), -1, 900);
+    CHECK(layout.show_chart);
+    CHECK_EQ(layout.bars.size(), static_cast<std::size_t>(14));
+    const burndot::DipRect title{layout.chart.x, layout.chart.y, layout.chart.w, burndot::kChartTipHeight};
+    for (std::size_t i = 0; i < layout.bars.size(); ++i) {
+        const auto& slot = layout.bars[i].rect;
+        for (const int tip_w : {60, 200, 260, 1000}) {
+            for (const int bar_top : {slot.y, slot.y + 10, slot.y + 30, slot.bottom()}) {
+                const auto tip = burndot::chart_tip(layout, static_cast<int>(i), bar_top, tip_w);
+                CHECK(!tip.overlaps(title));
+                CHECK(tip.x >= layout.chart.x && tip.right() <= layout.chart.right());
+                CHECK(tip.y >= layout.chart.y && tip.bottom() <= layout.chart.bottom());
+                CHECK_EQ(tip.w, std::min(tip_w, layout.chart.w));
+                CHECK_EQ(tip.h, burndot::kChartTipHeight);
+                // A short bar keeps its tip above it, clear of the bar.
+                if (bar_top >= slot.y + 30) CHECK(tip.bottom() <= bar_top);
+            }
+        }
+    }
+    // A tall bar near the left edge gets its tip beside it, not over it.
+    const auto& first = layout.bars.front().rect;
+    const auto tip = burndot::chart_tip(layout, 0, first.y, 200);
+    CHECK(!tip.overlaps(first));
+}
+
 TEST(pick_monitor_uses_the_saved_point_and_filter_zones_prefers_prefixes) {
     const std::vector<burndot::WorkArea> areas{{0, 0, 1920, 1080}, {1920, 0, 3440, 1440}};
     CHECK_EQ(burndot::pick_monitor(2000, 40, areas), 1);

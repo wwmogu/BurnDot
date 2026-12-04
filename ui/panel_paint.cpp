@@ -6,6 +6,8 @@
 #include "burndot/i18n.hpp"
 #include "burndot/report.hpp"
 
+#include <cmath>
+
 namespace ui {
 namespace {
 using burndot::DipRect;
@@ -96,7 +98,7 @@ void pixel_frame(ID2D1RenderTarget& rt, BrushCache& colors, D2D1_RECT_F body) {
 
 void chart(Canvas& c, IDWriteFactory* dw, IDWriteTextFormat* font, const CardScene& scene, int hover) {
     const auto r = box(scene.layout.chart);
-    auto title = widen(burndot::tr(scene.settings.language, "chart"));
+    const auto title = widen(burndot::tr(scene.settings.language, "chart"));
     double peak = 0.01;
     for (const auto& d : scene.days) peak = std::max(peak, d.cost);
     const auto& bars = scene.layout.bars;
@@ -123,12 +125,14 @@ void chart(Canvas& c, IDWriteFactory* dw, IDWriteTextFormat* font, const CardSce
             if (columns.empty())
                 columns = burndot::snap_bar_segments(widths, box(bars.front().rect).left + 3, 6, scale);
         }
+        float hover_top = r.bottom;  // where the hovered bar's drawn column starts
         for (std::size_t i = 0; i < count; ++i) {
             const auto slot = box(bars[i].rect);
             const float h = static_cast<float>(scene.days[first_day + i].cost / peak) * (slot.bottom - slot.top);
             const Role color = static_cast<int>(i) == hover ? Role::Ink
                                : i + 1 == count             ? Role::Accent
                                                             : Role::ChartBar;
+            if (static_cast<int>(i) == hover) hover_top = slot.bottom - std::max(h, 0.0f);
             if (h <= 0) continue;
             if (pixel::active()) {
                 // Square-ended columns on whole device pixels, at least 1 pixel tall.
@@ -144,13 +148,15 @@ void chart(Canvas& c, IDWriteFactory* dw, IDWriteTextFormat* font, const CardSce
             }
         }
         if (hover >= 0 && hover < static_cast<int>(count)) {
+            // The tip goes inside the chart below its title, so the title stays readable (issue #180).
             const auto& day = scene.days[first_day + static_cast<std::size_t>(hover)];
-            title = widen(day.date + "  " + grouped(day.tokens) + "  " + money_full(day.cost));
-            // Pixel text: the tip is as wide as its text and keeps two cells of air on each side.
-            const float right =
-                c.pixel_text() ? r.left + 2 * pixel_text_air(c) + c.measure(dw, font, title) : r.left + 260;
-            plate(c, {r.left, r.top, std::min(right, r.right), r.top + 16}, theme::skin.metrics.control_radius,
-                  Role::Border);
+            const auto tip = widen(day.date + "  " + grouped(day.tokens) + "  " + money_full(day.cost));
+            const float air = c.pixel_text() ? pixel_text_air(c) : 4.0f;
+            const int tip_w = static_cast<int>(std::ceil(2 * air + c.measure(dw, font, tip)));
+            const auto at =
+                box(burndot::chart_tip(scene.layout, hover, static_cast<int>(std::floor(hover_top)), tip_w));
+            plate(c, at, theme::skin.metrics.control_radius, Role::Border);
+            c.text(tip, font, {at.left + air, at.top, at.right, at.bottom}, Role::InkMuted);
         }
     }
     const float text_left = c.pixel_text() ? r.left + pixel_text_air(c) : r.left + 2;
