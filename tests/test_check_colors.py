@@ -26,6 +26,10 @@ class ColourLiteralTests(unittest.TestCase):
             "HBRUSH b = GetSysColorBrush(COLOR_BTNFACE);",
             "constexpr unsigned kInk = 0x1f2937;",
             "SetDCBrushColor(dc, RGB (240, 240, 240));",
+            "wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);",
+            "FillRect(dc, &rc, GetSysColorBrush(COLOR_BTNFACE));",
+            "wc.hbrBackground = static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH));",
+            "FillRect(dc, &rc, static_cast<HBRUSH>(GetStockObject(DKGRAY_BRUSH)));",
         ):
             with self.subTest(line=line):
                 self.assertTrue(found(line), line)
@@ -36,6 +40,8 @@ class ColourLiteralTests(unittest.TestCase):
             "brush->SetColor(D2D1::ColorF(rim_rgb));",
             "SetDCBrushColor(dc, RGB((color >> 16) & 255, (color >> 8) & 255, color & 255));",
             "rt->Clear(D2D1::ColorF(0, 0, 0, 0));",
+            "SelectObject(dc, GetStockObject(DC_BRUSH));",
+            "wc.hbrBackground = static_cast<HBRUSH>(GetStockObject(NULL_BRUSH));",
             "header.bV5AlphaMask = 0xFF000000;",
             "constexpr GUID id = {0x608d3df8, 0x8128, 0x4aa7, {0xa4, 0x28}};",
             "// RGB(255, 255, 255) in a comment",
@@ -52,6 +58,13 @@ class ColourLiteralTests(unittest.TestCase):
 
     def test_the_colour_files_may_write_colours(self):
         self.assertEqual(found("const COLORREF c = GetSysColor(id);", "ui/theme.hpp"), [])
+        self.assertEqual(found("return system_rgb(COLOR_WINDOW);", "ui/theme.hpp"), [])
+
+    def test_the_window_class_brush_is_allowed_only_in_win_app(self):
+        line = "settings.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);"
+        self.assertEqual(found(line, "ui/win_app.cpp"), [])
+        self.assertTrue(found(line, "ui/report_window.cpp"))
+        self.assertTrue(found(line.replace("COLOR_WINDOW", "COLOR_BTNFACE"), "ui/win_app.cpp"))
 
     def test_every_allowed_entry_has_a_reason_and_a_file(self):
         for (relative, _), reason in check_colors.ALLOWED_LITERALS.items():

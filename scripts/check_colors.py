@@ -9,11 +9,16 @@ repaints it. A colour written in the code stays the same on every skin; that shi
   D2D1::ColorF(<number> ...)           a Direct2D colour literal (clearing to 0, 0, 0, 0 is fine)
   ColorF::<Name>                       a named Direct2D colour
   GetSysColor, GetSysColorBrush        a Windows system colour
+  COLOR_<NAME>                         a Windows system colour index (as in COLOR_WINDOW + 1)
+  WHITE_BRUSH, BLACK_BRUSH, ...        a stock GDI colour brush (DC_BRUSH and NULL_BRUSH are fine)
   0xRRGGBB                             a six-digit hex constant
 
 ALLOWED_FILES and ALLOWED_LITERALS list the files whose job is to define or convert colours, and the few
 literals that are not a colour the skin should own. Each entry says why. tests/test_check_colors.py holds
 must-fail and must-pass examples.
+
+Known limit: a COLORREF written as 8-digit hex (0x00BBGGRR) is not caught, because bitmap masks and GUID
+parts look the same.
 """
 
 import pathlib
@@ -35,6 +40,8 @@ ALLOWED_LITERALS = {
                                                                       "alpha on every skin, skipped in high contrast",
     ("ui/panel_paint.cpp", "D2D1::ColorF(0,0,0,0.28f)"): "the smooth card's drop shadow: black at low alpha on "
                                                           "every skin, skipped in high contrast",
+    ("ui/win_app.cpp", "COLOR_WINDOW"): "class brush of the Settings, choice and Report windows; each handles "
+                                        "WM_ERASEBKGND with the skin colour, so the class brush is never painted",
 }
 # Clearing to fully transparent is not a colour.
 TRANSPARENT = {"D2D1::ColorF(0,0,0,0)", "ColorF(0,0,0,0)"}
@@ -45,6 +52,8 @@ LITERAL = re.compile(
     | (?:\bD2D1::)?\bColorF\s*\(\s*[-+.0-9][^()]*\)?
     | \bColorF::[A-Z]\w*
     | \bGetSysColor(?:Brush)?\b
+    | \bCOLOR_[A-Z0-9_]+\b
+    | \b(?:WHITE|BLACK|GRAY|LTGRAY|DKGRAY)_BRUSH\b
     | \b0[xX][0-9A-Fa-f]{6}\b
     """,
     re.VERBOSE,
