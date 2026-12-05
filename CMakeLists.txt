@@ -280,6 +280,7 @@ set(TEST_SOURCES
   tests/test_claude.cpp
   tests/test_codex_grok.cpp
   tests/test_codex_stream.cpp
+  tests/test_codex_limit.cpp
   tests/test_report.cpp
   tests/test_scrub_canary.cpp
   tests/test_geometry.cpp

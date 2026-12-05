@@ -447,6 +447,7 @@ int burndot_main(int argc, char** argv, std::optional<std::int64_t> now_ms, int 
     }
     burndot::Summary summary = burndot::summarize_current(loaded.records, loaded.prices, options, *now_ms);
     summary.notes = report.notes;
+    summary.codex_weekly = loaded.scan.codex_weekly;
     if (args.json) {
         std::cout << burndot::report_to_json(report, args.section == "all" ? &summary : nullptr, options);
     } else {

@@ -4,6 +4,10 @@ All notable changes are listed here, newest first. Costs are estimates.
 
 ## Unreleased
 
+Added:
+
+- Codex weekly limit: open the Codex row in the card to see how much of the weekly limit is used and how long until it resets, read from Codex's own logs. It is as fresh as your last Codex run, so the line says how old it is, and says the limit has reset once the reset time has passed. The text output prints the same line and the JSON summary has `codexWeeklyLimit` (#230).
+
 ## 0.6.1 - 2026-12-05
 
 Bug fixes.

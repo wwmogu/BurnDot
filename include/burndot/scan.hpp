@@ -12,6 +12,7 @@
 #include <exception>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -57,6 +58,8 @@ struct ScanStats {
     std::vector<SearchedDir> searched;
     // Models with tokens and no price, across every row, not only the open period.
     std::vector<std::string> unpriced_models;
+    // The latest Codex weekly-limit snapshot across all Codex logs, if any log has one.
+    std::optional<LimitSnapshot> codex_weekly;
 };
 
 std::vector<std::string> collect_unpriced_models(const std::vector<UsageRecord>& records, const PriceTable& prices);

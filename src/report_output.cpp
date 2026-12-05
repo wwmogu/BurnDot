@@ -329,6 +329,33 @@ void write_bucket_text(std::string& out, std::string_view language, const char* 
 
 }  // namespace
 
+std::string duration_text(std::int64_t ms, std::string_view language) {
+    const bool zh = language == "zh";
+    const std::int64_t minutes = ms > 0 ? ms / 60000 : 0;
+    if (minutes < 1) return zh ? "不到1分钟" : "<1m";
+    const std::int64_t days = minutes / (24 * 60);
+    const std::int64_t hours = minutes / 60 % 24;
+    const std::int64_t mins = minutes % 60;
+    auto n = [](std::int64_t value) { return std::to_string(value); };
+    if (days > 0) return zh ? n(days) + "天" + n(hours) + "小时" : n(days) + "d " + n(hours) + "h";
+    if (hours > 0) return zh ? n(hours) + "小时" + n(mins) + "分钟" : n(hours) + "h " + n(mins) + "m";
+    return zh ? n(mins) + "分钟" : n(mins) + "m";
+}
+
+std::string weekly_limit_text(const LimitSnapshot& limit, std::int64_t now_ms, std::string_view language) {
+    auto fill = [](std::string text, std::string_view key, const std::string& value) {
+        if (const auto at = text.find(key); at != std::string::npos) text.replace(at, key.size(), value);
+        return text;
+    };
+    if (limit.resets_at_ms > 0 && limit.resets_at_ms <= now_ms) return tr(language, "weeklyLimitReset");
+    const std::string percent = std::to_string(static_cast<int>(std::lround(limit.used_percent)));
+    std::string text = tr(language, limit.resets_at_ms > 0 ? "weeklyLimit" : "weeklyLimitNoReset");
+    text = fill(std::move(text), "{pct}", percent);
+    if (limit.resets_at_ms > 0)
+        text = fill(std::move(text), "{in}", duration_text(limit.resets_at_ms - now_ms, language));
+    return fill(std::move(text), "{age}", duration_text(now_ms - limit.observed_ms, language));
+}
+
 std::string report_to_json(const Report& report, const Summary* summary, const ReportOptions& options) {
     std::string text;
     text.reserve(1024);
@@ -375,6 +402,23 @@ std::string report_to_json(const Report& report, const Summary* summary, const R
             json.end('}');
         }
         json.end(']');
+        if (const auto& limit = summary->codex_weekly) {
+            json.key("codexWeeklyLimit");
+            json.begin('{');
+            json.key("usedPercent");
+            json.number(limit->used_percent);
+            json.key("windowMinutes");
+            json.integer(limit->window_minutes);
+            if (limit->resets_at_ms > 0) {
+                json.key("resetsAt");
+                json.str(format_rfc3339_utc(limit->resets_at_ms));
+                json.key("resetSinceObserved");
+                json.boolean(limit->resets_at_ms <= summary->now_ms);
+            }
+            json.key("observedAt");
+            json.str(format_rfc3339_utc(limit->observed_ms));
+            json.end('}');
+        }
         json.end('}');
     }
     json.key("notes");
@@ -453,6 +497,13 @@ std::string report_to_text(const Summary& summary, const Report& report, std::st
             if (i) out += ", ";
             out += summary.unpriced_models[i];
         }
+        out += "\n";
+    }
+    if (summary.codex_weekly) {
+        out += "\n";
+        out += tr(language, "codex");
+        out += " ";
+        out += weekly_limit_text(*summary.codex_weekly, summary.now_ms, language);
         out += "\n";
     }
     for (const auto& note : summary.notes) {

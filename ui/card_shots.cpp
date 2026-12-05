@@ -15,8 +15,8 @@
 // Card and ball scenes: many-rows (the cost face), no-usage, empty (no logs), loading (first scan),
 // failed, row-expanded (Claude's row open), inactive (two sources without usage, folded),
 // inactive-open (the same, listed), more-period (Last 30 days picked from More),
-// tiny-share (a source under 1%), unpriced (a model without a price, and skipped logs), long
-// (the longest labels and notices, DeepSeek expanded and the inactive sources listed) and compact (a
+// tiny-share (a source under 1%), unpriced (a model without a price, skipped logs and the Codex weekly
+// limit), long (the longest labels and notices, DeepSeek expanded and the inactive sources listed) and compact (a
 // short screen: the rows scroll), stable-today and stable-empty-today (Today keeping this week's height).
 // Each card keeps its unexpanded height, as the app does, so an open row scrolls the rows.
 // inactive-open draws the keyboard focus ring on the
@@ -54,6 +54,7 @@
 #include "burndot/source.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -268,6 +269,17 @@ std::vector<Scene> scenes() {
         skipped.kind = burndot::WarningKind::Skipped;
         skipped.message = "example";
         for (int i = 0; i < 4; ++i) unpriced_card.input.warnings.push_back(skipped);
+        // The Codex weekly limit (#230), relative to now because the row writes the countdown at paint time:
+        // "41% used, resets in 2d 5h, as of 3h 0m ago".
+        const std::int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                     std::chrono::system_clock::now().time_since_epoch())
+                                     .count();
+        burndot::LimitSnapshot weekly;
+        weekly.observed_ms = now - 3 * 3600000LL - 30000;
+        weekly.used_percent = 41;
+        weekly.window_minutes = 10080;
+        weekly.resets_at_ms = now + (2 * 24 + 5) * 3600000LL + 30000;
+        unpriced_card.input.scan.codex_weekly = weekly;
     }
     unpriced_card.chart = true;
     unpriced_card.expanded = 1;
