@@ -66,6 +66,21 @@ struct Warning {
 
 enum class SourceStatus { NoHome, FolderMissing, NoLogs, Ok };
 
+// One usage-limit window as an agent logged it, e.g. Codex's weekly limit. It is only as fresh as the
+// log line it came from: observed_ms is that line's time, not the time of the scan.
+struct LimitSnapshot {
+    std::int64_t observed_ms = 0;
+    double used_percent = 0;
+    std::int64_t window_minutes = 0;
+    // When the window starts over. 0 when the log did not say.
+    std::int64_t resets_at_ms = 0;
+};
+
+// True when `candidate` was logged later than `current` (or there is no current one).
+inline bool newer_limit(const std::optional<LimitSnapshot>& current, const LimitSnapshot& candidate) {
+    return !current || candidate.observed_ms >= current->observed_ms;
+}
+
 struct ParseResult {
     std::vector<UsageRecord> records;
     std::vector<Warning> warnings;
@@ -74,6 +89,8 @@ struct ParseResult {
     // The file could not be read or decompressed, so nothing was parsed. The result says nothing
     // about the file's contents and must not be cached as if the file had been read.
     bool unread = false;
+    // Codex: the latest weekly-limit snapshot in this log, if any.
+    std::optional<LimitSnapshot> weekly_limit;
 };
 
 }  // namespace burndot

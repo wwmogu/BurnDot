@@ -227,6 +227,10 @@ const Line kLines[] = {
     {"noPrice", "no price", "无价格"},
     {"partialTag", "partial", "不完整"},
     {"moreModels", "+{n} more", "另有 {n} 个"},
+    {"weeklyLimit", "Weekly limit {pct}% used · resets in {in} · as of {age} ago",
+     "周限额已用 {pct}% · {in}后重置 · {age}前的数据"},
+    {"weeklyLimitNoReset", "Weekly limit {pct}% used · as of {age} ago", "周限额已用 {pct}% · {age}前的数据"},
+    {"weeklyLimitReset", "Weekly limit has reset since the last Codex run", "上次运行 Codex 后周限额已重置"},
     {"costLogged", "Cost as logged by the agent.", "费用取自代理记录的金额。"},
     {"costEstimated", "Cost estimated from the price table.", "费用按价格表估算。"},
     {"costMixed", "Cost partly as logged, partly estimated from the price table.", "费用部分取自记录，部分按价格表估算。"},
@@ -330,7 +334,8 @@ std::span<const char* const> panel_string_ids() {
         "chart",        "input",           "output",          "cacheRead",       "cacheWrite",   "footer",
         "unpriced",     "tokenShare",      "inactiveCount",   "refreshing",   "updated",
         "paceAbove",    "paceNear",        "paceBelow",       "attnUnpricedOne", "attnUnpriced", "attnPartial",
-        "dragHandle",   "partialLogsOne",  "skippedCountOne", "unpricedCountOne"};
+        "dragHandle",   "partialLogsOne",  "skippedCountOne", "unpricedCountOne",
+        "weeklyLimit",  "weeklyLimitNoReset", "weeklyLimitReset"};
     return ids;
 }
 

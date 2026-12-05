@@ -15,8 +15,9 @@
 // Card and ball scenes: many-rows (the cost face), no-usage, empty (no logs), loading (first scan),
 // failed, row-expanded (Claude's row open), inactive (two sources without usage, folded),
 // inactive-open (the same, listed), more-period (Last 30 days picked from More),
-// tiny-share (a source under 1%), unpriced (a model without a price, and skipped logs), long
-// (the longest labels and notices, DeepSeek expanded and the inactive sources listed) and compact (a
+// tiny-share (a source under 1%), unpriced (a model without a price, and skipped logs), weekly-limit
+// (only Codex, open, with its weekly limit), long (the longest labels and notices, DeepSeek expanded and
+// the inactive sources listed) and compact (a
 // short screen: the rows scroll), stable-today and stable-empty-today (Today keeping this week's height).
 // Each card keeps its unexpanded height, as the app does, so an open row scrolls the rows.
 // inactive-open draws the keyboard focus ring on the
@@ -54,6 +55,7 @@
 #include "burndot/source.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -273,6 +275,29 @@ std::vector<Scene> scenes() {
     unpriced_card.expanded = 1;
     out.push_back(unpriced_card);
 
+    // Only Codex has usage, its row is open and shows the weekly limit (#230). The card keeps the height of
+    // many-rows, so the open row fits without scrolling. The row writes the countdown at paint time, so the
+    // snapshot is set relative to now: "41% used, resets in 2d 5h, as of 3h 0m ago".
+    Scene weekly_card{"weekly-limit", base};
+    {
+        weekly_card.input.viewed = bucket({agent(Source::Codex, {{"gpt-5-codex", 9'750'000}}, 0.9)});
+        weekly_card.input.today = many.input.today;
+        weekly_card.input.week = weekly_card.input.viewed;
+        const std::int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                     std::chrono::system_clock::now().time_since_epoch())
+                                     .count();
+        burndot::LimitSnapshot weekly;
+        weekly.observed_ms = now - 3 * 3600000LL - 30000;
+        weekly.used_percent = 41;
+        weekly.window_minutes = 10080;
+        weekly.resets_at_ms = now + (2 * 24 + 5) * 3600000LL + 30000;
+        weekly_card.input.scan.codex_weekly = weekly;
+    }
+    weekly_card.chart = true;
+    weekly_card.expanded = 1;
+    weekly_card.height_of = "many-rows";
+    out.push_back(weekly_card);
+
     // Everything long at once: a custom range, Logged only, a partial log, an unpriced model, DeepSeek
     // open with more models than fit, and the inactive sources listed.
     Scene long_card{"long", base};
@@ -434,7 +459,7 @@ std::vector<burndot::DayPoint> recent_days(bool usage) {
 // the inactive list open, the More period with its hover and focus rings, scrolling rows
 // with their scroll bar, and the header's icon buttons with their hover and focus rings.
 bool review_scene(std::string_view name) {
-    for (const char* review : {"many-rows", "row-expanded", "unpriced", "long", "inactive-open",
+    for (const char* review : {"many-rows", "row-expanded", "unpriced", "weekly-limit", "long", "inactive-open",
                                "periods-month-more", "compact-hover-focus", "header-hover-focus"})
         if (name == review) return true;
     return false;
@@ -463,6 +488,7 @@ constexpr ExtraScaleScene kExtraScaleScenes[] = {
     {"docked-right",        false, true,  false},
     {"attention",           false, true,  false},
     {"unpriced",            true,  false, true},
+    {"weekly-limit",        true,  false, true},
     {"row-expanded",        true,  false, false},
     {"rows-hover-focus",    true,  false, false},
     {"compact-hover-focus", true,  false, true},

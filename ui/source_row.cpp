@@ -6,7 +6,10 @@
 #include "burndot/i18n.hpp"
 #include "burndot/panel_layout.hpp"
 #include "burndot/record.hpp"
+#include "burndot/report.hpp"
 #include "burndot/source.hpp"
+
+#include <chrono>
 
 namespace ui {
 namespace {
@@ -123,11 +126,11 @@ void paint_row(Canvas& c, IDWriteFactory* factory, RowFonts font, const burndot:
     }
     y += 14;
     // Keep all model lines inside the fixed expansion allocated by panel_layout.
-    const int count = static_cast<int>(row.models.size()) + (row.more_models > 0 ? 1 : 0) + (row.cost_line ? 1 : 0);
+    const int count = static_cast<int>(row.models.size()) + (row.more_models > 0 ? 1 : 0) + (row.cost_line ? 1 : 0) +
+                      (row.weekly_limit ? 1 : 0);
     const float step = std::min(14.f, (r.bottom - y) / static_cast<float>(std::max(1, count)));
     for (const auto& model : row.models) {
-        auto label =
-            widen(model.name + "  " + burndot::compact_count(model.tokens) + "  " + money_short(model.cost));
+        auto label = widen(model.name + "  " + burndot::compact_count(model.tokens) + "  " + money_short(model.cost));
         if (model.no_price || model.estimate) label += L"  " + tr(model.no_price ? "noPrice" : "est");
         c.text(label, font.tag, {left, y, right, y + step}, Role::Ink);
         y += step;
@@ -139,6 +142,16 @@ void paint_row(Canvas& c, IDWriteFactory* factory, RowFonts font, const burndot:
         c.text(label, font.tag, {left, y, right, y + step}, Role::InkMuted);
         y += step;
     }
-    if (row.cost_line) c.text(tr(row.cost_line), font.tag, {left, y, right, r.bottom}, Role::InkMuted);
+    if (row.cost_line) {
+        c.text(tr(row.cost_line), font.tag, {left, y, right, row.weekly_limit ? y + step : r.bottom}, Role::InkMuted);
+        y += step;
+    }
+    if (row.weekly_limit) {
+        const auto now =
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+                .count();
+        c.text(widen(burndot::weekly_limit_text(*row.weekly_limit, now, lang)), font.tag, {left, y, right, y + step},
+               Role::InkMuted);
+    }
 }
 }  // namespace ui

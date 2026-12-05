@@ -11,6 +11,7 @@
 #include "burndot/scan.hpp"
 #include "burndot/source.hpp"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -54,6 +55,9 @@ struct PanelModelRow {
     // The expanded row's line on where its cost comes from (a string id), or null for none: logged by the
     // agent, estimated from the price table, both, or DeepSeek's peak/off-peak table.
     const char* cost_line = nullptr;
+    // Codex: the latest weekly-limit snapshot from its logs, for a line in the expanded view. The window
+    // layer writes it with weekly_limit_text at paint time, so the countdown is current.
+    std::optional<LimitSnapshot> weekly_limit;
 };
 
 struct PanelModel {

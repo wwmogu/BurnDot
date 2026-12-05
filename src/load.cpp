@@ -16,6 +16,7 @@
 #include <fstream>
 #include <iterator>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <unordered_map>
 
@@ -28,7 +29,8 @@ struct ScanCancelled {};
 constexpr int kCacheSchema = 1;
 // 7: earlier caches could store a log whose read failed as a read file with no rows.
 // 8: cached warnings carry their kind ({"message", "kind"}) instead of a bare message.
-constexpr int kParserVersion = 8;
+// 9: Codex files carry their latest weekly-limit snapshot ("weekly").
+constexpr int kParserVersion = 9;
 
 constexpr std::pair<WarningKind, const char*> kWarningKindNames[] = {
     {WarningKind::Skipped, "skipped"}, {WarningKind::Partial, "partial"}, {WarningKind::Failed, "failed"},
@@ -102,11 +104,34 @@ UsageRecord record_from_json(yyjson_val* object) {
     return record;
 }
 
+yyjson_mut_val* limit_json(yyjson_mut_doc* doc, const LimitSnapshot& limit) {
+    yyjson_mut_val* object = yyjson_mut_obj(doc);
+    yyjson_mut_obj_add_sint(doc, object, "seen", limit.observed_ms);
+    yyjson_mut_obj_add_real(doc, object, "used", limit.used_percent);
+    yyjson_mut_obj_add_sint(doc, object, "minutes", limit.window_minutes);
+    yyjson_mut_obj_add_sint(doc, object, "resets", limit.resets_at_ms);
+    return object;
+}
+
+std::optional<LimitSnapshot> limit_from_json(yyjson_val* object) {
+    if (!object || !yyjson_is_obj(object)) return std::nullopt;
+    const auto seen = jint_key(object, "seen");
+    const auto used = jreal_key(object, "used");
+    if (!seen || !used) return std::nullopt;
+    LimitSnapshot limit;
+    limit.observed_ms = *seen;
+    limit.used_percent = *used;
+    limit.window_minutes = nonneg(jint_key(object, "minutes"));
+    limit.resets_at_ms = nonneg(jint_key(object, "resets"));
+    return limit;
+}
+
 struct CachedFile {
     std::uintmax_t size = 0;
     std::int64_t mtime_ns = 0;
     std::vector<UsageRecord> records;
     std::vector<Warning> warnings;
+    std::optional<LimitSnapshot> weekly_limit;
 };
 
 struct Cache {
@@ -161,6 +186,7 @@ struct Cache {
                     cached.records.push_back(std::move(parsed));
                 }
             }
+            cached.weekly_limit = limit_from_json(jobj(item, "weekly"));
             files.emplace(path, std::move(cached));
         }
     }
@@ -180,6 +206,7 @@ struct Cache {
         enum class Kind { Full, Hit, Tail } kind = Kind::Full;
         std::vector<UsageRecord> records;
         std::vector<Warning> warnings;
+        std::optional<LimitSnapshot> weekly_limit;
         std::uintmax_t offset = 0;
     };
 
@@ -195,16 +222,19 @@ struct Cache {
         if (use == CacheUse::Tail) prepared.offset = it->second.size;
         prepared.records = it->second.records;
         prepared.warnings = it->second.warnings;
+        prepared.weekly_limit = it->second.weekly_limit;
         return prepared;
     }
 
-    void put(const LogFile& log, const std::vector<UsageRecord>& records, const std::vector<Warning>& warnings) {
+    void put(const LogFile& log, const std::vector<UsageRecord>& records, const std::vector<Warning>& warnings,
+             const std::optional<LimitSnapshot>& weekly_limit) {
         if (!enabled || !write) return;
         CachedFile cached;
         cached.size = log.size;
         cached.mtime_ns = log.mtime_ns;
         cached.records = records;
         cached.warnings = warnings;
+        cached.weekly_limit = weekly_limit;
         files[path_to_utf8(log.path)] = std::move(cached);
         dirty = true;
     }
@@ -240,6 +270,7 @@ struct Cache {
             yyjson_mut_val* records = yyjson_mut_arr(doc);
             for (const auto& record : cached.records) yyjson_mut_arr_add_val(records, record_json(doc, record));
             yyjson_mut_obj_add_val(doc, item, "records", records);
+            if (cached.weekly_limit) yyjson_mut_obj_add_val(doc, item, "weekly", limit_json(doc, *cached.weekly_limit));
             yyjson_mut_arr_add_val(list, item);
         }
         size_t length = 0;
@@ -315,6 +346,7 @@ LoadOutput load_usage(const LoadOptions& options) {
         struct Piece {
             std::vector<UsageRecord> records;
             std::vector<Warning> warnings;
+            std::optional<LimitSnapshot> weekly_limit;
             bool tail_ok = false;
             // The read failed; keep the warning for this scan but never cache the file as read.
             bool unread = false;
@@ -349,6 +381,7 @@ LoadOutput load_usage(const LoadOptions& options) {
                 if (prepared.kind == Cache::Prepared::Kind::Hit) {
                     pieces[static_cast<std::size_t>(index)].records = std::move(prepared.records);
                     pieces[static_cast<std::size_t>(index)].warnings = std::move(prepared.warnings);
+                    pieces[static_cast<std::size_t>(index)].weekly_limit = prepared.weekly_limit;
                     bump(file.source);
                     continue;
                 }
@@ -388,6 +421,7 @@ LoadOutput load_usage(const LoadOptions& options) {
                             piece.unread = parsed.unread;
                             piece.records = std::move(parsed.records);
                             piece.warnings = std::move(parsed.warnings);
+                            piece.weekly_limit = parsed.weekly_limit;
                         } catch (const std::exception& ex) {
                             Warning warning = exception_warning(ex, WarningKind::Failed);
                             warning.path = path_to_utf8(file.path);
@@ -415,12 +449,14 @@ LoadOutput load_usage(const LoadOptions& options) {
                         warnings.insert(warnings.end(), piece.warnings.begin(), piece.warnings.end());
                         piece.records = combined;
                         piece.warnings = warnings;
+                        // A snapshot in the new tail is newer than the cached one.
+                        if (!piece.weekly_limit) piece.weekly_limit = prepared.weekly_limit;
                     }
                 }
                 // An unread file is not stored. A cached entry from an earlier good read stays, so the
                 // next scan retries this file instead of trusting an empty result or tail-reading from it.
                 if (piece.unread) continue;
-                cache.put(file, piece.records, piece.warnings);
+                cache.put(file, piece.records, piece.warnings, piece.weekly_limit);
             }
         };
 
@@ -430,6 +466,8 @@ LoadOutput load_usage(const LoadOptions& options) {
                 Piece& piece = pieces[static_cast<std::size_t>(index)];
                 raw[slot].insert(raw[slot].end(), std::make_move_iterator(piece.records.begin()),
                                  std::make_move_iterator(piece.records.end()));
+                if (piece.weekly_limit && newer_limit(output.scan.codex_weekly, *piece.weekly_limit))
+                    output.scan.codex_weekly = piece.weekly_limit;
                 for (auto& warning : piece.warnings) {
                     if (!warning.source_set) {
                         warning.source = discovered.files[static_cast<std::size_t>(index)].source;

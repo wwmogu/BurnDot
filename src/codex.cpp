@@ -6,6 +6,9 @@
 #include "json_util.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <optional>
+#include <string_view>
 #include <initializer_list>
 #include <unordered_map>
 #include <unordered_set>
@@ -145,6 +148,58 @@ yyjson_val* usage_payload(yyjson_val* payload) {
     return nullptr;
 }
 
+// Codex token_count events carry `rate_limits` with a `primary` and a `secondary` window, each with
+// used_percent, window_minutes and resets_at (Unix seconds); older versions wrote resets_in_seconds.
+// The weekly window is the one whose window_minutes is a week; a window that does not say its length
+// counts as weekly only when it is the secondary one, which Codex uses for the weekly limit.
+constexpr std::int64_t kWeekMinutes = 7 * 24 * 60;
+
+std::optional<std::int64_t> int_either(yyjson_val* object, const char* snake, const char* camel) {
+    auto value = jint_key(object, snake);
+    if (!value) value = jint_key(object, camel);
+    return value;
+}
+
+std::optional<LimitSnapshot> read_weekly_limit(yyjson_val* payload, std::int64_t observed_ms) {
+    yyjson_val* limits = nullptr;
+    for (yyjson_val* holder : {payload, jobj(payload, "info")}) {
+        if (!holder || !yyjson_is_obj(holder)) continue;
+        limits = jobj(holder, "rate_limits");
+        if (!limits) limits = jobj(holder, "rateLimits");
+        if (limits && yyjson_is_obj(limits)) break;
+        limits = nullptr;
+    }
+    if (!limits) return std::nullopt;
+    std::optional<LimitSnapshot> found;
+    for (const char* name : {"primary", "secondary"}) {
+        yyjson_val* window = jobj(limits, name);
+        if (!window || !yyjson_is_obj(window)) continue;
+        const auto minutes = int_either(window, "window_minutes", "windowMinutes");
+        const bool secondary = std::string_view(name) == "secondary";
+        if (minutes ? *minutes != kWeekMinutes : !secondary) continue;
+        auto used = jreal_key(window, "used_percent");
+        if (!used) used = jreal_key(window, "usedPercent");
+        if (!used || !std::isfinite(*used)) continue;
+        LimitSnapshot limit;
+        limit.observed_ms = observed_ms;
+        limit.used_percent = std::clamp(*used, 0.0, 100.0);
+        limit.window_minutes = kWeekMinutes;
+        // Seconds, as Codex writes it; a value too large for seconds is taken as milliseconds.
+        constexpr std::int64_t kLargestSeconds = 100000000000;  // year 5138
+        if (const auto at = int_either(window, "resets_at", "resetsAt"); at && *at > 0) {
+            limit.resets_at_ms = *at < kLargestSeconds ? *at * 1000 : *at;
+        } else if (const char* text = first_string(window, {"resets_at", "resetsAt"})) {
+            std::int64_t ms = 0;
+            if (parse_timestamp_ms(text, ms) && ms > 0) limit.resets_at_ms = ms;
+        } else if (const auto in = int_either(window, "resets_in_seconds", "resetsInSeconds");
+                   in && *in >= 0 && *in < kLargestSeconds) {
+            limit.resets_at_ms = observed_ms + *in * 1000;
+        }
+        found = limit;
+    }
+    return found;
+}
+
 }  // namespace
 
 std::vector<UsageRecord> dedup_codex(std::vector<UsageRecord> records, std::vector<Warning>& warnings) {
@@ -266,6 +321,10 @@ struct CodexParser::State {
     int bad_lines = 0;
     std::vector<std::string> seen_fingerprints;
     std::vector<UsageRecord> pending;
+    // Weekly-limit snapshots before and after the first task_started. A rollout that starts from another
+    // thread can begin with a copy of that thread's last token_count, so a later snapshot is preferred.
+    std::optional<LimitSnapshot> limit_before_task;
+    std::optional<LimitSnapshot> limit_after_task;
 
     void remember(UsageRecord record, bool collapse_same_tokens) {
         if (classified_tokens(record) == 0 && record.unexplained_tokens == 0) return;
@@ -363,6 +422,13 @@ struct CodexParser::State {
         const bool turn_completed = type_text == "turn.completed" || type_text == "turn_completed";
         if (!token_count && !turn_completed && !compaction) return;
 
+        if (token_count && have_time) {
+            if (auto limit = read_weekly_limit(payload, timestamp_ms)) {
+                auto& slot = saw_task ? limit_after_task : limit_before_task;
+                if (newer_limit(slot, *limit)) slot = *limit;
+            }
+        }
+
         yyjson_val* usage = token_count || compaction ? usage_payload(payload) : jobj(root, "usage");
         if (!usage && compaction) usage = usage_payload(root);
         RawUsage raw = read_usage(usage);
@@ -407,6 +473,7 @@ struct CodexParser::State {
         // rows written before it are dropped. Logs from versions without task_started events are kept as they are.
         if (saw_task && seed_rows > 0)
             pending.erase(pending.begin(), pending.begin() + static_cast<std::ptrdiff_t>(seed_rows));
+        result.weekly_limit = limit_after_task ? limit_after_task : limit_before_task;
         for (auto& record : pending) {
             record.session_id = session_id;
             record.parent_session_id = parent_id;

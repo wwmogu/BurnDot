@@ -420,6 +420,7 @@ Report build_report(const std::vector<UsageRecord>& records, const PriceTable& p
 Summary summarize_current(const std::vector<UsageRecord>& records, const PriceTable& prices,
                           const ReportOptions& options, std::int64_t now_ms) {
     Summary summary;
+    summary.now_ms = now_ms;
     PaceAcc pace;
     pace.history = &summary.pace;
     pace.now_ms = now_ms;

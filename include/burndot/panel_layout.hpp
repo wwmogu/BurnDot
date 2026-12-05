@@ -76,10 +76,11 @@ inline RowColumns row_columns(int row_width) {
 }
 
 // The extra height an expanded row takes: a 14 DIP line for input, output and cache, one per model
-// line (at most three, then "+N more"), one for the DeepSeek estimate note, and 8 DIPs of air.
+// line (at most three, then "+N more"), one for the cost note, one for the Codex weekly limit, and 8 DIPs
+// of air.
 inline int row_expansion_height(const PanelModelRow& row) {
-    const int lines =
-        1 + static_cast<int>(row.models.size()) + (row.more_models > 0 ? 1 : 0) + (row.cost_line ? 1 : 0);
+    const int lines = 1 + static_cast<int>(row.models.size()) + (row.more_models > 0 ? 1 : 0) +
+                      (row.cost_line ? 1 : 0) + (row.weekly_limit ? 1 : 0);
     return 8 + 14 * lines;
 }
 

@@ -119,6 +119,11 @@ struct Summary {
     std::vector<std::string> unpriced_models;
     std::vector<std::string> notes;
     std::string error;
+    // The "now" this summary was built for.
+    std::int64_t now_ms = 0;
+    // The latest Codex weekly-limit snapshot (ScanStats::codex_weekly), set by the caller. Written to the
+    // text output and, in the summary object, to the JSON output.
+    std::optional<LimitSnapshot> codex_weekly;
 };
 
 enum class PanelPeriod { Today, ThisWeek, ThisMonth, Yesterday, Last7, Last30, ThisYear, All, Custom };
@@ -205,5 +210,14 @@ SummaryBucket summarize_span(const std::vector<PeriodRow>& daily, DateSpan span)
 // schemaVersion 1. section controls which period arrays are emitted.
 std::string report_to_json(const Report& report, const Summary* summary, const ReportOptions& options);
 std::string report_to_text(const Summary& summary, const Report& report, std::string_view language);
+
+// A span of time as the card and the text output write it: "2d 5h", "5h 12m", "12m", "<1m" (Chinese:
+// "2天5小时" and so on). Negative spans read as zero.
+std::string duration_text(std::int64_t ms, std::string_view language);
+
+// One line on a logged weekly limit as it stands at now_ms: the percent used, the time left until it
+// resets, and how old the snapshot is. When the reset time has passed since the snapshot, the old
+// percent no longer holds, so the line says the limit has reset instead.
+std::string weekly_limit_text(const LimitSnapshot& limit, std::int64_t now_ms, std::string_view language);
 
 }  // namespace burndot
