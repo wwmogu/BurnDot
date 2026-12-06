@@ -45,6 +45,7 @@ body:
         - Kilo
         - ZCode
         - OpenClaw
+        - oh-my-pi
         - Not source specific
   - type: textarea
     id: what

@@ -196,6 +196,14 @@ OpenClaw
   Searched <HOME>/.moldbot  (missing)  files 0
   status ok
 
+oh-my-pi
+  files 1  not opened 0  recent 1  older 0  bytes 468
+  discover <time> ms  parse <time> ms
+  rows 2  tokens 890
+  latest 2026-12-01T13:00:02.000Z
+  Searched <HOME>/.omp/agent/sessions  exists  files 1
+  status ok
+
 Unpriced models
   acme-unpriced
   glm-4.6

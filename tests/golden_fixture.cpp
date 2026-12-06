@@ -230,6 +230,18 @@ static void write_golden_fixture(const std::filesystem::path& home) {
                      R"("usage":{"input":300,"output":50,"cacheRead":200,"cacheWrite":0,"totalTokens":550,)"
                      R"("cost":{"total":0.002}}}})"
                      "\n");
+
+    // oh-my-pi also starts off in the window: a session with one assistant turn and one side-model call.
+    test::write_file(home / ".omp/agent/sessions/--home-alice-acme--/2026-12-01_ses_alice.jsonl",
+                     R"({"type":"session","id":"ses_alice","cwd":"/home/alice/acme"})"
+                     "\n"
+                     R"({"type":"message","id":"o1","timestamp":"2026-12-01T13:00:00.000Z","message":{"role":"assistant",)"
+                     R"("model":"claude-sonnet-4-5","usage":{"input":120,"output":80,"cacheRead":600,"cacheWrite":40,)"
+                     R"("totalTokens":840,"cost":{"total":0.0042}}}})"
+                     "\n"
+                     R"({"type":"model_usage","id":"o2","timestamp":"2026-12-01T13:00:02.000Z","model":"gpt-5-mini",)"
+                     R"("usage":{"input":40,"output":10,"cacheRead":0,"cacheWrite":0,"totalTokens":50}})"
+                     "\n");
 }
 
 int main(int argc, char** argv) {

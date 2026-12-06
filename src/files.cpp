@@ -1476,6 +1476,67 @@ void discover_openclaw_logs(SourceDiscovery& d) {
     }
 }
 
+// oh-my-pi (omp) keeps session transcripts in <config>/agent/sessions/<project>/, named profiles in
+// <config>/profiles/<name>/agent/sessions/, and after `omp config init-xdg` in $XDG_DATA_HOME/omp/sessions/
+// (and profiles/<name>/sessions/). <config> is ~/.omp, or the home folder plus PI_CONFIG_DIR. Subagent
+// transcripts sit one level deeper. Only .jsonl files under those folders are listed, never omp's settings,
+// auth or blobs, and not the copies in `omp gc --compress` scratch folders.
+void discover_omp_logs(SourceDiscovery& d) {
+    std::vector<std::filesystem::path> roots = d.options.roots_of(Source::Omp);
+    if (roots.empty() && !d.options.home.empty()) {
+        std::string name = trim_copy(d.options.env_of(Source::Omp, 0));
+        // omp joins the name to the home folder even when it starts with a separator.
+        while (!name.empty() && (name.front() == '/' || name.front() == '\\')) name.erase(0, 1);
+        if (blank_text(name)) name = ".omp";
+        const std::filesystem::path config = d.options.home / path_from_utf8(name);
+        std::vector<std::pair<std::filesystem::path, std::filesystem::path>> bases = {{config, "agent/sessions"}};
+        const std::string xdg = trim_copy(d.options.env_of(Source::Omp, 1));
+        if (!blank_text(xdg)) bases.push_back({expand_user(xdg, d.options.home) / "omp", "sessions"});
+        for (const auto& [base, sessions] : bases) {
+            roots.push_back(base / sessions);
+            std::vector<std::filesystem::path> profiles;
+            std::error_code error;
+            const auto options = std::filesystem::directory_options::skip_permission_denied;
+            if (plain_directory(base / "profiles")) {
+                for (std::filesystem::directory_iterator it(base / "profiles", options, error), end; it != end;
+                     it.increment(error)) {
+                    if (error) break;
+                    if (plain_directory(it->path())) profiles.push_back(it->path() / sessions);
+                }
+            }
+            std::sort(profiles.begin(), profiles.end());
+            roots.insert(roots.end(), profiles.begin(), profiles.end());
+        }
+    }
+    const int slot = static_cast<int>(Source::Omp);
+    for (const auto& root : roots) {
+        const int before = static_cast<int>(d.result.files.size());
+        tick_walk(d.tick);
+        if (!plain_directory(root)) {
+            d.searched(root, before);
+            continue;
+        }
+        const std::size_t first = d.result.files.size();
+        d.result.not_opened[slot] += walk_files(root, Source::Omp, d.result.files, d.result.warnings, d.tick);
+        std::size_t kept = first;
+        for (std::size_t i = first; i < d.result.files.size(); ++i) {
+            LogFile& file = d.result.files[i];
+            const std::filesystem::path relative = file.path.lexically_relative(root);
+            bool scratch = false;
+            for (const auto& part : relative) {
+                if (path_to_utf8(part).starts_with(".omp-gc-compress-")) scratch = true;
+            }
+            if (scratch) continue;
+            // The project folder; the parser prefers the last folder of the session header's cwd.
+            if (std::distance(relative.begin(), relative.end()) > 1) file.project = path_to_utf8(*relative.begin());
+            if (kept != i) d.result.files[kept] = std::move(file);
+            ++kept;
+        }
+        d.result.files.resize(kept);
+        d.searched(root, before);
+    }
+}
+
 SourceDiscoverFn discover_function(Source source) {
     switch (source) {
         case Source::Claude:
@@ -1518,6 +1579,8 @@ SourceDiscoverFn discover_function(Source source) {
             return discover_zcode_logs;
         case Source::OpenClaw:
             return discover_openclaw_logs;
+        case Source::Omp:
+            return discover_omp_logs;
     }
     return nullptr;
 }

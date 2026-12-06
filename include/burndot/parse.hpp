@@ -79,6 +79,9 @@ ParseResult read_zcode_database(SqliteSource& db, const LogFile& file, std::stri
 ParseResult parse_openclaw_jsonl(std::string_view text, std::string session_id, std::string path,
                                  std::int64_t fallback_ms);
 ParseResult read_openclaw_database(SqliteSource& db, const LogFile& file, std::string path);
+// oh-my-pi (omp), a Pi fork: assistant messages and model_usage entries of a session transcript. project is
+// the folder name, replaced by the last folder of the header's cwd when it has one.
+ParseResult parse_omp_jsonl(std::string_view text, std::string project, std::string path, std::int64_t fallback_ms);
 std::vector<UsageRecord> dedup_pi(std::vector<UsageRecord> records);
 // Same dedup key: keep the copy with more billable tokens, then more output tokens.
 std::vector<UsageRecord> dedup_dsh(std::vector<UsageRecord> records);
@@ -116,6 +119,8 @@ std::vector<UsageRecord> dedup_kilo(std::vector<UsageRecord> records);
 std::vector<UsageRecord> dedup_zcode(std::vector<UsageRecord> records);
 // A database event wins over the copy of it that a migration left in a JSONL transcript.
 std::vector<UsageRecord> dedup_openclaw(std::vector<UsageRecord> records);
+// A fork or branch copies its parent's entries with the same id and timestamp: one row each, the costed one.
+std::vector<UsageRecord> dedup_omp(std::vector<UsageRecord> records);
 
 struct ZstdResult {
     std::string text;

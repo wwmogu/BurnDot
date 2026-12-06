@@ -133,6 +133,12 @@ const SourceSpec kSources[] = {
      },
      [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_openclaw(std::move(records)); }, false,
      false, SqliteTable{nullptr, {}, "", nullptr, read_openclaw_database}},
+    {Source::Omp, "omp", "omp", 1048576, SourceCost::Logged, "PI_CONFIG_DIR", "XDG_DATA_HOME", "",
+     [](std::string_view text, const LogFile& file, std::string path) {
+         return parse_omp_jsonl(text, file.project, std::move(path), file.mtime_unix_ms);
+     },
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_omp(std::move(records)); }, false,
+     false},
 };
 
 std::span<const SourceSpec> source_registry() { return kSources; }

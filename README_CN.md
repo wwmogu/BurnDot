@@ -42,12 +42,13 @@ BurnDot 读取各类编程 Agent 已经写在你本机上的使用日志，显�
 | Kilo CLI（默认关闭） | `KILO_DATA_DIR`（可用逗号分隔多个），否则 `XDG_DATA_HOME/kilo`，否则 `~/.local/share/kilo`（只读 `kilo.db`、`kilo-<渠道>.db` 和 `opencode-<渠道>.db`，只读方式打开） |
 | ZCode（默认关闭） | `ZCODE_HOME`（可用逗号分隔多个），否则 `~/.zcode`（只读 `cli/db/db.sqlite`，只读方式打开） |
 | OpenClaw（默认关闭） | `OPENCLAW_DIR`（可用逗号分隔多个），否则 `~/.openclaw`、`~/.clawdbot`、`~/.moltbot` 和 `~/.moldbot`（只读 `agents/*/sessions/` 与 `sessions/` 下的会话记录，以及 `agents/*/agent/openclaw-agent.sqlite`，只读方式打开） |
+| oh-my-pi（默认关闭） | `PI_CONFIG_DIR`（home 下的文件夹名，代替 `.omp`），否则 `~/.omp`：`agent/sessions/` 和每个配置档的 `profiles/*/agent/sessions/`；设了 `XDG_DATA_HOME` 时还有 `$XDG_DATA_HOME/omp/sessions/` 及其配置档（只读 `.jsonl` 会话记录，包括子代理的） |
 
 标着“默认关闭”的来源，窗口程序只有在你于“设置 → 来源”里打开后才读取；`burndot-cli` 会读取所有来源，除非你用对应的目录参数指定只读其中几个。
 
 Windows 上 `~` 指 `USERPROFILE`，Linux 上指 `HOME`。费用是估算值，可能与账单不同。没有已知价格的模型会按名字标出，不会当作免费。
 
-> BurnDot 是独立项目，与 Anthropic、OpenAI、xAI、DeepSeek、Google 以及它所读取日志的其他工具作者没有隶属、认可或赞助关系。Claude、Claude Code、Codex、Grok、Grok Build、Pi、DeepSeek、Antigravity、Gemini、GitHub Copilot、Hermes、Qwen、Kimi、Amp、Droid、Codebuff、Cline、Roo Code、Goose、OpenCode、Kilo、ZCode、OpenClaw 等名称归各自所有者，此处仅用于说明可读取哪些日志。
+> BurnDot 是独立项目，与 Anthropic、OpenAI、xAI、DeepSeek、Google 以及它所读取日志的其他工具作者没有隶属、认可或赞助关系。Claude、Claude Code、Codex、Grok、Grok Build、Pi、DeepSeek、Antigravity、Gemini、GitHub Copilot、Hermes、Qwen、Kimi、Amp、Droid、Codebuff、Cline、Roo Code、Goose、OpenCode、Kilo、ZCode、OpenClaw、oh-my-pi 等名称归各自所有者，此处仅用于说明可读取哪些日志。
 
 ## 让 AI 助手带你上手
 
@@ -165,6 +166,7 @@ cmake --build build
 - Kilo CLI：OpenCode 的分支，使用 OpenCode 的旧表，从 `kilo.db` 以同样的方式、同样的限制读取。Kilo Code 编辑器扩展现在基于 Kilo CLI 运行，会话也存在那里；旧版扩展的任务（Cline 式的任务文件夹）不读取。
 - ZCode：BurnDot 以只读方式打开 `cli/db/db.sqlite`，只读其 `model_usage` 用量记录中已完成的行（编号、开始时间、模型、提供方、令牌数）以及每个会话的工作目录（项目显示为最后一级目录名），从不读提示、内容或原始用量。它从不写数据库，也不在旁边创建文件。ZCode 的输入数包含缓存令牌，所以缓存读取和写入会从输入中扣出。ZCode 不记录费用，所以按价格表计算；GLM 模型暂不在价格表里，会标为未定价。
 - OpenClaw（原名 Clawdbot、Moltbot）：只读每个代理 `sessions/` 文件夹里的会话记录（包括 OpenClaw 保留的 `.deleted` 和 `.reset` 副本），以及 OpenClaw 2026.9 起每个代理的 `openclaw-agent.sqlite`；其中只读助手消息的令牌数、费用、模型、提供方、时间和模型切换。数据库以只读方式打开，这些字段由 SQLite 在查询里从每个事件中取出，所以消息正文不会进入 BurnDot。从不读 OpenClaw 的配置、凭据和代理工作区。被 `openclaw doctor --fix` 复制进数据库的记录行只算一次，以数据库里的为准。
+- oh-my-pi（omp）：只读会话记录，并且其中只读助手消息和旁路模型调用（`model_usage`）的令牌数、费用、模型和时间，以及会话头里的工作目录（项目显示为最后一级目录名）。没有用量字段的行在解析前就跳过，所以提示词、回复和工具输出不会被解码。从不打开 omp 的设置、登录信息和 blob 存储。子代理的用量从它自己的会话记录计入，不会再从父会话的 task 结果里重复计入。分叉、分支和 `/tan` 克隆会复制父会话的调用，每次调用只算一次，并保留记录的费用。提供方侧的编排（orchestration）令牌计入输入、输出和缓存读取。
 - Antigravity：只读纯文本对话记录，不读会话数据库，也不读旧版本加密的 `.pb` 文件。记录里没有缓存写入数，输出令牌已包含思考令牌（两者都按输出价计费，所以费用不受影响）。带思考档位的模型名（如 `gemini-3.8-flash-high`、`claude-opus-5-5-medium`）按基础模型定价。旧版 `agy` 写的记录不带令牌数，这些步骤不计入。Antigravity 多为订阅制，所以费用是同样的令牌按 Gemini API 价格计算的数。
 - 未验证：读屏软件、各种 DPI 缩放、多显示器混合 DPI、Windows 10、ARM64 等，详见英文 README。
 
