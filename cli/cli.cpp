@@ -56,18 +56,10 @@ struct Args {
     std::string price_url;
     std::string since;
     std::string until;
-    std::vector<std::filesystem::path> claude;
-    std::vector<std::filesystem::path> codex;
-    std::vector<std::filesystem::path> grok;
-    std::vector<std::filesystem::path> pi;
-    std::vector<std::filesystem::path> dsh;
-    std::vector<std::filesystem::path> antigravity;
-    bool claude_set = false;
-    bool codex_set = false;
-    bool grok_set = false;
-    bool pi_set = false;
-    bool dsh_set = false;
-    bool antigravity_set = false;
+    // Folders named with --<source key> (--claude, --codex, ...), by source index. Naming any source reads
+    // only the named ones.
+    std::vector<std::filesystem::path> roots[burndot::kSourceCount];
+    bool named[burndot::kSourceCount] = {};
     bool exclude_cn_holidays = false;
 };
 
@@ -166,6 +158,26 @@ bool take_value(int argc, char** argv, int& index, std::string& out, const char*
     return true;
 }
 
+// The source a folder flag names: "--" followed by a registry key, exactly as written there.
+const burndot::SourceSpec* source_flag(const std::string& flag) {
+    if (flag.size() < 3 || flag.compare(0, 2, "--") != 0) return nullptr;
+    for (const auto& spec : burndot::source_registry()) {
+        if (flag.compare(2, std::string::npos, spec.key) == 0) return &spec;
+    }
+    return nullptr;
+}
+
+// With no folder flag every source is read from its default folders; naming any source reads only those named.
+void apply_source_flags(const Args& args, burndot::DiscoverOptions& discover) {
+    bool any = false;
+    for (bool named : args.named) any = any || named;
+    for (const auto& spec : burndot::source_registry()) {
+        const int slot = burndot::source_index(spec.id);
+        discover.roots_of(spec.id) = args.roots[slot];
+        discover.set_loaded(spec.id, !any || args.named[slot]);
+    }
+}
+
 bool parse_date_flag(const std::string& text, int& ymd) {
     std::string digits;
     for (char c : text) {
@@ -257,36 +269,12 @@ int burndot_main(int argc, char** argv, std::optional<std::int64_t> now_ms, int 
             if (!take_value(argc, argv, i, args.data_dir, "--data-dir")) return 1;
         } else if (flag == "--price-url") {
             if (!take_value(argc, argv, i, args.price_url, "--price-url")) return 1;
-        } else if (flag == "--claude") {
+        } else if (const burndot::SourceSpec* spec = source_flag(flag)) {
             std::string path;
-            if (!take_value(argc, argv, i, path, "--claude")) return 1;
-            args.claude.push_back(burndot::path_from_utf8(path));
-            args.claude_set = true;
-        } else if (flag == "--codex") {
-            std::string path;
-            if (!take_value(argc, argv, i, path, "--codex")) return 1;
-            args.codex.push_back(burndot::path_from_utf8(path));
-            args.codex_set = true;
-        } else if (flag == "--grok") {
-            std::string path;
-            if (!take_value(argc, argv, i, path, "--grok")) return 1;
-            args.grok.push_back(burndot::path_from_utf8(path));
-            args.grok_set = true;
-        } else if (flag == "--pi") {
-            std::string path;
-            if (!take_value(argc, argv, i, path, "--pi")) return 1;
-            args.pi.push_back(burndot::path_from_utf8(path));
-            args.pi_set = true;
-        } else if (flag == "--dsh") {
-            std::string path;
-            if (!take_value(argc, argv, i, path, "--dsh")) return 1;
-            args.dsh.push_back(burndot::path_from_utf8(path));
-            args.dsh_set = true;
-        } else if (flag == "--antigravity") {
-            std::string path;
-            if (!take_value(argc, argv, i, path, "--antigravity")) return 1;
-            args.antigravity.push_back(burndot::path_from_utf8(path));
-            args.antigravity_set = true;
+            if (!take_value(argc, argv, i, path, flag.c_str())) return 1;
+            const int slot = burndot::source_index(spec->id);
+            args.roots[slot].push_back(burndot::path_from_utf8(path));
+            args.named[slot] = true;
         } else if (flag == "--exclude-cn-holidays") {
             args.exclude_cn_holidays = true;
         } else {
@@ -337,20 +325,7 @@ int burndot_main(int argc, char** argv, std::optional<std::int64_t> now_ms, int 
         load.parse_threads = parse_threads;
         load.discover.home = home_dir();
         burndot::read_source_env(load.discover, env_utf8);
-        load.discover.roots_of(burndot::Source::Claude) = args.claude;
-        load.discover.roots_of(burndot::Source::Codex) = args.codex;
-        load.discover.roots_of(burndot::Source::Grok) = args.grok;
-        load.discover.roots_of(burndot::Source::Pi) = args.pi;
-        load.discover.roots_of(burndot::Source::Dsh) = args.dsh;
-        load.discover.roots_of(burndot::Source::Antigravity) = args.antigravity;
-        const bool named_source =
-            args.claude_set || args.codex_set || args.grok_set || args.pi_set || args.dsh_set || args.antigravity_set;
-        load.discover.set_loaded(burndot::Source::Claude, !named_source || args.claude_set);
-        load.discover.set_loaded(burndot::Source::Codex, !named_source || args.codex_set);
-        load.discover.set_loaded(burndot::Source::Grok, !named_source || args.grok_set);
-        load.discover.set_loaded(burndot::Source::Pi, !named_source || args.pi_set);
-        load.discover.set_loaded(burndot::Source::Dsh, !named_source || args.dsh_set);
-        load.discover.set_loaded(burndot::Source::Antigravity, !named_source || args.antigravity_set);
+        apply_source_flags(args, load.discover);
         load.data_dir = data_dir;
         load.use_cache = !args.no_cache && !data_dir.empty();
         load.write_cache = false;
@@ -430,20 +405,7 @@ int burndot_main(int argc, char** argv, std::optional<std::int64_t> now_ms, int 
     load.parse_threads = parse_threads;
     load.discover.home = home_dir();
     burndot::read_source_env(load.discover, env_utf8);
-    load.discover.roots_of(burndot::Source::Claude) = args.claude;
-    load.discover.roots_of(burndot::Source::Codex) = args.codex;
-    load.discover.roots_of(burndot::Source::Grok) = args.grok;
-    load.discover.roots_of(burndot::Source::Pi) = args.pi;
-    load.discover.roots_of(burndot::Source::Dsh) = args.dsh;
-    load.discover.roots_of(burndot::Source::Antigravity) = args.antigravity;
-    const bool named_source =
-        args.claude_set || args.codex_set || args.grok_set || args.pi_set || args.dsh_set || args.antigravity_set;
-    load.discover.set_loaded(burndot::Source::Claude, !named_source || args.claude_set);
-    load.discover.set_loaded(burndot::Source::Codex, !named_source || args.codex_set);
-    load.discover.set_loaded(burndot::Source::Grok, !named_source || args.grok_set);
-    load.discover.set_loaded(burndot::Source::Pi, !named_source || args.pi_set);
-    load.discover.set_loaded(burndot::Source::Dsh, !named_source || args.dsh_set);
-    load.discover.set_loaded(burndot::Source::Antigravity, !named_source || args.antigravity_set);
+    apply_source_flags(args, load.discover);
     load.data_dir = data_dir;
     load.use_cache = !args.no_cache && !data_dir.empty();
 
