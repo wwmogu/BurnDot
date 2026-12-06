@@ -291,7 +291,7 @@ std::vector<Scene> scenes() {
         weekly.used_percent = 41;
         weekly.window_minutes = 10080;
         weekly.resets_at_ms = now + (2 * 24 + 5) * 3600000LL + 30000;
-        weekly_card.input.scan.codex_weekly = weekly;
+        weekly_card.input.scan.weekly_limits[burndot::source_index(burndot::Source::Codex)] = weekly;
     }
     weekly_card.chart = true;
     weekly_card.expanded = 1;

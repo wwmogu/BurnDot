@@ -63,6 +63,14 @@ Read https://raw.githubusercontent.com/wwmogu/BurnDot/main/AGENTS.md and help me
 
 **卡片：** 今天、本周、本月标签（更多：昨天、近 7 天、近 30 天、今年、全部、自定义范围）。来源行上方的“令牌占比”条和每行的百分比显示各来源所占的令牌份额。点击某个来源可展开输入、输出、缓存、主要模型，以及费用是代理记录的还是按价格表估算的；这一时段没有用量的来源归入“未使用 (N)”，点开即可列出。默认使用代理记录的费用，没有记录的才按价格表计算；“设置 → 价格 → 始终按价格表重新计算费用”则全部按价格表计算（命令行仍可用 `--mode auto|calculate|display`）。底部的“来源”打开设置的来源页，显示每个来源上次扫描的情况；原始诊断文本见 `--diagnose` 和“报告问题”。
 
+**Claude 周限额：** Claude 的日志里没有周限额，但 Claude Code 会把它交给状态栏命令。想在 Claude 这一行看到它（文本和 JSON 输出里是 `claudeWeeklyLimit`），先选好数据文件夹，再在 `~/.claude/settings.json` 里加上：
+
+```json
+{ "statusLine": { "type": "command", "command": "burndot-cli --statusline" } }
+```
+
+`burndot-cli.exe` 不在 `PATH` 里时请写完整路径。之后 Claude Code 会在输入框下方显示 `Claude 周限额已用 41% · 2天3小时后重置`，BurnDot 把百分比和重置时间存到数据文件夹的 `account-limits.json`。如果你已有自己的状态栏脚本，保留它，把它收到的输入再传给 `burndot-cli --statusline --quiet`（只保存，不输出）。需要 Pro 或 Max 套餐，且只有本机运行 Claude Code 时才会更新；在 claude.ai 或云端的用量也算进限额，但要等你下次在本机使用时才会显示出来。状态栏输入中的其他内容 BurnDot 一概不读、不存。
+
 **主题：** 小球、卡片和 BurnDot 的窗口有浅色和深色两种外观。“设置 → 主题”可选跟随系统（Windows 的应用模式，默认）、深色或浅色。“设置 → 悬浮球与外观”把每个皮肤显示为一张带小球和卡片实时缩略图的卡片，点击（或用方向键）即可立即应用。BITE 为默认；像素是暖色纸墨配色、方角；每种皮肤都有浅色和深色版本。Windows 高对比度模式下始终使用系统颜色。
 
 **自定义皮肤：** 把 `skin.json` 放进 `<数据文件夹>/skins/<名称>/`（文件夹名为 1 到 32 个字符，只能是小写 `a`-`z`、`0`-`9`、`-` 和 `_`），然后在“设置 → 悬浮球与外观”中选择它的卡片（那里的“打开皮肤文件夹”会打开该文件夹，缺少 `skins` 时先创建）。皮肤只是数据：颜色、三个尺寸和一个像素标志，不含代码、图片或网址。BurnDot 只从这个文件夹读取，且只在启动、打开设置和在设置里选择皮肤时读取；不会下载皮肤，也不会往 `skins` 里写任何东西。没通过检查的皮肤（例如文字颜色对比度不足）不会被使用：显示 BITE，并在设置里说明原因。格式见英文文档 [docs/skins.md](docs/skins.md)，[docs/examples/skins/pixel/skin.json](docs/examples/skins/pixel/skin.json) 是写成文件的像素皮肤，可以从它改起。
@@ -84,7 +92,7 @@ burndot-cli --data-dir C:\path\to\folder --update-prices
 - **没有遥测、没有统计、没有匿名 ID。** 用量不会上传。
 - **默认离线。** 价格表已嵌入程序（LiteLLM 公开价格表的子集，MIT）。
 - **唯一的网络请求**只在你主动要求时发生：`--update-prices`，或“设置 → 更新价格”。它通过 HTTPS 从 `raw.githubusercontent.com` 下载公开价格表（默认地址 `https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json`，也可用 `--price-url` 指定其他 `https` 地址）。该服务器以及网络路径上的设备能看到你的 IP 地址，以及有一个 BurnDot 客户端取了这个文件；不会发送任何用量信息。下载上限 32 MB，且会先检查是否含可用价格再替换 `prices.json`。
-- **本地文件：** 你选择数据文件夹或便携模式之前不会写任何东西。之后会在该文件夹写 `usage-cache.json`、`settings.json`、`prices.json`，并在程序旁写一个 `burndot-home.txt` 指针文件。不会退回写到 AppData 或 `~/.config`。删除文件夹和指针文件即可清除全部。
+- **本地文件：** 你选择数据文件夹或便携模式之前不会写任何东西。之后会在该文件夹写 `usage-cache.json`、`settings.json`、`prices.json`，设置了 Claude 状态栏时还有 `account-limits.json`，并在程序旁写一个 `burndot-home.txt` 指针文件。不会退回写到 AppData 或 `~/.config`。删除文件夹和指针文件即可清除全部。
 - **皮肤只是数据：** 本地皮肤是你放在数据文件夹 `skins` 中的 JSON 文件，只含颜色和尺寸。BurnDot 只读取它，不跟随那里的符号链接和目录联接，不会下载皮肤，也不会往该文件夹写任何东西。
 - **只读日志，不修改。** 不跟随日志文件夹内部的符号链接和目录联接（日志文件夹本身是链接时，例如链接过去的 `~/.claude`，仍会读取）。看起来像凭据的文件（`auth.json`、cookie、token、密钥）不会被打开，Codex 的 `config.toml` 也不读取。
 - **“报告问题”** 在本机生成诊断文本，去掉主目录、其他完整路径、账户名和类似对话内容的行，并原样只读显示，供你复制或另存为文件。BurnDot 不会发送；“打开 GitHub”只打开空白的新 issue 页面，只有你自己粘贴，报告才会出现在那里。可从托盘菜单、“设置 → 关于”或卡片上的“扫描失败”提示打开。

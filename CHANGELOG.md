@@ -7,6 +7,7 @@ All notable changes are listed here, newest first. Costs are estimates.
 Added:
 
 - Codex weekly limit: open the Codex row in the card to see how much of the weekly limit is used and how long until it resets, read from Codex's own logs. It is as fresh as your last Codex run, so the line says how old it is, and says the limit has reset once the reset time has passed. The text output prints the same line and the JSON summary has `codexWeeklyLimit` (#230).
+- Claude weekly limit: set `burndot-cli --statusline` as Claude Code's status line and the Claude row shows how much of the weekly limit is used and when it resets; the status line shows it too. Saved in `account-limits.json` in the data folder; the JSON summary has `claudeWeeklyLimit`. Only while Claude Code runs on this computer (#233).
 
 ## 0.6.1 - 2026-12-05
 
