@@ -211,6 +211,7 @@ void DetailsWindow::build_table(int& y, int header_id, const char* title, const 
     page.captions.push_back(right_caption({kShareRight - 64, y, 64, 20}, label("detailsColShare"), true));
     y += 24;
     const std::size_t shown = std::min<std::size_t>(rows.size(), kTableRows);
+    bool any_partial = false;
     for (std::size_t i = 0; i < shown; ++i) {
         const auto& row = rows[i];
         // The name stops before the dots and the sessions.
@@ -229,12 +230,17 @@ void DetailsWindow::build_table(int& y, int header_id, const char* title, const 
                                                                         ? label("noPrice")
                                                                         : widen(money_short(row.usage.cost)));
         if (row.usage.unpriced) c.role = Role::Warning;
+        // A cost with some unpriced tokens in it is a lower bound: the note under the table says so, and a
+        // screen reader hears it with the row.
+        const bool partial = row.usage.unpriced && row.usage.cost != 0;
+        any_partial = any_partial || partial;
         const auto s = right_caption({kShareRight - 64, y, 64, kTableRow},
                                      share_text(whole > 0 ? value_of(row.usage, tokens) / whole : -1), true);
         page.captions.push_back(t);
         page.captions.push_back(c);
         page.captions.push_back(s);
-        spoken += L"; " + row.name + L" " + c.text + L" " + t.text + L" " + s.text;
+        spoken += L"; " + row.name + L" " + c.text + (partial ? L" (" + label("detailsPartialCost") + L")" : L"") +
+                  L" " + t.text + L" " + s.text;
         y += kTableRow;
     }
     if (rows.size() > shown) {
@@ -242,6 +248,12 @@ void DetailsWindow::build_table(int& y, int header_id, const char* title, const 
                                  fill(label("moreModels"), L"{n}", std::to_wstring(rows.size() - shown)),
                                  true});
         y += kTableRow;
+    }
+    if (any_partial) {
+        kit::Caption note{{kLeft, y + 4, kRight - kLeft, 20}, label("detailsPartialNote")};
+        note.role = Role::Warning;
+        page.captions.push_back(note);
+        y += 26;
     }
     header.name = spoken;
     page.controls.push_back(std::move(header));
@@ -306,6 +318,8 @@ void DetailsWindow::build_cost(int& y) {
     for (const auto& part : parts) {
         if (!part.has_tokens && (tokens || part.cost == 0)) continue;
         if (part.has_tokens && part.tokens == 0 && part.cost == 0) continue;  // e.g. no cache writes
+        // A logged cost is a share of the money, not a kind of token: a gap sets it apart from the token rows.
+        if (!part.has_tokens) y += 8;
         const double value = tokens ? static_cast<double>(part.tokens) : part.cost;
         const double share = whole > 0 ? value / whole : 0;
         page.captions.push_back({{kLeft, y, 124, kTableRow}, label(part.key)});
