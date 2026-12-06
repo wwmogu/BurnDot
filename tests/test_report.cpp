@@ -135,6 +135,34 @@ TEST(glm_qwen_and_kimi_use_their_vendors_list_prices) {
     CHECK_NEAR(table.cost_for(qwen, "standard").usd, 1.2 + 0.06, 1e-9);
 }
 
+TEST(mistral_models_and_vibe_aliases_use_mistral_list_prices) {
+    auto table = prices();
+    const auto day = stamp("2026-12-01T00:00:00Z");
+    auto medium = record(burndot::Source::MistralVibe, "mistral-medium-latest", day, 1000000, 1000000);
+    CHECK_NEAR(table.cost_for(medium, "standard").usd, 1.5 + 7.5, 1e-9);
+    auto large = record(burndot::Source::MistralVibe, "mistral-large-4-0", day, 0, 1000000);
+    large.cache_read_tokens = 1000000;
+    CHECK_NEAR(table.cost_for(large, "standard").usd, 0.07 + 2.1, 1e-9);
+    CHECK_NEAR(table.cost_for(record(burndot::Source::MistralVibe, "mistral-vibe-cli-latest", day, 1000000, 0),
+                              "standard")
+                   .usd,
+               1.5, 1e-9);
+    // Vibe 2 logs its aliases: devstral-2 ran Devstral 2, devstral-small Devstral Small 2.
+    CHECK_NEAR(table.cost_for(record(burndot::Source::MistralVibe, "devstral-2", day, 1000000, 1000000), "standard")
+                   .usd,
+               0.4 + 2.0, 1e-9);
+    CHECK_NEAR(
+        table.cost_for(record(burndot::Source::MistralVibe, "devstral-small", day, 1000000, 1000000), "standard").usd,
+        0.1 + 0.3, 1e-9);
+    CHECK_NEAR(table.cost_for(record(burndot::Source::Pi, "codestral-latest", day, 1000000, 1000000), "standard").usd,
+               0.3 + 0.9, 1e-9);
+    // Mistral also resells GLM; a bare GLM id keeps Z.ai's own price, and Vibe's local alias stays unpriced.
+    auto glm = record(burndot::Source::MistralVibe, "glm-5.3", day, 0, 0);
+    glm.cache_read_tokens = 1000000;
+    CHECK_NEAR(table.cost_for(glm, "standard").usd, 0.26, 1e-9);
+    CHECK(!table.cost_for(record(burndot::Source::MistralVibe, "local", day, 1, 1), "standard").found);
+}
+
 TEST(a_tiered_price_needs_ordered_bands) {
     burndot::PriceTable table;
     std::string error;

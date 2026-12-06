@@ -117,6 +117,12 @@ std::vector<PromptTier> read_tiers(yyjson_val* object) {
 
 std::string price_identity(const UsageRecord& record) {
     if (record.model == "gpt-reserve") return "gpt-5.6-luna";
+    // Mistral Vibe 2 logs its own aliases, not the API model: "devstral-2" ran Devstral 2 (then served as
+    // mistral-vibe-cli-latest, now Mistral Medium) and "devstral-small" Devstral Small.
+    if (record.source == Source::MistralVibe) {
+        if (record.model == "devstral-2") return "devstral-medium-latest";
+        if (record.model == "devstral-small") return "devstral-small-latest";
+    }
     if (record.model == "codex-auto-review") {
         std::int64_t cutoff = 0;
         parse_timestamp_ms("2026-07-30T00:00:00Z", cutoff);
@@ -172,6 +178,13 @@ std::vector<std::string> candidates_for(const std::string& model, bool strip_lev
         if (lower.rfind("glm-", 0) == 0) add("zai/" + base);
         if (lower.rfind("kimi-", 0) == 0 || lower.rfind("moonshot-", 0) == 0) add("moonshot/" + base);
         if (lower.rfind("qwen", 0) == 0 || lower.rfind("qwq-", 0) == 0) add("dashscope/" + base);
+        for (const char* family : {"mistral-", "devstral-", "codestral-", "magistral-", "ministral-", "pixtral-",
+                                   "open-mistral-", "open-mixtral-"}) {
+            if (lower.rfind(family, 0) == 0) {
+                add("mistral/" + base);
+                break;
+            }
+        }
     }
     return names;
 }
