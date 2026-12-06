@@ -15,6 +15,7 @@ Added:
 
 Fixed:
 
+- Windows: in Details, a project or model whose cost leaves out unpriced tokens now has a note under its table that the highlighted cost is too low, and Narrator says it with the row. The cost split's "Logged cost" row is now "Logged by tools" and sits apart from the token rows (#274).
 - Two programs saving the same BurnDot file at once (for example the weekly limits, written by every Claude Code status line and by the window) no longer clash over one temporary file, which on Windows could print "Could not create the temporary file" (#237).
 
 ## 0.7.0 - 2026-12-06
