@@ -795,6 +795,7 @@ void read_source_env(DiscoverOptions& options, const std::function<std::string(c
         }
     }
     options.roaming = roaming_folder(get);
+    options.local_app_data = local_app_data_folder(get);
 }
 
 void discover_claude_logs(SourceDiscovery& d) {

@@ -68,6 +68,12 @@ TEST(the_roaming_folder_is_read_once_and_must_be_absolute) {
     CHECK(burndot::roaming_folder(from("")).empty());
     CHECK(burndot::roaming_folder(from("  ")).empty());
     CHECK(burndot::roaming_folder(from("relative/roaming")).empty());
+    // The local folder follows the same rules, from its own variable.
+    asked.clear();
+    CHECK(burndot::local_app_data_folder(from(burndot::path_to_utf8(absolute))) == absolute);
+    CHECK_EQ(asked.size(), 1u);
+    if (!asked.empty()) CHECK(std::string(asked[0]) != "APPDATA");
+    CHECK(burndot::local_app_data_folder(from("relative/local")).empty());
 }
 
 TEST(source_env_is_read_by_the_registry_names) {
@@ -83,8 +89,9 @@ TEST(source_env_is_read_by_the_registry_names) {
     CHECK_EQ(options.env_of(burndot::Source::Antigravity, 0), "value of ANTIGRAVITY_DATA_DIR");
     // A row with no second variable leaves that slot unset.
     CHECK(options.env_of(burndot::Source::Claude, 1).empty());
-    // "value of APPDATA" is relative, so no roaming folder.
+    // "value of ..." is relative, so neither app data folder is set.
     CHECK(options.roaming.empty());
+    CHECK(options.local_app_data.empty());
     // Every source is loaded unless a caller turns it off.
     for (const auto& spec : burndot::source_registry()) CHECK(options.loads(spec.id));
     options.set_loaded(burndot::Source::Grok, false);

@@ -89,6 +89,7 @@ class LayerRuleTests(unittest.TestCase):
 class BannedWordTests(unittest.TestCase):
     def test_the_roaming_file_may_name_its_variable_once(self):
         self.assertEqual(check_privacy.banned_words("src/roaming.cpp", 'get("appdata");'), [])
+        self.assertEqual(check_privacy.banned_words("src/roaming.cpp", 'get("appdata"); get("localappdata");'), [])
 
     def test_any_other_use_of_the_roaming_folder_fails(self):
         # Twice in the allowed file, outside quotes there, or anywhere in another file.
@@ -96,6 +97,8 @@ class BannedWordTests(unittest.TestCase):
         self.assertTrue(check_privacy.banned_words("src/roaming.cpp", "// appdata\nget(x);"))
         self.assertTrue(check_privacy.banned_words("src/files.cpp", 'get("appdata");'))
         self.assertTrue(check_privacy.banned_words("src/roaming.cpp", 'get("appdata"); // telemetry'))
+        self.assertTrue(check_privacy.banned_words("src/roaming.cpp", 'get("localappdata"); get("localappdata");'))
+        self.assertTrue(check_privacy.banned_words("src/files.cpp", 'get("localappdata");'))
 
 
 class HookModeTests(unittest.TestCase):

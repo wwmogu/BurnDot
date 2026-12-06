@@ -39,12 +39,14 @@ TEST(sources_have_no_telemetry_and_network_is_isolated) {
         ++files;
         for (const char* word : banned) {
             std::string scanned = lowered;
-            // src/roaming.cpp may name the roaming folder's variable once, quoted (#304), as in check_privacy.py.
+            // src/roaming.cpp may name each app data folder's variable once, quoted (#304, #312), as in
+            // check_privacy.py.
             if (relative == "src/roaming.cpp" && std::string_view(word) == "appdata") {
-                const std::string literal = "\"appdata\"";
-                const auto at = scanned.find(literal);
-                if (at != std::string::npos && scanned.find(literal, at + 1) == std::string::npos)
-                    scanned.erase(at, literal.size());
+                for (const std::string literal : {"\"appdata\"", "\"localappdata\""}) {
+                    const auto at = scanned.find(literal);
+                    if (at != std::string::npos && scanned.find(literal, at + 1) == std::string::npos)
+                        scanned.erase(at, literal.size());
+                }
             }
             if (scanned.find(word) != std::string::npos) throw test::Fail(relative + " contains " + word);
         }
