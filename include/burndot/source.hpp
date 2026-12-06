@@ -13,7 +13,7 @@ namespace burndot {
 
 // Stable order. Mask bit 1 << index is what settings.json has stored since 0.2.2
 // for Claude, Codex, and Grok. Pi, DeepSeek Harness, Antigravity, Gemini CLI, Copilot CLI, Hermes
-// Agent, Qwen Code, Kimi, Amp, Droid, Codebuff, Cline and Goose use the next bits.
+// Agent, Qwen Code, Kimi, Amp, Droid, Codebuff, Cline, Goose and OpenCode use the next bits.
 enum class Source {
     Claude = 0,
     Codex = 1,
@@ -30,9 +30,10 @@ enum class Source {
     Droid = 12,
     Codebuff = 13,
     Cline = 14,
-    Goose = 15
+    Goose = 15,
+    OpenCode = 16
 };
-inline constexpr int kSourceCount = 16;
+inline constexpr int kSourceCount = 17;
 inline constexpr int kAllSourceMask = (1 << kSourceCount) - 1;
 // settings.json keeps the sources on the ball as bits of one int, and the window's control ids leave room
 // for this many sources.
@@ -57,14 +58,20 @@ using SourceRowsFn = ParseResult (*)(const std::vector<std::vector<SqliteValue>>
 // Removes rows that one source writes more than once. May add warnings.
 using SourceDedupFn = std::vector<UsageRecord> (*)(std::vector<UsageRecord> records, std::vector<Warning>& warnings);
 
+// Reads a SQLite source with its own read-only queries, for a schema that one SELECT of one table cannot
+// cover (joins, two generations of tables, JSON fields).
+using SourceDbFn = ParseResult (*)(SqliteSource& db, const LogFile& file, std::string path);
+
 // A source whose usage is in a SQLite database rather than a log. The database is opened read-only
 // (SqliteReader) and one SELECT reads the named columns of one table; a column the table lacks (an older
-// schema) reads as NULL. Nothing else in the database is read.
+// schema) reads as NULL. Nothing else in the database is read. A source with read set runs its own queries
+// instead, written by BurnDot and never taken from the database; table, columns and parse are then unused.
 struct SqliteTable {
     const char* table = nullptr;
     std::span<const char* const> columns;
     const char* where = "";  // optional condition, written by BurnDot, never from the database
     SourceRowsFn parse = nullptr;
+    SourceDbFn read = nullptr;
 };
 
 struct SourceSpec {

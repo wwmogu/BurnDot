@@ -1321,6 +1321,51 @@ void discover_goose_logs(SourceDiscovery& d) {
     }
 }
 
+// OpenCode keeps everything in <data>/opencode.db, or opencode-<channel>.db for other release channels. Only
+// those files are listed, never the rest of its data folder (sign-in, snapshots, logs). Its data folder is
+// the XDG data home plus "opencode" (~/.local/share/opencode, also on Windows).
+void discover_opencode_logs(SourceDiscovery& d) {
+    std::vector<std::filesystem::path> roots = d.options.roots_of(Source::OpenCode);
+    const std::string& env = d.options.env_of(Source::OpenCode, 0);
+    const std::string& data_home = d.options.env_of(Source::OpenCode, 1);
+    if (roots.empty() && !blank_text(env)) {
+        for (const auto& part : split_list(env)) {
+            const std::string trimmed = trim_copy(part);
+            if (!blank_text(trimmed)) roots.push_back(expand_user(trimmed, d.options.home));
+        }
+    }
+    if (roots.empty() && blank_text(env) && !blank_text(data_home)) {
+        roots.push_back(expand_user(trim_copy(data_home), d.options.home) / "opencode");
+    }
+    if (roots.empty() && !d.options.home.empty() && blank_text(env) && blank_text(data_home)) {
+        roots.push_back(d.options.home / ".local" / "share" / "opencode");
+    }
+    for (const auto& root : roots) {
+        const int before = static_cast<int>(d.result.files.size());
+        tick_walk(d.tick);
+        if (!plain_directory(root)) {
+            d.searched(root, before);
+            continue;
+        }
+        std::vector<std::filesystem::path> databases;
+        std::error_code error;
+        const auto options = std::filesystem::directory_options::skip_permission_denied;
+        for (std::filesystem::directory_iterator it(root, options, error), end; it != end; it.increment(error)) {
+            if (error) {
+                d.result.warnings.push_back(
+                    {path_to_utf8(root), "Could not list the OpenCode folder", WarningKind::Info});
+                break;
+            }
+            const std::string name = lower_copy(path_to_utf8(it->path().filename()));
+            if (name == "opencode.db" || (name.starts_with("opencode-") && name.ends_with(".db")))
+                databases.push_back(it->path());
+        }
+        std::sort(databases.begin(), databases.end());
+        for (const auto& db : databases) list_database(d, db, Source::OpenCode);
+        d.searched(root, before);
+    }
+}
+
 SourceDiscoverFn discover_function(Source source) {
     switch (source) {
         case Source::Claude:
@@ -1355,6 +1400,8 @@ SourceDiscoverFn discover_function(Source source) {
             return discover_cline_logs;
         case Source::Goose:
             return discover_goose_logs;
+        case Source::OpenCode:
+            return discover_opencode_logs;
     }
     return nullptr;
 }
@@ -1594,6 +1641,20 @@ ParseResult read_sqlite_source(const LogFile& file, const SqliteTable& spec, con
         result.warnings.push_back({shown, "Could not open the database: " + error, WarningKind::Skipped});
         return result;
     }
+    if (spec.read) {
+        // The source's own read-only queries, through the same reader.
+        struct Served final : SqliteSource {
+            SqliteReader& reader;
+            explicit Served(SqliteReader& r) : reader(r) {}
+            std::vector<std::string> columns(std::string_view table, std::string& error) override {
+                return reader.columns(table, error);
+            }
+            bool query(std::string_view sql, const RowFn& row, std::string& error) override {
+                return reader.query(sql, {}, row, error);
+            }
+        } served(*reader);
+        return spec.read(served, file, shown);
+    }
     const std::vector<std::string> present = reader->columns(spec.table, error);
     if (present.empty()) {
         result.unread = true;
@@ -1631,7 +1692,7 @@ ParseResult read_sqlite_source(const LogFile& file, const SqliteTable& spec, con
 ParseResult parse_log_file(const LogFile& file, std::uintmax_t offset) {
     ParseResult result;
     const std::string shown = path_to_utf8(file.path);
-    if (const SqliteTable& sqlite = source_spec(file.source).sqlite; sqlite.parse) {
+    if (const SqliteTable& sqlite = source_spec(file.source).sqlite; sqlite.parse || sqlite.read) {
         ParseResult parsed = read_sqlite_source(file, sqlite, shown);
         for (auto& warning : parsed.warnings) {
             if (!warning.source_set) {

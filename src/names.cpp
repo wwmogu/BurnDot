@@ -117,6 +117,10 @@ const SourceSpec kSources[] = {
                  [](const std::vector<std::vector<SqliteValue>>& rows, const LogFile& file, std::string path) {
                      return parse_goose_sessions(rows, std::move(path), file.mtime_unix_ms);
                  }}},
+    {Source::OpenCode, "opencode", "opencode", 65536, SourceCost::Logged, "OPENCODE_DATA_DIR", "XDG_DATA_HOME", "",
+     nullptr,
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_opencode(std::move(records)); }, false,
+     false, SqliteTable{nullptr, {}, "", nullptr, read_opencode_database}},
 };
 
 std::span<const SourceSpec> source_registry() { return kSources; }

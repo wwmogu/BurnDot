@@ -130,6 +130,7 @@ set(CORE_SOURCES
   src/codebuff.cpp
   src/cline.cpp
   src/goose.cpp
+  src/opencode.cpp
   src/pricing.cpp
   src/report_aggregation.cpp
   src/analysis.cpp
@@ -321,6 +322,7 @@ set(TEST_SOURCES
   tests/test_codebuff.cpp
   tests/test_cline.cpp
   tests/test_goose.cpp
+  tests/test_opencode.cpp
   tests/test_codex_grok.cpp
   tests/test_codex_stream.cpp
   tests/test_codex_limit.cpp

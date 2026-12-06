@@ -19,7 +19,8 @@ Today  2026-12-02
   Codebuff  1,990 tokens   est. $0.0030
   Cline  2,360 tokens   est. $0.0024
   Goose  900 tokens   est. $0.0024
-  Total  28,495 tokens   est. $0.0391  acme-unpriced, kimi-for-coding
+  OpenCode  1,100 tokens   est. $0.0030
+  Total  29,595 tokens   est. $0.0421  acme-unpriced, kimi-for-coding
 
 This week  2026-11-30
   Claude  1,380 tokens   est. $0.0050
@@ -38,7 +39,8 @@ This week  2026-11-30
   Codebuff  1,990 tokens   est. $0.0030
   Cline  2,360 tokens   est. $0.0024
   Goose  900 tokens   est. $0.0024
-  Total  32,420 tokens   est. $0.0419  acme-unpriced, kimi-for-coding
+  OpenCode  1,100 tokens   est. $0.0030
+  Total  33,520 tokens   est. $0.0449  acme-unpriced, kimi-for-coding
 
 This month  2026-12
   Claude  1,380 tokens   est. $0.0050
@@ -57,9 +59,10 @@ This month  2026-12
   Codebuff  1,990 tokens   est. $0.0030
   Cline  2,360 tokens   est. $0.0024
   Goose  900 tokens   est. $0.0024
-  Total  31,445 tokens   est. $0.0413  acme-unpriced, kimi-for-coding
+  OpenCode  1,100 tokens   est. $0.0030
+  Total  32,545 tokens   est. $0.0443  acme-unpriced, kimi-for-coding
 
-All included  33,010 tokens   est. $0.1919
+All included  34,110 tokens   est. $0.1949
 
 Unpriced models: acme-unpriced, kimi-for-coding
 Pi: auto and display use the cost stored in the log. Calculate uses the model table when the model is known, otherwise the logged cost.

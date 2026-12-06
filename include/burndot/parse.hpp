@@ -67,6 +67,9 @@ ParseResult parse_cline_file(std::string_view text, std::string session_id, std:
 std::span<const char* const> goose_columns();
 ParseResult parse_goose_sessions(const std::vector<std::vector<SqliteValue>>& rows, std::string path,
                                  std::int64_t fallback_ms);
+// OpenCode's opencode.db: reads the usage fields of its assistant messages, both the current session_message
+// table and the older message table, never their content.
+ParseResult read_opencode_database(SqliteSource& db, const LogFile& file, std::string path);
 std::vector<UsageRecord> dedup_pi(std::vector<UsageRecord> records);
 // Same dedup key: keep the copy with more billable tokens, then more output tokens.
 std::vector<UsageRecord> dedup_dsh(std::vector<UsageRecord> records);
@@ -96,6 +99,8 @@ std::vector<UsageRecord> dedup_codebuff(std::vector<UsageRecord> records);
 std::vector<UsageRecord> dedup_cline(std::vector<UsageRecord> records);
 // Key: the session id, across configured roots. Keeps the copy with more tokens.
 std::vector<UsageRecord> dedup_goose(std::vector<UsageRecord> records);
+// Key: the message id, across the old and new tables and across databases. Keeps the first copy.
+std::vector<UsageRecord> dedup_opencode(std::vector<UsageRecord> records);
 
 struct ZstdResult {
     std::string text;
