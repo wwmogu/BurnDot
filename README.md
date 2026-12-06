@@ -28,12 +28,13 @@ Supported sources:
 | Google Antigravity (app, IDE, `agy` CLI) | `ANTIGRAVITY_DATA_DIR` (comma-separated), otherwise `~/.gemini/antigravity`, `antigravity-cli`, `antigravity-ide`, `antigravity-insiders` and `antigravity-backup` (only `brain/*/.system_generated/logs/transcript_full.jsonl`) |
 | Gemini CLI (off by default) | `GEMINI_DATA_DIR` (comma-separated), otherwise `~/.gemini/tmp` (only `*/chats/**/*.json` and `*.jsonl`) |
 | GitHub Copilot CLI (off by default) | `COPILOT_HOME` (comma-separated), otherwise `~/.copilot` (only `session-state/*/events.jsonl`) |
+| Hermes Agent (off by default) | `HERMES_HOME` (comma-separated), otherwise `~/.hermes` (only `state.db`, read-only) |
 
 Sources marked "off by default" are read by the window only after you turn them on in Settings → Sources; `burndot-cli` reads every source unless you name some with their folder flags.
 
 `~` is `USERPROFILE` on Windows and `HOME` on Linux. Costs are estimates and may differ from your bill. A model with no known price is flagged by name instead of being counted as free.
 
-> BurnDot is an independent project. It is not affiliated with, endorsed by, or sponsored by Anthropic, OpenAI, xAI, DeepSeek, Google, or the authors of any other tool it reads. Claude, Claude Code, Codex, Grok, Grok Build, Pi, DeepSeek, Antigravity, Gemini, GitHub Copilot, and other names are trademarks of their respective owners and are used only to say which logs BurnDot can read.
+> BurnDot is an independent project. It is not affiliated with, endorsed by, or sponsored by Anthropic, OpenAI, xAI, DeepSeek, Google, or the authors of any other tool it reads. Claude, Claude Code, Codex, Grok, Grok Build, Pi, DeepSeek, Antigravity, Gemini, GitHub Copilot, Hermes, and other names are trademarks of their respective owners and are used only to say which logs BurnDot can read.
 
 ## Quick start with an AI agent
 
@@ -95,7 +96,7 @@ burndot-cli --data-dir C:\path\to\folder --update-prices
 | --- | --- |
 | `--json`, `-j` | Stable JSON (`schemaVersion` 1) instead of text |
 | `--report all\|daily\|weekly\|monthly\|session` | Which section to print |
-| `--mode auto\|calculate\|display` | `auto`: Claude, Grok, and Pi use a cost recorded in the log (a logged cost of exactly 0 with tokens and a priced model uses the table); Codex, Antigravity, Gemini CLI and Copilot CLI use the price table; DeepSeek Harness uses its own table. `calculate` always uses the table. `display` uses only recorded costs |
+| `--mode auto\|calculate\|display` | `auto`: Claude, Grok, Pi and Hermes use a cost recorded in the log (a logged cost of exactly 0 with tokens and a priced model uses the table); Codex, Antigravity, Gemini CLI and Copilot CLI use the price table; DeepSeek Harness uses its own table. `calculate` always uses the table. `display` uses only recorded costs |
 | `--timezone` | `local`, `UTC`, `UTC+8`, `UTC+09:30`, or an IANA name such as `Australia/Adelaide`. An unknown name is an error |
 | `--start-of-week` | `monday` (default) through `sunday` |
 | `--since`, `--until` | Inclusive dates, `YYYYMMDD` or `YYYY-MM-DD` |
@@ -104,7 +105,7 @@ burndot-cli --data-dir C:\path\to\folder --update-prices
 | `--exclude-cn-holidays` | Treat Chinese public holidays as off-peak for DeepSeek |
 | `--language en\|zh` | Language of the text summary |
 | `--data-dir`, `--portable`, `--remember-data-dir`, `--no-cache` | Where the cache and `prices.json` live, and whether to use the cache. Without `--data-dir` or `--portable`, the `BURNDOT_DATA_DIR` environment variable is used if set, then the folder saved beside the program. Only `burndot-cli` reads `BURNDOT_DATA_DIR`; the window uses the folder chosen in Settings |
-| `--claude`, `--codex`, `--grok`, `--pi`, `--dsh`, `--antigravity`, `--gemini`, `--copilot` | Read these directories instead of the defaults (repeatable) |
+| `--claude`, `--codex`, `--grok`, `--pi`, `--dsh`, `--antigravity`, `--gemini`, `--copilot`, `--hermes` | Read these directories instead of the defaults (repeatable) |
 | `--statusline`, `--quiet` | Run as a Claude Code status line: save Claude's weekly limit in the data folder and print it (`--quiet`: save only). See "Claude weekly limit" above |
 | `--diagnose` | Show the home directory, each searched folder, file counts, unopened logs, and per-source timing. No writes, no network |
 | `--update-prices`, `--price-url` | Download a public price list (see Privacy) |
@@ -184,6 +185,7 @@ The unit tests use synthetic logs only. On Windows run them with `ctest --test-d
 - Codex `config.toml` is never read, so a service tier set only there is treated as standard unless the log records it.
 - Pi's `cacheWrite1h` is not priced separately.
 - Gemini CLI: only the chat files under each project's `chats/` folder are read, never `logs.json` (your typed prompts) or the settings and sign-in files in `~/.gemini`. The prompt count includes the cached part, which is split out as cache read; thinking tokens count as output. A rewound reply still counts, since its tokens were spent. A chat resumed from an older `.json` file is counted once.
+- Hermes Agent: BurnDot opens `state.db` read-only and reads only the token and cost columns of its `sessions` table, never messages, titles or anything else in `~/.hermes`. It never writes to the database and never creates files beside it. Hermes keeps one total per session, so a session's whole usage is dated when it started. The cost is the one Hermes logged: the provider's charge when it reported one, otherwise Hermes's own estimate.
 - Copilot CLI: only each session's `events.jsonl` is read, and in it only the usage receipts (`session.usage_record`) and the per-model totals written at shutdown, never your prompts, the replies, or Copilot's settings and sign-in. Each receipt counts once, also when a resumed session's file repeats it; a session's shutdown totals count only when its file has no receipts (older Copilot CLI versions). The input count includes cache reads and writes, which are split out. Copilot bills by plan and premium requests, so the cost is what the same tokens would cost at the model's API price. The optional OpenTelemetry export is not read.
 - Antigravity: only the plain-text transcripts are read, not the conversation databases or the encrypted `.pb` files of older versions. The transcript has no cache-write count, and its output tokens include thinking tokens (both are billed at the output rate, so the cost is unaffected). A model's thinking level (`gemini-3.8-flash-high`, `claude-opus-5-5-medium`) is priced at its base model. Older `agy` builds wrote transcripts without token counts; those steps are not counted. Antigravity plans are usually a subscription, so the cost is what the same tokens would cost on the Gemini API.
 - Large Codex logs: Codex logs are read as a stream, so a rollout of any size is counted without loading it whole into memory. A single line longer than 64 MB is skipped with a warning. Other sources still skip a log larger than 512 MB.

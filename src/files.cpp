@@ -3,6 +3,7 @@
 #include "burndot/paths.hpp"
 #include "burndot/record.hpp"
 #include "burndot/source.hpp"
+#include "burndot/sqlite_read.hpp"
 
 #include "json_util.hpp"
 
@@ -975,6 +976,45 @@ void discover_copilot_logs(SourceDiscovery& d) {
     }
 }
 
+// Hermes Agent keeps every session's totals in <HERMES_HOME>/state.db. Only that file is listed, never the
+// rest of the Hermes home (sessions, memories, skills, sign-in). The size and time include the -wal beside
+// it, which holds the newest rows while Hermes runs, so a change there rescans the database.
+void discover_hermes_logs(SourceDiscovery& d) {
+    std::vector<std::filesystem::path> roots = d.options.roots_of(Source::Hermes);
+    const std::string& env = d.options.env_of(Source::Hermes, 0);
+    if (roots.empty() && !blank_text(env)) {
+        for (const auto& part : split_list(env)) {
+            const std::string trimmed = trim_copy(part);
+            if (!blank_text(trimmed)) roots.push_back(expand_user(trimmed, d.options.home));
+        }
+    }
+    if (roots.empty() && !d.options.home.empty() && blank_text(env)) roots.push_back(d.options.home / ".hermes");
+    for (const auto& root : roots) {
+        const int before = static_cast<int>(d.result.files.size());
+        tick_walk(d.tick);
+        const std::filesystem::path db = root / "state.db";
+        std::error_code error;
+        if (plain_directory(root) &&
+            std::filesystem::symlink_status(db, error).type() == std::filesystem::file_type::regular) {
+            LogFile file;
+            file.path = db;
+            file.source = Source::Hermes;
+            add_file_stat(file, db);
+            std::filesystem::path wal = db;
+            wal += "-wal";
+            if (std::filesystem::symlink_status(wal, error).type() == std::filesystem::file_type::regular) {
+                LogFile side;
+                add_file_stat(side, wal);
+                file.size += side.size;
+                file.mtime_ns = std::max(file.mtime_ns, side.mtime_ns);
+                file.mtime_unix_ms = std::max(file.mtime_unix_ms, side.mtime_unix_ms);
+            }
+            d.result.files.push_back(std::move(file));
+        }
+        d.searched(root, before);
+    }
+}
+
 SourceDiscoverFn discover_function(Source source) {
     switch (source) {
         case Source::Claude:
@@ -993,6 +1033,8 @@ SourceDiscoverFn discover_function(Source source) {
             return discover_gemini_logs;
         case Source::Copilot:
             return discover_copilot_logs;
+        case Source::Hermes:
+            return discover_hermes_logs;
     }
     return nullptr;
 }
@@ -1222,11 +1264,63 @@ ParseResult stream_codex_file(const LogFile& file, const std::string& shown, boo
     return parsed;
 }
 
+// A SQLite source: one read-only SELECT of the columns the source names, from the one table it names.
+ParseResult read_sqlite_source(const LogFile& file, const SqliteTable& spec, const std::string& shown) {
+    ParseResult result;
+    std::string error;
+    auto reader = SqliteReader::open(file.path, error);
+    if (!reader) {
+        result.unread = true;
+        result.warnings.push_back({shown, "Could not open the database: " + error, WarningKind::Skipped});
+        return result;
+    }
+    const std::vector<std::string> present = reader->columns(spec.table, error);
+    if (present.empty()) {
+        result.unread = true;
+        result.warnings.push_back(
+            {shown, std::string("The database has no ") + spec.table + " table", WarningKind::Skipped});
+        return result;
+    }
+    // Identifiers are BurnDot's own names, quoted; a column an older schema lacks reads as NULL.
+    std::string sql = "SELECT ";
+    for (std::size_t i = 0; i < spec.columns.size(); ++i) {
+        if (i > 0) sql += ", ";
+        const std::string name = spec.columns[i];
+        sql += std::find(present.begin(), present.end(), name) != present.end() ? "\"" + name + "\"" : "NULL";
+    }
+    sql += std::string(" FROM \"") + spec.table + "\"";
+    if (spec.where && *spec.where) sql += std::string(" WHERE ") + spec.where;
+    std::vector<std::vector<SqliteValue>> rows;
+    const bool ok = reader->query(
+        sql, {},
+        [&rows](const std::vector<SqliteValue>& row) {
+            rows.push_back(row);
+            return true;
+        },
+        error);
+    if (!ok) {
+        result.unread = true;
+        result.warnings.push_back({shown, "Could not read the database: " + error, WarningKind::Skipped});
+        return result;
+    }
+    return spec.parse(rows, file, shown);
+}
+
 }  // namespace
 
 ParseResult parse_log_file(const LogFile& file, std::uintmax_t offset) {
     ParseResult result;
     const std::string shown = path_to_utf8(file.path);
+    if (const SqliteTable& sqlite = source_spec(file.source).sqlite; sqlite.parse) {
+        ParseResult parsed = read_sqlite_source(file, sqlite, shown);
+        for (auto& warning : parsed.warnings) {
+            if (!warning.source_set) {
+                warning.source = file.source;
+                warning.source_set = true;
+            }
+        }
+        return parsed;
+    }
     const auto name = lower_copy(path_to_utf8(file.path.filename()));
     const bool compressed = ends_with(name, ".jsonl.zst") || ends_with(name, ".jsonl.zstd");
     if (file.source == Source::Codex && offset == 0) {

@@ -122,6 +122,7 @@ set(CORE_SOURCES
   src/antigravity.cpp
   src/gemini.cpp
   src/copilot.cpp
+  src/hermes.cpp
   src/pricing.cpp
   src/report_aggregation.cpp
   src/analysis.cpp
@@ -305,6 +306,7 @@ set(TEST_SOURCES
   tests/test_claude.cpp
   tests/test_gemini.cpp
   tests/test_copilot.cpp
+  tests/test_hermes.cpp
   tests/test_codex_grok.cpp
   tests/test_codex_stream.cpp
   tests/test_codex_limit.cpp
@@ -367,7 +369,7 @@ if(BURNDOT_WITH_NET)
   # omitted with the price client.
   add_executable(burndot_golden_cli tests/golden_fixture.cpp cli/cli.cpp)
   target_include_directories(burndot_golden_cli PRIVATE cli)
-  target_link_libraries(burndot_golden_cli PRIVATE burndot_platform burndot_net burndot_zstd_compress)
+  target_link_libraries(burndot_golden_cli PRIVATE burndot_platform burndot_net burndot_zstd_compress burndot_sqlite)
   if(MSVC)
     target_compile_options(burndot_golden_cli PRIVATE /W4)
   else()
