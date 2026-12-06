@@ -1,0 +1,38 @@
+#pragma once
+// Runs an agent's own command line tool with no window, for the account quota (#232). The program and
+// anything it starts run in a job object that ends with the call, so nothing is left behind.
+
+#include <atomic>
+#include <functional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace ui {
+
+struct HiddenRun {
+    bool started = false;
+    bool finished = false;  // the program exited, or `done` said its output was complete
+    std::string out;        // stdout, at most 512 KiB
+    std::string err;        // stderr, at most 512 KiB
+};
+
+struct HiddenRunOptions {
+    std::wstring program;  // full path of an .exe, or of a .cmd run through cmd.exe
+    std::wstring arguments;
+    std::string input;  // written to stdin at the start; stdin then stays open until the end
+    unsigned timeout_ms = 30000;
+    // Extra variables, each NAME=value, set over the current environment.
+    std::vector<std::wstring> environment;
+    // Optional: called with stdout so far; true ends the run as complete.
+    std::function<bool(std::string_view)> done;
+    // Optional: true ends the run (the app is quitting).
+    const std::atomic<bool>* stop = nullptr;
+};
+
+HiddenRun run_hidden(const HiddenRunOptions& options);
+
+// The full path of `name` (e.g. L"agy.exe") found on PATH, or empty.
+std::wstring find_on_path(const wchar_t* name);
+
+}  // namespace ui

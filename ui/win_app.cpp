@@ -118,6 +118,7 @@ LRESULT CALLBACK ball_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
             show_panel(true);
         return 0;
     }
+    if (handle_agy_message(message, wparam)) return 0;
     switch (message) {
         case WM_RBUTTONUP:
             show_menu(hwnd, false);
@@ -168,6 +169,7 @@ LRESULT CALLBACK ball_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
             } else if (wparam == kClockTimer) {
                 if (g.panel_open) paint_panel();
             } else if (wparam == kRefreshTimer && IsWindowVisible(hwnd)) {
+                probe_agy(false);
                 start_refresh();
             }
             return 0;
@@ -186,6 +188,7 @@ LRESULT CALLBACK ball_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
             g.refresh = burndot::closing(g.refresh).state;
             g.scan_stop.store(true);
             if (g.worker.joinable()) g.worker.join();
+            stop_agy_probe();
             if (g.tray_added) {
                 Shell_NotifyIconW(NIM_DELETE, &g.tray);
                 g.tray_added = false;
@@ -402,6 +405,7 @@ int run_ui(HINSTANCE instance) {
     apply_ball(burndot::ball_started(g.ball_state, ball_input()));
     SetTimer(g.ball, kProgressTimer, 150, nullptr);
     SetTimer(g.ball, kRefreshTimer, 60000, nullptr);
+    probe_agy(false);
     start_refresh();
     MSG message;
     while (GetMessageW(&message, nullptr, 0, 0)) {
@@ -419,6 +423,7 @@ int run_ui(HINSTANCE instance) {
     g.refresh = burndot::closing(g.refresh).state;
     g.scan_stop.store(true);
     if (g.worker.joinable()) g.worker.join();
+    stop_agy_probe();
     Snapshot* leftover = g.pending.exchange(nullptr);
     delete leftover;
     release_format(g.ball_font);

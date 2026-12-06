@@ -175,6 +175,7 @@ void SettingsWindow::change(int id, int value) {
     // On: always recalculate from the price table; off: Auto (a stored "display" also turns into Auto).
     if (id == kCostMode) draft.cost_mode = value ? "calculate" : "auto";
     if (id == kHolidays) draft.exclude_cn_holidays = value != 0;
+    if (id == kAgyQuota) draft.antigravity_quota = value != 0;
     for (const auto& spec : burndot::source_registry()) {
         if (id != kSourceBase + static_cast<int>(spec.id)) continue;
         draft.ball_sources = value ? (draft.ball_sources | spec.mask_bit) : (draft.ball_sources & ~spec.mask_bit);

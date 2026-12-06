@@ -27,8 +27,10 @@ void show_menu(HWND hwnd, bool tray) {
     if (g.ball_tip) SendMessageW(g.ball_tip, TTM_ACTIVATE, TRUE, 0);
     // The hide countdown was held while the menu was open; start it again.
     apply_ball(burndot::dialog_closed(g.ball_state, ball_input()));
-    if (command == 1)
+    if (command == 1) {
+        probe_agy(true);
         start_refresh();
+    }
     else if (command == 2)
         edit_settings();
     else if (command == 3)

@@ -416,6 +416,29 @@ void SettingsWindow::build_sources(int& y) {
         }
         y += 12;
     }
+    // Account quota (#234): off by default, since it starts agy, which goes online with its own login.
+    page.captions.push_back({{kLeft, y, kRight - kLeft, kRow}, label("accountQuota")});
+    y += kRow;
+    kit::Control agy;
+    agy.kind = KitKind::Toggle;
+    agy.id = kAgyQuota;
+    agy.rect = {kLeft, y, kRight - kLeft, kRow};
+    agy.text = label("agyQuota");
+    agy.value = settings->antigravity_quota ? 1 : 0;
+    page.controls.push_back(agy);
+    y += kRow + 4;
+    page.captions.push_back({{kLeft, y, kRight - kLeft, 20}, label("agyQuotaHint"), true});
+    y += 22;
+    page.captions.push_back({{kLeft, y, kRight - kLeft, 20}, label("agyQuotaHint2"), true});
+    y += 22;
+    if (settings->antigravity_quota && host.agy_status) {
+        const std::wstring note = host.agy_status();
+        if (!note.empty()) {
+            page.captions.push_back({{kLeft, y, kRight - kLeft, 20}, note, true});
+            y += 22;
+        }
+    }
+    y += 12;
 }
 
 void SettingsWindow::build_pricing(int& y) {
@@ -627,6 +650,7 @@ const kit::Page& SettingsWindow::preview(int page_index, const burndot::Settings
     warnings = &problems;
     expanded = open_sources;
     host.scan_age = nullptr;
+    host.agy_status = nullptr;
     active_dir = dir;
     tab = static_cast<Tab>(std::clamp(page_index, 0, 4));
     status = dir.empty() ? label("sessionOnly") : std::wstring();

@@ -37,8 +37,7 @@ bool save_weekly_limit(const std::filesystem::path& data_dir, Source source, con
     }
     AccountLimits limits = read_account_limits(data_dir);
     auto& slot = limits.weekly[source_index(source)];
-    if (same_limit(slot, limit) && limit.observed_ms >= slot->observed_ms &&
-        limit.observed_ms - slot->observed_ms < kLimitRefreshMs)
+    if (same_limit(slot, limit) && limit.observed_ms - slot->observed_ms < kLimitRefreshMs)
         return true;
     slot = limit;
     return write_file_atomic(data_dir / kAccountLimitsFile, account_limits_to_json(limits), error);
