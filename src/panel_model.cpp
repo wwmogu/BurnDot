@@ -107,7 +107,7 @@ PanelModel build_panel_model(const PanelModelInput& input) {
         }
         row.show_numbers = row.status == SourceStatus::Ok;
         row.cost_line = cost_line_key(spec.id, agent, row.show_numbers);
-        if (spec.id == Source::Codex && row.show_numbers) row.weekly_limit = input.scan.codex_weekly;
+        if (row.show_numbers) row.weekly_limit = input.scan.weekly_limits[source_index(spec.id)];
         if (row.estimate && row.show_numbers && (row.tokens != 0 || row.cost != 0.0)) model.hero_estimated = true;
         model.rows.push_back(std::move(row));
     }

@@ -58,8 +58,9 @@ struct ScanStats {
     std::vector<SearchedDir> searched;
     // Models with tokens and no price, across every row, not only the open period.
     std::vector<std::string> unpriced_models;
-    // The latest Codex weekly-limit snapshot across all Codex logs, if any log has one.
-    std::optional<LimitSnapshot> codex_weekly;
+    // The latest weekly-limit snapshot per source, indexed by source_index: Codex's from its logs, others
+    // from <data folder>/account-limits.json (account_limits.hpp).
+    std::optional<LimitSnapshot> weekly_limits[kSourceCount];
 };
 
 std::vector<std::string> collect_unpriced_models(const std::vector<UsageRecord>& records, const PriceTable& prices);

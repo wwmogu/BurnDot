@@ -1,11 +1,13 @@
 #include "cli.hpp"
 
+#include "burndot/account_limits.hpp"
 #include "burndot/diagnose.hpp"
 #include "burndot/discover.hpp"
 #include "burndot/paths.hpp"
 #include "burndot/price_update.hpp"
 #include "burndot/report.hpp"
 #include "burndot/scan.hpp"
+#include "burndot/settings.hpp"
 #include "burndot/source.hpp"
 #include "burndot/time.hpp"
 #include "burndot/version.hpp"
@@ -41,6 +43,9 @@ struct Args {
     bool portable = false;
     bool no_cache = false;
     bool diagnose = false;
+    bool statusline = false;
+    bool quiet = false;
+    bool language_set = false;
     std::string section = "all";
     std::string mode = "auto";
     std::string timezone = "local";
@@ -65,6 +70,27 @@ struct Args {
     bool antigravity_set = false;
     bool exclude_cn_holidays = false;
 };
+
+// Claude Code runs a status line command after each update with the session's JSON on stdin (#233). Saves
+// rate_limits.seven_day into the data folder when one is set, and prints one short line unless quiet. The
+// payload is never stored or printed. Exit code 0 even without a weekly window, so the status line stays.
+int run_statusline(std::istream& in, std::ostream& out, const std::filesystem::path& data_dir, std::int64_t now_ms,
+                   const std::string& language, bool quiet) {
+    constexpr std::size_t kMaxInput = 1024 * 1024;
+    std::string payload;
+    char buffer[4096];
+    while (payload.size() < kMaxInput && in.read(buffer, sizeof buffer).gcount() > 0)
+        payload.append(buffer, static_cast<std::size_t>(in.gcount()));
+    const auto limit = burndot::statusline_weekly_limit(payload, now_ms);
+    if (!limit) return 0;
+    if (!data_dir.empty()) {
+        std::string error;
+        if (!burndot::save_weekly_limit(data_dir, burndot::Source::Claude, *limit, error))
+            std::cerr << "Could not save the weekly limit: " << error << "\n";
+    }
+    if (!quiet) out << burndot::statusline_weekly_text(*limit, now_ms, language) << "\n";
+    return 0;
+}
 
 void print_help() {
     std::cout << "BurnDot " << burndot::kVersion
@@ -113,6 +139,9 @@ void print_help() {
                  "                             exists, file counts, and per-source scan time.\n"
                  "                             Does not write and does not use the network.\n"
                  "  --update-prices            Download prices into the data folder\n"
+                 "  --statusline               Run as a Claude Code status line: read its JSON on stdin,\n"
+                 "                             save Claude's weekly limit in the data folder, print it\n"
+                 "  --quiet                    With --statusline, save only and print nothing\n"
                  "  --price-url URL            https URL for --update-prices\n"
                  "  --help, -h                 Show this help\n"
                  "  --version                  Show the version\n"
@@ -197,6 +226,10 @@ int burndot_main(int argc, char** argv, std::optional<std::int64_t> now_ms, int 
             args.update_prices = true;
         else if (flag == "--remember-data-dir")
             args.remember = true;
+        else if (flag == "--statusline")
+            args.statusline = true;
+        else if (flag == "--quiet")
+            args.quiet = true;
         else if (flag == "--portable")
             args.portable = true;
         else if (flag == "--no-cache")
@@ -217,6 +250,7 @@ int burndot_main(int argc, char** argv, std::optional<std::int64_t> now_ms, int 
             if (!take_value(argc, argv, i, args.until, "--until")) return 1;
         } else if (flag == "--language") {
             if (!take_value(argc, argv, i, args.language, "--language")) return 1;
+            args.language_set = true;
         } else if (flag == "--speed") {
             if (!take_value(argc, argv, i, args.speed, "--speed")) return 1;
         } else if (flag == "--data-dir") {
@@ -283,6 +317,16 @@ int burndot_main(int argc, char** argv, std::optional<std::int64_t> now_ms, int 
         data_dir = burndot::path_from_utf8(env);
     } else
         data_dir = burndot::read_saved_data_dir();
+
+    if (args.statusline) {
+        if (!now_ms) {
+            const auto elapsed = std::chrono::system_clock::now().time_since_epoch();
+            now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count();
+        }
+        const std::string language =
+            args.language_set ? args.language : burndot::load_settings(data_dir, args.language).language;
+        return run_statusline(std::cin, std::cout, data_dir, *now_ms, language, args.quiet);
+    }
 
     if (args.diagnose) {
         if (args.update_prices) {
@@ -447,7 +491,8 @@ int burndot_main(int argc, char** argv, std::optional<std::int64_t> now_ms, int 
     }
     burndot::Summary summary = burndot::summarize_current(loaded.records, loaded.prices, options, *now_ms);
     summary.notes = report.notes;
-    summary.codex_weekly = loaded.scan.codex_weekly;
+    for (int index = 0; index < burndot::kSourceCount; ++index)
+        summary.weekly_limits[index] = loaded.scan.weekly_limits[index];
     if (args.json) {
         std::cout << burndot::report_to_json(report, args.section == "all" ? &summary : nullptr, options);
     } else {

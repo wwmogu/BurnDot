@@ -19,6 +19,7 @@
 #include "burndot/settings.hpp"
 #include "burndot/paths.hpp"
 #include "burndot/i18n.hpp"
+#include "burndot/account_limits.hpp"
 
 // The standard headers this file included before it was split, kept so that code relying on them
 // through this header still builds.

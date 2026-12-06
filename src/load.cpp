@@ -1,3 +1,4 @@
+#include "burndot/account_limits.hpp"
 #include "burndot/discover.hpp"
 #include "burndot/parse.hpp"
 #include "burndot/paths.hpp"
@@ -339,6 +340,12 @@ LoadOutput load_usage(const LoadOptions& options) {
         output.warnings.insert(output.warnings.end(), discovered.warnings.begin(), discovered.warnings.end());
         ScanPlan plan = plan_scan(discovered, options.recent_cutoff_ms);
         output.scan = std::move(plan.scan);
+        // Weekly limits an agent reported outside its logs (#232), for the sources this scan loads.
+        const AccountLimits account = read_account_limits(options.data_dir);
+        for (const auto& spec : source_registry()) {
+            const int index = source_index(spec.id);
+            if (options.discover.loads(spec.id)) output.scan.weekly_limits[index] = account.weekly[index];
+        }
         const auto& recent = plan.recent;
         const auto& deferred = plan.deferred;
 
@@ -466,8 +473,8 @@ LoadOutput load_usage(const LoadOptions& options) {
                 Piece& piece = pieces[static_cast<std::size_t>(index)];
                 raw[slot].insert(raw[slot].end(), std::make_move_iterator(piece.records.begin()),
                                  std::make_move_iterator(piece.records.end()));
-                if (piece.weekly_limit && newer_limit(output.scan.codex_weekly, *piece.weekly_limit))
-                    output.scan.codex_weekly = piece.weekly_limit;
+                auto& weekly = output.scan.weekly_limits[source_index(Source::Codex)];
+                if (piece.weekly_limit && newer_limit(weekly, *piece.weekly_limit)) weekly = piece.weekly_limit;
                 for (auto& warning : piece.warnings) {
                     if (!warning.source_set) {
                         warning.source = discovered.files[static_cast<std::size_t>(index)].source;

@@ -356,6 +356,17 @@ std::string weekly_limit_text(const LimitSnapshot& limit, std::int64_t now_ms, s
     return fill(std::move(text), "{age}", duration_text(now_ms - limit.observed_ms, language));
 }
 
+std::string statusline_weekly_text(const LimitSnapshot& limit, std::int64_t now_ms, std::string_view language) {
+    const bool ahead = limit.resets_at_ms > now_ms;
+    std::string text = tr(language, ahead ? "statuslineWeekly" : "statuslineWeeklyNoReset");
+    auto fill = [&text](std::string_view key, const std::string& value) {
+        if (const auto at = text.find(key); at != std::string::npos) text.replace(at, key.size(), value);
+    };
+    fill("{pct}", std::to_string(static_cast<int>(std::lround(limit.used_percent))));
+    if (ahead) fill("{in}", duration_text(limit.resets_at_ms - now_ms, language));
+    return text;
+}
+
 std::string report_to_json(const Report& report, const Summary* summary, const ReportOptions& options) {
     std::string text;
     text.reserve(1024);
@@ -402,8 +413,11 @@ std::string report_to_json(const Report& report, const Summary* summary, const R
             json.end('}');
         }
         json.end(']');
-        if (const auto& limit = summary->codex_weekly) {
-            json.key("codexWeeklyLimit");
+        for (const auto& spec : source_registry()) {
+            const auto& limit = summary->weekly_limits[source_index(spec.id)];
+            if (!limit) continue;
+            const std::string name = std::string(spec.key) + "WeeklyLimit";
+            json.key(name.c_str());
             json.begin('{');
             json.key("usedPercent");
             json.number(limit->used_percent);
@@ -499,11 +513,15 @@ std::string report_to_text(const Summary& summary, const Report& report, std::st
         }
         out += "\n";
     }
-    if (summary.codex_weekly) {
-        out += "\n";
-        out += tr(language, "codex");
+    bool first_limit = true;
+    for (const auto& spec : source_registry()) {
+        const auto& limit = summary.weekly_limits[source_index(spec.id)];
+        if (!limit) continue;
+        if (first_limit) out += "\n";
+        first_limit = false;
+        out += tr(language, spec.label_key);
         out += " ";
-        out += weekly_limit_text(*summary.codex_weekly, summary.now_ms, language);
+        out += weekly_limit_text(*limit, summary.now_ms, language);
         out += "\n";
     }
     for (const auto& note : summary.notes) {

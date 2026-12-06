@@ -119,6 +119,7 @@ set(CORE_SOURCES
   src/pixel_shapes.cpp
   src/control_kit.cpp
   src/scan_plan.cpp
+  src/account_limits.cpp
   src/skin_file.cpp
   src/i18n.cpp
   third_party/yyjson/yyjson.c
@@ -168,6 +169,7 @@ add_library(burndot_platform STATIC
   src/paths.cpp
   src/load.cpp
   src/skin_store.cpp
+  src/account_limits_file.cpp
 )
 target_link_libraries(burndot_platform PUBLIC burndot_core)
 target_include_directories(burndot_platform PRIVATE src third_party/yyjson)
@@ -281,6 +283,7 @@ set(TEST_SOURCES
   tests/test_codex_grok.cpp
   tests/test_codex_stream.cpp
   tests/test_codex_limit.cpp
+  tests/test_account_limits.cpp
   tests/test_report.cpp
   tests/test_scrub_canary.cpp
   tests/test_geometry.cpp

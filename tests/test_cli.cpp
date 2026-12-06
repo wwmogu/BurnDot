@@ -53,6 +53,33 @@ TEST(cli_json_is_stable_and_offline) {
     CHECK(!std::filesystem::exists(root / "usage-cache.json"));
     CHECK(!std::filesystem::exists(root / "burndot-data"));
 
+    // --statusline saves Claude's weekly limit in the data folder and prints one line (#233).
+    {
+        std::filesystem::create_directories(root / "status-data");
+        std::ofstream(root / "status.json")
+            << "{\"session_id\":\"s\",\"rate_limits\":{\"seven_day\":{\"used_percentage\":41.2,"
+               "\"resets_at\":4102444800}}}";
+        auto status = run("--statusline --language en --data-dir \"" + (root / "status-data").string() + "\" < \"" +
+                          (root / "status.json").string() + "\"");
+        CHECK_EQ(status.code, 0);
+        CHECK(contains(status.out, "Claude weekly limit 41% used"));
+        CHECK(std::filesystem::is_regular_file(root / "status-data" / "account-limits.json"));
+        auto quiet = run("--statusline --quiet --data-dir \"" + (root / "status-data").string() + "\" < \"" +
+                         (root / "status.json").string() + "\"");
+        CHECK_EQ(quiet.code, 0);
+        CHECK(quiet.out.empty());
+        auto report = run("--json --no-cache --claude \"" + root.string() + "\" --data-dir \"" +
+                          (root / "status-data").string() + "\"");
+        CHECK(contains(report.out, "\"claudeWeeklyLimit\":{\"usedPercent\":41.2"));
+        // Without rate_limits nothing is printed or saved, and the exit code is still 0.
+        std::ofstream(root / "plain.json") << "{\"session_id\":\"s\"}";
+        auto plain = run("--statusline --data-dir \"" + (root / "plain-data").string() + "\" < \"" +
+                         (root / "plain.json").string() + "\"");
+        CHECK_EQ(plain.code, 0);
+        CHECK(plain.out.empty());
+        CHECK(!std::filesystem::exists(root / "plain-data"));
+    }
+
     auto bad = run("--timezone Not/AZone --claude \"" + root.string() + "\"");
     CHECK_EQ(bad.code, 2);
     auto help = run("--help");

@@ -121,9 +121,9 @@ struct Summary {
     std::string error;
     // The "now" this summary was built for.
     std::int64_t now_ms = 0;
-    // The latest Codex weekly-limit snapshot (ScanStats::codex_weekly), set by the caller. Written to the
-    // text output and, in the summary object, to the JSON output.
-    std::optional<LimitSnapshot> codex_weekly;
+    // The latest weekly-limit snapshot per source (ScanStats::weekly_limits), set by the caller. Written to
+    // the text output and, in the summary object, to the JSON output as <source>WeeklyLimit.
+    std::optional<LimitSnapshot> weekly_limits[kSourceCount];
 };
 
 enum class PanelPeriod { Today, ThisWeek, ThisMonth, Yesterday, Last7, Last30, ThisYear, All, Custom };
@@ -219,5 +219,8 @@ std::string duration_text(std::int64_t ms, std::string_view language);
 // resets, and how old the snapshot is. When the reset time has passed since the snapshot, the old
 // percent no longer holds, so the line says the limit has reset instead.
 std::string weekly_limit_text(const LimitSnapshot& limit, std::int64_t now_ms, std::string_view language);
+// The line burndot-cli --statusline prints for Claude's weekly limit: percent used and, when known and still
+// ahead, the time to the reset.
+std::string statusline_weekly_text(const LimitSnapshot& limit, std::int64_t now_ms, std::string_view language);
 
 }  // namespace burndot

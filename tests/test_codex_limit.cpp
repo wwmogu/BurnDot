@@ -18,6 +18,8 @@
 
 namespace {
 
+const int codex = burndot::source_index(burndot::Source::Codex);
+
 std::int64_t stamp(const char* text) {
     std::int64_t ms = 0;
     CHECK(burndot::parse_timestamp_ms(text, ms));
@@ -112,8 +114,8 @@ TEST(weekly_limit_text_counts_down_and_says_when_the_window_reset) {
     CHECK_EQ(burndot::weekly_limit_text(limit, now, "en"), "Weekly limit 41% used · resets in 2d 2h · as of 3h 0m ago");
     CHECK_EQ(burndot::weekly_limit_text(limit, now, "zh"), "周限额已用 41% · 2天2小时后重置 · 3小时0分钟前的数据");
     CHECK_EQ(burndot::weekly_limit_text(limit, limit.resets_at_ms, "en"),
-             "Weekly limit has reset since the last Codex run");
-    CHECK_EQ(burndot::weekly_limit_text(limit, limit.resets_at_ms + 1, "zh"), "上次运行 Codex 后周限额已重置");
+             "Weekly limit has reset since it was last seen");
+    CHECK_EQ(burndot::weekly_limit_text(limit, limit.resets_at_ms + 1, "zh"), "上次读到后周限额已重置");
     limit.resets_at_ms = 0;
     CHECK_EQ(burndot::weekly_limit_text(limit, now, "en"), "Weekly limit 41% used · as of 3h 0m ago");
 
@@ -142,15 +144,15 @@ TEST(codex_weekly_limit_survives_the_cache_and_the_latest_file_wins) {
     options.parse_threads = 1;
 
     const auto first = burndot::load_usage(options);
-    CHECK(first.scan.codex_weekly.has_value());
-    CHECK_NEAR(first.scan.codex_weekly->used_percent, 35, 1e-9);
+    CHECK(first.scan.weekly_limits[codex].has_value());
+    CHECK_NEAR(first.scan.weekly_limits[codex]->used_percent, 35, 1e-9);
     CHECK(std::filesystem::is_regular_file(options.data_dir / "usage-cache.json"));
 
     const auto cached = burndot::load_usage(options);
-    CHECK(cached.scan.codex_weekly.has_value());
-    CHECK_NEAR(cached.scan.codex_weekly->used_percent, 35, 1e-9);
-    CHECK_EQ(cached.scan.codex_weekly->observed_ms, stamp("2026-12-01T02:00:00Z"));
-    CHECK_EQ(cached.scan.codex_weekly->resets_at_ms, 1796500000LL * 1000);
+    CHECK(cached.scan.weekly_limits[codex].has_value());
+    CHECK_NEAR(cached.scan.weekly_limits[codex]->used_percent, 35, 1e-9);
+    CHECK_EQ(cached.scan.weekly_limits[codex]->observed_ms, stamp("2026-12-01T02:00:00Z"));
+    CHECK_EQ(cached.scan.weekly_limits[codex]->resets_at_ms, 1796500000LL * 1000);
 
     // The summary carries it into the JSON output.
     burndot::ReportOptions report_options;
@@ -158,7 +160,7 @@ TEST(codex_weekly_limit_survives_the_cache_and_the_latest_file_wins) {
     const auto report = burndot::build_report(cached.records, cached.prices, report_options);
     auto summary =
         burndot::summarize_current(cached.records, cached.prices, report_options, stamp("2026-12-01T03:00:00Z"));
-    summary.codex_weekly = cached.scan.codex_weekly;
+    summary.weekly_limits[codex] = cached.scan.weekly_limits[codex];
     const auto json = burndot::report_to_json(report, &summary, report_options);
     CHECK(json.find("\"codexWeeklyLimit\":{\"usedPercent\":35") != std::string::npos);
     CHECK(json.find("\"resetSinceObserved\":false") != std::string::npos);
@@ -172,7 +174,7 @@ TEST(panel_shows_the_weekly_limit_only_on_a_codex_row_with_logs) {
     burndot::LimitSnapshot limit;
     limit.observed_ms = 1;
     limit.used_percent = 10;
-    input.scan.codex_weekly = limit;
+    input.scan.weekly_limits[codex] = limit;
     input.scan.sources[static_cast<int>(burndot::Source::Codex)].status = burndot::SourceStatus::Ok;
     input.scan.sources[static_cast<int>(burndot::Source::Claude)].status = burndot::SourceStatus::Ok;
     auto model = burndot::build_panel_model(input);
