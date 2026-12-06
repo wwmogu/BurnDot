@@ -44,6 +44,7 @@ body:
         - OpenCode
         - Kilo
         - ZCode
+        - OpenClaw
         - Not source specific
   - type: textarea
     id: what

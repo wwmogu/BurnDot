@@ -221,6 +221,15 @@ static void write_golden_fixture(const std::filesystem::path& home) {
                  " 900, 60, 0, 700, 960);",
                  nullptr, nullptr, nullptr);
     sqlite3_close(zcode);
+
+    // OpenClaw also starts off in the window: one agent's session transcript with a model change and one step.
+    test::write_file(home / ".openclaw/agents/main/sessions/ses_alice.jsonl",
+                     R"({"type":"model_change","provider":"openai","modelId":"gpt-5"})"
+                     "\n"
+                     R"({"type":"message","id":"e1","message":{"role":"assistant","timestamp":1796238000000,)"
+                     R"("usage":{"input":300,"output":50,"cacheRead":200,"cacheWrite":0,"totalTokens":550,)"
+                     R"("cost":{"total":0.002}}}})"
+                     "\n");
 }
 
 int main(int argc, char** argv) {
