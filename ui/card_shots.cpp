@@ -981,8 +981,8 @@ int kit_pass(Renderer& renderer, const std::filesystem::path& out_dir, int& writ
 int settings_pass(Renderer& renderer, const std::filesystem::path& out_dir, int& written) {
     int failures = 0;
     burndot::ScanStats scan;
-    // A count for every source: the first six as they always were; the later ones take turns with some logs,
-    // no logs and no folder, so that the scrolled shot shows each state at the end of the list too.
+    // A count for every source (there were six for 26 sources): the first six as they always were, the later
+    // ones taking turns with some logs, no logs and no folder for those a picture turns on.
     const auto files_of = [](int i) {
         constexpr int first[] = {42, 7, 0, 0, 0, 3};
         if (i < static_cast<int>(std::size(first))) return first[i];
