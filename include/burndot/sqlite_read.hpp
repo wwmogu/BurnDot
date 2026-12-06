@@ -5,7 +5,8 @@
 // database's journal mode, takes no lock longer than one query, and never creates a file beside the
 // database (no -wal, -shm or -journal of its own).
 
-#include <cstdint>
+#include "burndot/sqlite_value.hpp"
+
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -15,18 +16,6 @@
 #include <vector>
 
 namespace burndot {
-
-// One column value of a result row. A BLOB comes back as Text holding its bytes.
-struct SqliteValue {
-    enum class Type { Null, Integer, Real, Text };
-    Type type = Type::Null;
-    std::int64_t integer = 0;
-    double real = 0;
-    std::string text;
-
-    static SqliteValue of(std::int64_t value) { return {Type::Integer, value, 0, {}}; }
-    static SqliteValue of(std::string value) { return {Type::Text, 0, 0, std::move(value)}; }
-};
 
 // How a database was opened. Chosen from the file header and the files beside it, so that a read never
 // creates a file:
