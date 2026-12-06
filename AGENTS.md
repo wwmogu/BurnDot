@@ -4,7 +4,7 @@ Guidance for AI coding agents working on BurnDot. English only.
 
 BurnDot reads the usage logs that coding agents already write on the user's computer and reports token
 counts and an **estimated** cost. `burndot.exe` is the Windows floating ball and card (Win32, Direct2D);
-`burndot-cli.exe` (`burndot` on Linux) prints text or JSON. C++20 and CMake; vendored yyjson and zstd.
+`burndot-cli.exe` (`burndot` on Linux) prints text or JSON. C++20 and CMake; vendored yyjson, zstd and SQLite.
 
 **Helping someone install or use it?** Follow "Install (Windows)" in the README
 (<https://github.com/wwmogu/BurnDot#install-windows>). Never upload, paste or summarize their real logs;
@@ -69,7 +69,8 @@ A change that breaks one is rejected. A check only reports after the fact.
 **Add a log source.** A `Source` value and a `kSources` row (`src/names.cpp`); parser and dedup in
 `src/<name>.cpp`, discover in `src/files.cpp`, declared in `include/burndot/parse.hpp` and `discover.hpp`;
 a label in `src/i18n.cpp`, synthetic tests, a row in both README source tables. Never move existing
-`settings.json` bit positions.
+`settings.json` bit positions. A source kept in SQLite sets `SourceSpec::sqlite` (table, columns, row parser)
+instead of `parse`; `src/files.cpp` reads it through the read-only `SqliteReader`.
 
 **Add a setting.** The `Settings` field, read and written in `src/paths.cpp`; the control in
 `ui/settings_pages.cpp`, applied in `SettingsWindow::change` (`ui/settings_window.cpp`); strings in

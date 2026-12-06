@@ -11,8 +11,9 @@ Today  2026-12-02
   Antigravity  0 tokens   est. $0.0000
   Gemini CLI  980 tokens   est. $0.0003
   Copilot CLI  1,600 tokens   est. $0.0033
+  Hermes  1,090 tokens   est. $0.0021
   Qwen Code  750 tokens   est. $0.0003
-  Total  4,785 tokens   est. $0.0088  acme-unpriced
+  Total  5,875 tokens   est. $0.0109  acme-unpriced
 
 This week  2026-11-30
   Claude  1,380 tokens   est. $0.0050
@@ -23,8 +24,9 @@ This week  2026-11-30
   Antigravity  2,050 tokens   est. $0.0006
   Gemini CLI  980 tokens   est. $0.0003
   Copilot CLI  1,600 tokens   est. $0.0033
+  Hermes  1,090 tokens   est. $0.0021
   Qwen Code  750 tokens   est. $0.0003
-  Total  8,710 tokens   est. $0.0117  acme-unpriced
+  Total  9,800 tokens   est. $0.0138  acme-unpriced
 
 This month  2026-12
   Claude  1,380 tokens   est. $0.0050
@@ -35,10 +37,11 @@ This month  2026-12
   Antigravity  2,050 tokens   est. $0.0006
   Gemini CLI  980 tokens   est. $0.0003
   Copilot CLI  1,600 tokens   est. $0.0033
+  Hermes  1,090 tokens   est. $0.0021
   Qwen Code  750 tokens   est. $0.0003
-  Total  7,735 tokens   est. $0.0111  acme-unpriced
+  Total  8,825 tokens   est. $0.0132  acme-unpriced
 
-All included  9,300 tokens   est. $0.1617
+All included  10,390 tokens   est. $0.1638
 
 Unpriced models: acme-unpriced
 Pi: auto and display use the cost stored in the log. Calculate uses the model table when the model is known, otherwise the logged cost.

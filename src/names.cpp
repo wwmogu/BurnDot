@@ -42,8 +42,7 @@ const SourceSpec kSources[] = {
      [](std::string_view text, const LogFile& file, std::string path) {
          return parse_pi_jsonl(text, file.project, std::move(path), file.mtime_unix_ms);
      },
-     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_pi(std::move(records)); }, false,
-     true},
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_pi(std::move(records)); }, false, true},
     {Source::Dsh, "dsh", "dsh", 16, SourceCost::DeepSeek, "DSH_HOME", "", "",
      [](std::string_view text, const LogFile& file, std::string path) {
          return parse_dsh_jsonl(text, file.project, file.session_id, std::move(path), file.mtime_unix_ms);
@@ -68,7 +67,14 @@ const SourceSpec kSources[] = {
      },
      [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_copilot(std::move(records)); }, false,
      false},
-    {Source::Qwen, "qwen", "qwen", 256, SourceCost::Table, "QWEN_RUNTIME_DIR", "QWEN_HOME", "",
+    {Source::Hermes, "hermes", "hermes", 256, SourceCost::Logged, "HERMES_HOME", "", "", nullptr,
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_hermes(std::move(records)); }, false,
+     false,
+     SqliteTable{"sessions", hermes_columns(), "",
+                 [](const std::vector<std::vector<SqliteValue>>& rows, const LogFile& file, std::string path) {
+                     return parse_hermes_sessions(rows, std::move(path), file.mtime_unix_ms);
+                 }}},
+    {Source::Qwen, "qwen", "qwen", 512, SourceCost::Table, "QWEN_RUNTIME_DIR", "QWEN_HOME", "",
      [](std::string_view text, const LogFile& file, std::string path) {
          return parse_qwen_chat(text, file.project, file.session_id, std::move(path), file.mtime_unix_ms);
      },

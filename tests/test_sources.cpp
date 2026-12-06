@@ -75,14 +75,16 @@ TEST(source_env_is_read_by_the_registry_names) {
 
 TEST(source_registry_keeps_the_022_mask_bits) {
     const auto registry = burndot::source_registry();
-    CHECK_EQ(registry.size(), 9u);
+    CHECK_EQ(registry.size(), 10u);
     int mask = 0;
     for (const auto& spec : registry) {
         CHECK_EQ(spec.mask_bit, 1 << static_cast<int>(spec.id));
         mask |= spec.mask_bit;
         CHECK(burndot::source_spec(spec.id).key == spec.key);
-        // Every row parses and dedups its own logs; only self-contained rows may be tail-read.
-        CHECK(spec.parse != nullptr);
+        // Every row parses its own logs or its own SQLite rows, never both, and dedups them; only
+        // self-contained rows may be tail-read.
+        CHECK((spec.parse != nullptr) != (spec.sqlite.parse != nullptr));
+        if (spec.sqlite.parse) CHECK(spec.sqlite.table && !spec.sqlite.columns.empty());
         CHECK(spec.dedup != nullptr);
         CHECK(burndot::discover_function(spec.id) != nullptr);
         CHECK_EQ(spec.tail_reads, spec.id == burndot::Source::Claude || spec.id == burndot::Source::Grok);

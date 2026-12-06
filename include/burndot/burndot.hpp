@@ -23,6 +23,8 @@
 #include "burndot/account_limits.hpp"
 #include "burndot/agy_usage.hpp"
 #include "burndot/codex_rpc.hpp"
+#include "burndot/sqlite_value.hpp"
+#include "burndot/sqlite_read.hpp"
 
 // The standard headers this file included before it was split, kept so that code relying on them
 // through this header still builds.

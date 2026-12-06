@@ -15,6 +15,8 @@ discover gemini
 discover gemini files 1 not_opened 0
 discover copilot
 discover copilot files 1 not_opened 0
+discover hermes
+discover hermes files 1 not_opened 0
 discover qwen
 discover qwen files 2 not_opened 0
-parsing 10/10
+parsing 11/11

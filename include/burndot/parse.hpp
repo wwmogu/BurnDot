@@ -4,9 +4,11 @@
 
 #include "burndot/discover.hpp"
 #include "burndot/record.hpp"
+#include "burndot/sqlite_value.hpp"
 
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -55,6 +57,12 @@ std::vector<UsageRecord> dedup_antigravity(std::vector<UsageRecord> records);
 std::vector<UsageRecord> dedup_gemini(std::vector<UsageRecord> records);
 // Key: a receipt's accounting id (source session + sequence), or session + event (+ model), across files.
 std::vector<UsageRecord> dedup_copilot(std::vector<UsageRecord> records);
+// Hermes Agent's sessions table, read from state.db: the columns hermes_columns() names, in that order.
+std::span<const char* const> hermes_columns();
+ParseResult parse_hermes_sessions(const std::vector<std::vector<SqliteValue>>& rows, std::string path,
+                                  std::int64_t fallback_ms);
+// Key: the session id, across configured homes. Keeps the copy with more billable tokens.
+std::vector<UsageRecord> dedup_hermes(std::vector<UsageRecord> records);
 // Key: the record's uuid (a branched chat's copy keeps it), across files. Keeps the copy with more tokens.
 std::vector<UsageRecord> dedup_qwen(std::vector<UsageRecord> records);
 

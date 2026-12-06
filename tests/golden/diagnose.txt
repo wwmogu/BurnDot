@@ -72,6 +72,14 @@ Copilot CLI
   Searched <HOME>/.copilot  exists  files 1
   status ok
 
+Hermes
+  files 1  not opened 0  recent 1  older 0  bytes 12288
+  discover <time> ms  parse <time> ms
+  rows 1  tokens 1090
+  latest 2026-12-02T12:00:00.000Z
+  Searched <HOME>/.hermes  exists  files 1
+  status ok
+
 Qwen Code
   files 2  not opened 0  recent 2  older 0  bytes 653
   discover <time> ms  parse <time> ms
