@@ -34,11 +34,12 @@
 // Last, a few scenes are drawn with the example skin file (docs/examples/skins/pixel/skin.json) loaded through the
 // local skin store, and the run fails unless each picture is byte-identical to the built-in Pixel one (see
 // example_skin_pass). Then the Settings control kit draws a sample page (see kit_pass), and the Settings
-// window draws each of its pages (see settings_pass).
+// window draws each of its pages (see settings_pass), and the Details window its views (see details_pass).
 
 #include "ball_window.hpp"
 #include "brush_cache.hpp"
 #include "control_kit.hpp"
+#include "details_window.hpp"
 #include "draw.hpp"
 #include "panel_paint.hpp"
 #include "settings_window.hpp"
@@ -46,8 +47,10 @@
 #include "theme.hpp"
 #include "ui_strings.hpp"
 #include "utf.hpp"
+#include "burndot/analysis.hpp"
 #include "burndot/panel_layout.hpp"
 #include "burndot/panel_model.hpp"
+#include "burndot/pricing.hpp"
 #include "burndot/record.hpp"
 #include "burndot/report.hpp"
 #include "burndot/settings.hpp"
@@ -1055,6 +1058,103 @@ int settings_pass(Renderer& renderer, const std::filesystem::path& out_dir, int&
     return failures;
 }
 
+// ---- The Details window (ui/details_window.cpp) ----
+//
+// The analysis of 90 days of synthetic usage (Claude with logged costs, Codex and Grok priced from the
+// table, one Codex model without a price), as details-<view>-<language>-<percent>[-pixel]-<dark|light>.png at
+// 100% and 150%. Views: 7, 30 and 90 days of cost, and 30 days of tokens with the mouse on a day.
+
+burndot::Analysis details_analysis() {
+    constexpr std::int64_t kDayMs = 86'400'000;
+    const std::int64_t now = 1796292300000LL;  // 2026-12-03 10:45 UTC
+    std::vector<burndot::UsageRecord> records;
+    for (int ago = 0; ago < 180; ++ago) {
+        const std::int64_t stamp = now - ago * kDayMs - 3'600'000;
+        // Quieter weekends and a slow rise towards today, so the bars have a shape to review.
+        const int weekday = (ago + 3) % 7;
+        const double level =
+            (weekday >= 5 ? 0.3 : 1.0) * (1.0 + (180 - ago) / 120.0) * (1.0 + 0.35 * ((ago * 37) % 11) / 10.0);
+        auto add = [&](burndot::Source source, const char* model, const char* project, double millions) {
+            burndot::UsageRecord r;
+            r.source = source;
+            r.model = model;
+            r.project = project;
+            r.session_id = std::string(project) + "-" + std::to_string(ago / 2);
+            r.timestamp_ms = stamp;
+            const auto tokens = static_cast<std::int64_t>(millions * level * 1e6);
+            r.input_tokens = tokens / 10;
+            r.output_tokens = tokens / 40;
+            r.cache_read_tokens = tokens - r.input_tokens - r.output_tokens;
+            if (source == burndot::Source::Claude) r.stored_cost_usd = millions * level * 0.9;
+            if (source == burndot::Source::Dsh) r.route_provider = "deepseek";
+            records.push_back(std::move(r));
+        };
+        add(burndot::Source::Claude, "claude-sonnet-4-5", "-home-alice-acme", 3.0);
+        if (ago % 3 != 1) add(burndot::Source::Codex, "gpt-5", "/home/alice/acme-web", 2.0);
+        if (ago < 40 && ago % 2 == 0) add(burndot::Source::Grok, "grok-4.5-build", "/home/alice/tools", 1.2);
+        if (ago == 2) add(burndot::Source::Codex, "example-unpriced-model", "/home/alice/acme-web", 0.4);
+        // Three more sources, so that the legend takes a second row; DeepSeek Harness is the longest name.
+        if (ago % 4 == 0) add(burndot::Source::Pi, "claude-sonnet-4-5", "--home-alice-acme--", 0.5);
+        if (ago % 5 == 0) add(burndot::Source::Dsh, "deepseek-v4-pro", "notes", 0.6);
+        if (ago < 20) add(burndot::Source::Antigravity, "gemini-3.1-pro-preview", "/home/alice/acme-mobile", 0.3);
+    }
+    burndot::PriceTable prices;
+    prices.load_embedded();
+    burndot::ReportOptions options;
+    options.timezone = "UTC";  // the same days on every machine
+    return burndot::build_analysis(records, prices, options, now, "/home/alice");
+}
+
+int details_pass(Renderer& renderer, const std::filesystem::path& out_dir, int& written) {
+    int failures = 0;
+    const auto analysis = details_analysis();
+    struct View {
+        const char* name;
+        int window;
+        bool tokens;
+        int hover_day;
+    };
+    const View views[] = {
+        {"7d", 0, false, -1}, {"30d", 1, false, -1}, {"90d", 2, false, -1}, {"30d-tokens", 1, true, 27}};
+    for (const char* language : {"en", "zh"}) {
+        const bool chinese = std::string_view(language) == "zh";
+        auto formats = ui::create_text_formats(renderer.dwrite.p, ui::theme::family(chinese));
+        const ui::DetailsWindow::Fonts fonts{{formats.body, formats.strong, formats.detail}, formats.hero};
+        burndot::Settings settings;
+        settings.language = language;
+        for (const auto skin : burndot::kBuiltinSkins) {
+            ui::theme::use_skin(skin);
+            const std::string skin_part =
+                skin == burndot::SkinChoice::Bite ? "" : std::string("-") + burndot::skin_id(skin);
+            for (const View& view : views) {
+                ui::DetailsWindow window;
+                window.preview(settings, analysis, view.window, view.tokens, view.hover_day);
+                for (const UINT dpi : kBaseDpis) {
+                    for (const bool light : {false, true}) {
+                        ui::theme::use_light(light);
+                        const std::string stem = std::string("details-") + view.name + "-" + language + "-" +
+                                                 std::to_string(dpi * 100 / 96) + skin_part +
+                                                 (light ? "-light" : "-dark");
+                        const bool ok = renderer.shoot(
+                            out_dir / (stem + ".png"), ui::DetailsWindow::kWidth, ui::DetailsWindow::kHeight, dpi,
+                            [&](ID2D1RenderTarget& target) {
+                                ui::Canvas c(&target);
+                                c.fill(D2D1::RectF(0, 0, ui::DetailsWindow::kWidth, ui::DetailsWindow::kHeight),
+                                       ui::Role::Surface);
+                                window.paint(target, fonts, &renderer.pixel_text);
+                            });
+                        ok ? ++written : ++failures;
+                        if (!ok) std::fprintf(stderr, "failed: %s\n", stem.c_str());
+                    }
+                }
+            }
+        }
+        ui::release_text_formats(formats);
+    }
+    ui::theme::use_skin(burndot::SkinChoice::Bite);
+    return failures;
+}
+
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
@@ -1170,6 +1270,7 @@ int wmain(int argc, wchar_t** argv) {
         failures += example_skin_pass(renderer, out_dir, written);
         failures += kit_pass(renderer, out_dir, written);
         failures += settings_pass(renderer, out_dir, written);
+        failures += details_pass(renderer, out_dir, written);
         failures += pixel_text_missing_face_pass(renderer);
     }
     failures += pixel_text_release_pass();

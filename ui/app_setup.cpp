@@ -68,6 +68,8 @@ bool persist_settings(HWND owner, const burndot::Settings& draft, const std::fil
     if (g.panel) SetWindowPos(g.panel, z_order(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     paint_ball();
     if (g.panel_open) paint_panel();
+    // Language and theme show at once; new numbers come with the scan.
+    g.details_ui.refresh();
     if (rescan) start_refresh();
     return true;
 }
@@ -184,6 +186,18 @@ void edit_settings(std::optional<ui::SettingsWindow::Tab> start) {
                        {persist_settings, pick_folder, prices_changed, settings_fonts, settings_closed, settings_rescan,
                         age_text, open_report, agy_status_text, codex_status_text},
                        start);
+}
+
+ui::DetailsWindow::Fonts details_fonts() { return {{g.body_font, g.strong_font, g.small_font}, g.hero_font}; }
+
+void open_details() {
+    RECT anchor{};
+    GetWindowRect(g.ball, &anchor);
+    RECT card{};
+    if (g.panel_open && g.panel && GetWindowRect(g.panel, &card)) UnionRect(&anchor, &anchor, &card);
+    // Closing it wakes the ball as closing Settings does.
+    g.details_ui.show(g.ball, anchor, monitor_for_ball(), dialog_style(), g.settings_data, g.analysis,
+                      {details_fonts, settings_closed});
 }
 
 }  // namespace app

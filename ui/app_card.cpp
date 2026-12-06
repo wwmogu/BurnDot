@@ -323,8 +323,10 @@ void activate_panel(HWND hwnd, int hit) {
         const int row = hit - static_cast<int>(Hit::RowBase) + 1;
         g.expanded = g.expanded == row ? 0 : row;
         place_panel_window();
-    } else if (hit == 30 || hit == 31 || hit == 32 || hit == 33) {
-        // A failed scan offers Report a problem; the other notices and Sources open Settings > Sources.
+    } else if (hit == static_cast<int>(Hit::Details)) {
+        open_details();
+    } else if (hit == 31 || hit == 32 || hit == 33) {
+        // A failed scan offers Report a problem; the other notices open Settings > Sources.
         const int notice = hit - static_cast<int>(Hit::NoticeBase);
         const bool failed = hit != static_cast<int>(Hit::ShowFolders) && notice >= 0 &&
                             static_cast<std::size_t>(notice) < g.panel_model.notices.size() &&

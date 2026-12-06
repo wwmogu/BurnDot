@@ -1,6 +1,7 @@
 // The refresh cycle: starts the scan worker and takes its snapshot on the UI thread.
 
 #include "app.hpp"
+#include "burndot/analysis.hpp"
 #include "burndot/discover.hpp"
 #include "burndot/i18n.hpp"
 #include "burndot/report.hpp"
@@ -26,6 +27,7 @@ void apply_snapshot() {
     }
     if (step.effects.replace_numbers) {
         g.summary = std::move(snapshot->summary);
+        g.analysis = std::move(snapshot->analysis);
         g.stats = std::move(snapshot->stats);
         g.have_stats = !arrival.scan_failed;
     }
@@ -38,6 +40,7 @@ void apply_snapshot() {
         paint_ball();
         if (g.panel_open) paint_panel();
         g.settings_ui.refresh();
+        g.details_ui.refresh();
     }
     if (step.effects.start_queued) start_refresh();
 }
@@ -132,6 +135,7 @@ void start_refresh() {
             snapshot->stats = loaded.scan;
             snapshot->warnings = loaded.warnings;
             snapshot->summary = burndot::summarize_current(loaded.records, loaded.prices, report, now);
+            snapshot->analysis = burndot::build_analysis(loaded.records, loaded.prices, report, now, loaded.scan.home);
             snapshot->failed = loaded.scan.failed || !snapshot->summary.error.empty();
             Snapshot* previous = g.pending.exchange(snapshot, std::memory_order_acq_rel);
             delete previous;

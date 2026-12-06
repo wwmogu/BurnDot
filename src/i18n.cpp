@@ -165,7 +165,7 @@ const Line kLines[] = {
     {"reportNotSaved", "The report could not be saved there.", "无法把报告保存到那里。"},
     {"scanStillRunning", "A scan is still running. Counts below may be incomplete.",
      "扫描仍在进行。下面的计数可能不完整。"},
-    {"details", "Sources", "来源"},  // the card's footer button; opens Settings > Sources
+    {"details", "Details", "详情"},  // the card's footer button and the Details window's title
     {"skippedLogs", "logs were skipped", "条日志被跳过"},
     {"noWord", "No", "没有"},
     {"logsFoundAt", "logs found at", "的日志，已查找"},

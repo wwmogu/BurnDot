@@ -66,7 +66,7 @@ bool theme_wanted_light() {
 void repaint_colors() {
     theme_ball_tip();
     g.panel_colors.clear();
-    for (HWND window : {g.choice_ui.hwnd, g.report.hwnd, g.settings_ui.hwnd}) {
+    for (HWND window : {g.choice_ui.hwnd, g.report.hwnd, g.settings_ui.hwnd, g.details_ui.hwnd}) {
         if (!window) continue;
         ui::themed_caption(window);
         RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
@@ -228,6 +228,10 @@ void register_classes() {
     settings.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
     settings.lpszClassName = L"BurnDotSettings";
     RegisterClassExW(&settings);
+    WNDCLASSEXW details = settings;
+    details.lpfnWndProc = ui::DetailsWindow::proc;
+    details.lpszClassName = L"BurnDotDetails";
+    RegisterClassExW(&details);
     WNDCLASSEXW choice{};
     choice.cbSize = sizeof(choice);
     choice.lpfnWndProc = choice_proc;
