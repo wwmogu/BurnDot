@@ -24,7 +24,7 @@ struct AccountLimits {
 // The weekly window from the JSON that Claude Code gives a status line command on stdin:
 // rate_limits.seven_day with used_percentage (0 to 100) and resets_at (Unix seconds). The snapshot is
 // observed at now_ms. None when the payload has no weekly window, as for API-key users or before
-// the session's first response.
+// the session's first response. A leading UTF-8 byte order mark is skipped.
 std::optional<LimitSnapshot> statusline_weekly_limit(std::string_view json, std::int64_t now_ms);
 
 // account-limits.json text and back. Unknown sources and malformed entries are skipped.

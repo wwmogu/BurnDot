@@ -39,6 +39,12 @@ TEST(statusline_weekly_limit_reads_seven_day_only) {
     CHECK_EQ(limit->observed_ms, kNow);
     CHECK_EQ(limit->window_minutes, 7 * 24 * 60);
 
+    // Piped through Windows PowerShell 5.1, the input starts with a UTF-8 byte order mark.
+    const auto bom = burndot::statusline_weekly_limit(
+        "\xEF\xBB\xBF" + payload("{\"seven_day\":{\"used_percentage\":12}}"), kNow);
+    CHECK(bom.has_value());
+    CHECK_NEAR(bom->used_percent, 12, 1e-9);
+
     // Only the 5-hour window, no rate_limits (API key), or no percent: nothing.
     CHECK(!burndot::statusline_weekly_limit(payload("{\"five_hour\":{\"used_percentage\":5}}"), kNow));
     CHECK(!burndot::statusline_weekly_limit("{\"session_id\":\"s1\"}", kNow));

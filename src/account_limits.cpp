@@ -17,6 +17,8 @@ constexpr std::int64_t kLargestSeconds = 100000000000;  // year 5138
 }  // namespace
 
 std::optional<LimitSnapshot> statusline_weekly_limit(std::string_view json, std::int64_t now_ms) {
+    // Windows PowerShell 5.1 puts a UTF-8 byte order mark in front of text it pipes to a program.
+    if (json.substr(0, 3) == "\xEF\xBB\xBF") json.remove_prefix(3);
     YyDoc doc = parse_json(json);
     yyjson_val* window = jobj(jobj(doc.root(), "rate_limits"), "seven_day");
     if (!window || !yyjson_is_obj(window)) return std::nullopt;
