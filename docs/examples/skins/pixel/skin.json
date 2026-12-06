@@ -39,7 +39,8 @@
       "omp": "#8870EA",
       "devin": "#B47800",
       "mux": "#F53D3D",
-      "zed": "#E8E8E8"
+      "zed": "#E8E8E8",
+      "forge": "#62F53D"
     }
   },
   "light": {
@@ -79,7 +80,8 @@
       "omp": "#3216A0",
       "devin": "#B9730F",
       "mux": "#7E0707",
-      "zed": "#2B2B2B"
+      "zed": "#2B2B2B",
+      "forge": "#269B08"
     }
   },
   "metrics": { "cardRadius": 2, "controlRadius": 0, "ballRimWidth": 2 },

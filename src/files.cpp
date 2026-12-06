@@ -1642,6 +1642,30 @@ void discover_zed_logs(SourceDiscovery& d) {
     }
 }
 
+// Forge keeps its conversations in <base>/.forge.db. The base is FORGE_CONFIG, otherwise ~/.forge, or ~/forge where
+// an older Forge left it; both defaults are listed, and the same conversation found twice counts once. Only that
+// database is listed, never Forge's settings, credentials or logs.
+void discover_forge_logs(SourceDiscovery& d) {
+    std::vector<std::filesystem::path> roots = d.options.roots_of(Source::Forge);
+    const std::string& env = d.options.env_of(Source::Forge, 0);
+    if (roots.empty() && !blank_text(env)) {
+        for (const auto& part : split_list(env)) {
+            const std::string trimmed = trim_copy(part);
+            if (!blank_text(trimmed)) roots.push_back(expand_user(trimmed, d.options.home));
+        }
+    }
+    if (roots.empty() && blank_text(env) && !d.options.home.empty()) {
+        roots.push_back(d.options.home / "forge");
+        roots.push_back(d.options.home / ".forge");
+    }
+    for (const auto& root : roots) {
+        const int before = static_cast<int>(d.result.files.size());
+        tick_walk(d.tick);
+        if (plain_directory(root)) list_database(d, root / ".forge.db", Source::Forge);
+        d.searched(root, before);
+    }
+}
+
 SourceDiscoverFn discover_function(Source source) {
     switch (source) {
         case Source::Claude:
@@ -1692,6 +1716,8 @@ SourceDiscoverFn discover_function(Source source) {
             return discover_mux_logs;
         case Source::Zed:
             return discover_zed_logs;
+        case Source::Forge:
+            return discover_forge_logs;
     }
     return nullptr;
 }

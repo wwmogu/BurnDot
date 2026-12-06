@@ -46,12 +46,13 @@ BurnDot 读取各类编程 Agent 已经写在你本机上的使用日志，显�
 | Devin（默认关闭） | `DEVIN_DATA_DIR`（可用逗号分隔多个），否则 `XDG_DATA_HOME/devin` 或 `~/.local/share/devin`，Windows 上还有 `%APPDATA%\devin`（只读 `cli/sessions.db`，只读方式打开） |
 | Mux（Xum）（默认关闭） | `XUM_ROOT`，其次 `MUX_ROOT`（可用逗号分隔多个），否则 `~/.xum`、`~/.mux` 和 `~/.cmux`（只读 `sessions/*/chat.jsonl`、`chat-archive.jsonl` 和 `headless-usage.jsonl`，以及已归档子代理的同名文件） |
 | Zed（默认关闭） | `ZED_DATA_DIR`（可用逗号分隔多个），否则 `XDG_DATA_HOME/zed`，否则 `~/.local/share/zed`；Windows 上还有本地应用数据文件夹里的 `Zed`（只读 `threads/threads.db`，只读方式打开） |
+| Forge（默认关闭） | `FORGE_CONFIG`（可用逗号分隔多个），否则 `~/forge` 和 `~/.forge`（只读 `.forge.db`，只读方式打开） |
 
 标着“默认关闭”的来源，窗口程序只有在你于“设置 → 来源”里打开后才读取；`burndot-cli` 会读取所有来源，除非你用对应的目录参数指定只读其中几个。
 
 Windows 上 `~` 指 `USERPROFILE`，Linux 上指 `HOME`。费用是估算值，可能与账单不同。没有已知价格的模型会按名字标出，不会当作免费。
 
-> BurnDot 是独立项目，与 Anthropic、OpenAI、xAI、DeepSeek、Google 以及它所读取日志的其他工具作者没有隶属、认可或赞助关系。Claude、Claude Code、Codex、Grok、Grok Build、Pi、DeepSeek、Antigravity、Gemini、GitHub Copilot、Hermes、Qwen、Kimi、Amp、Droid、Codebuff、Cline、Roo Code、Goose、OpenCode、Kilo、ZCode、OpenClaw、oh-my-pi、Devin、Mux、Zed 等名称归各自所有者，此处仅用于说明可读取哪些日志。
+> BurnDot 是独立项目，与 Anthropic、OpenAI、xAI、DeepSeek、Google 以及它所读取日志的其他工具作者没有隶属、认可或赞助关系。Claude、Claude Code、Codex、Grok、Grok Build、Pi、DeepSeek、Antigravity、Gemini、GitHub Copilot、Hermes、Qwen、Kimi、Amp、Droid、Codebuff、Cline、Roo Code、Goose、OpenCode、Kilo、ZCode、OpenClaw、oh-my-pi、Devin、Mux、Zed、Forge 等名称归各自所有者，此处仅用于说明可读取哪些日志。
 
 ## 让 AI 助手带你上手
 
@@ -173,6 +174,7 @@ cmake --build build
 - Devin：BurnDot 以只读方式打开 Devin CLI 的 `cli/sessions.db`，对每个助手步骤只读请求编号、模型、时间和令牌数，以及会话的工作目录（项目显示为最后一级目录名）。这些字段由 SQLite 在查询里从每个步骤中取出，所以你的提示、回复、工具调用和思考内容都不会进入 BurnDot；它从不写数据库，也不在旁边创建文件。Devin 常把同一个步骤并排存两份（请求编号和令牌数都相同），所以每个请求只算一次；它为保持缓存发出的请求是真实请求，照样计入。`transcripts` 文件夹不读：它是同一批步骤的导出。Devin 不记录费用，所以按价格表计算。带思考档位的模型名（如 `claude-opus-5-5-medium`）和 Antigravity 一样按基础模型定价；Devin 自己的 SWE 模型不在价格表里，会标为未定价。
 - Mux（coder/mux，现名 Xum）：只读每个工作区的 `chat.jsonl`、`chat-archive.jsonl` 和 `headless-usage.jsonl`，以及 Mux 复制到 `subagent-transcripts/` 下的已结束子代理的同名文件；其中只读每条回复的令牌数、模型和时间、它的工具自己发起的模型调用，以及后台调用（标题、状态行、记忆），从不读你的提示词、回复、工具输出，也不读 Mux 的 `config.json`、密钥和其他文件。输入包含缓存读取和写入，会拆成三部分（Mux 在 2026 年 2 月改用 AI SDK 6 之前写下的 Anthropic 记录，缓存不在输入里，按原样读取）；输出包含推理，按输出价计费。复制到分叉、轮转进归档、或复制进子代理归档记录的调用都只计一次。Mux 记录了提供方（`anthropic:claude-sonnet-4-5`），费用按该模型的 API 价格算，不管提供方实际收多少。
 - Zed：BurnDot 以只读方式打开 Zed 的 `threads/threads.db`，对每个代理对话只读它的累计令牌数（`cumulative_token_usage`）、模型、最后更新时间和第一个文件夹（显示为项目的最后一级文件夹名），从不读消息、摘要或 Zed 的设置。每个对话的数据是 zstd 压缩的 JSON，需要整体解压，但其中别的内容都不保留。Zed 不记录每次请求的时间，所以整个对话的用量记在它最后更新的时间；中途换过模型的对话按当前模型计。子代理是单独的对话。Zed 自带模型和其他提供方计费方式不同，所以费用是同样的令牌按该模型 API 价格算出的金额。
+- Forge：BurnDot 以只读方式打开 Forge 的 `.forge.db`。由 SQLite 从保存的对话里只取出每条消息的令牌数（`usage`）和模型，消息、标题和 Forge 的设置都不会到达 BurnDot。提示令牌数包含缓存读取（`cached_tokens`，显示为缓存读取）和缓存写入（Forge 不单独记录，所以算作输入）。Forge 只是估算的令牌数会跳过。费用用 Forge 保存的提供方金额，没有时按该模型 API 价格计算。Forge 不记录每条消息的时间，所以整个对话的用量记在它最后更新的时间；被压缩替换掉的消息不再计入。
 - Antigravity：只读纯文本对话记录，不读会话数据库，也不读旧版本加密的 `.pb` 文件。记录里没有缓存写入数，输出令牌已包含思考令牌（两者都按输出价计费，所以费用不受影响）。带思考档位的模型名（如 `gemini-3.8-flash-high`、`claude-opus-5-5-medium`）按基础模型定价。旧版 `agy` 写的记录不带令牌数，这些步骤不计入。Antigravity 多为订阅制，所以费用是同样的令牌按 Gemini API 价格计算的数。
 - 未验证：读屏软件、各种 DPI 缩放、多显示器混合 DPI、Windows 10、ARM64 等，详见英文 README。
 

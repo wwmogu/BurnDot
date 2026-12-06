@@ -232,6 +232,15 @@ Zed
   Searched <HOME>/AppData/Local/Zed  (missing)  files 0
   status ok
 
+Forge
+  files 1  not opened 0  recent 1  older 0  bytes 12288
+  discover <time> ms  parse <time> ms
+  rows 1  tokens 2720
+  latest 2026-12-02T09:30:00.250Z
+  Searched <HOME>/forge  (missing)  files 0
+  Searched <HOME>/.forge  exists  files 1
+  status ok
+
 Unpriced models
   acme-unpriced
   glm-4.6

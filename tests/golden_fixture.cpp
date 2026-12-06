@@ -289,6 +289,23 @@ static void write_golden_fixture(const std::filesystem::path& home) {
                  "\"model\":\"claude-sonnet-4-5\"}}', NULL, '/home/alice/acme');",
                  nullptr, nullptr, nullptr);
     sqlite3_close(zed);
+
+    // Forge also starts off in the window: one assistant message's usage inside a conversation in .forge.db; the
+    // message text beside it never leaves SQLite.
+    std::filesystem::create_directories(home / ".forge");
+    sqlite3* forge = nullptr;
+    sqlite3_open(burndot::path_to_utf8(home / ".forge/.forge.db").c_str(), &forge);
+    sqlite3_exec(forge,
+                 "CREATE TABLE conversations (conversation_id TEXT PRIMARY KEY NOT NULL, title TEXT,"
+                 " workspace_id BIGINT NOT NULL, context TEXT, created_at TIMESTAMP NOT NULL, updated_at TIMESTAMP,"
+                 " metrics TEXT);"
+                 "INSERT INTO conversations VALUES ('c-alice', 'acme', 1, '{\"messages\":[{\"message\":{\"text\":"
+                 "{\"role\":\"Assistant\",\"content\":\"hello\",\"model\":\"claude-sonnet-4-5\"}},\"usage\":"
+                 "{\"prompt_tokens\":{\"actual\":2600},\"completion_tokens\":{\"actual\":120},\"total_tokens\":"
+                 "{\"actual\":2720},\"cached_tokens\":{\"actual\":2000},\"cost\":0.0123}}]}',"
+                 " '2026-12-02 08:00:00', '2026-12-02 09:30:00.250000', NULL);",
+                 nullptr, nullptr, nullptr);
+    sqlite3_close(forge);
 }
 
 int main(int argc, char** argv) {

@@ -20,7 +20,7 @@ constexpr std::array<const char*, kSkinRoleCount> kRoleKeys = {
     "surface",      "surfaceRaised", "border",    "ink",        "inkMuted",           "accent",
     "focus",        "chartBar",      "success",   "warning",    "error",              "source.claude",
     "source.codex", "source.grok",   "source.pi", "source.dsh", "source.antigravity", "source.gemini",
-    "source.copilot", "source.hermes", "source.qwen", "source.kimi", "source.amp", "source.droid", "source.codebuff", "source.cline", "source.goose", "source.opencode", "source.kilo", "source.zcode", "source.openclaw", "source.omp", "source.devin", "source.mux", "source.zed", "ballRim",
+    "source.copilot", "source.hermes", "source.qwen", "source.kimi", "source.amp", "source.droid", "source.codebuff", "source.cline", "source.goose", "source.opencode", "source.kilo", "source.zcode", "source.openclaw", "source.omp", "source.devin", "source.mux", "source.zed", "source.forge", "ballRim",
 };
 
 // Contrast rules on the resolved palettes, measured against the built-in BITE and Pixel skins:
@@ -71,6 +71,7 @@ constexpr SkinContrastRule kRules[] = {
     {SkinRole::SourceDevin, SkinRole::Surface, 0, 3.0, true, true},
     {SkinRole::SourceMux, SkinRole::Surface, 0, 3.0, true, true},
     {SkinRole::SourceZed, SkinRole::Surface, 0, 3.0, true, true},
+    {SkinRole::SourceForge, SkinRole::Surface, 0, 3.0, true, true},
     {SkinRole::BallRim, SkinRole::Surface, 0, 3.0, false, true},
     {SkinRole::BallRim, std::nullopt, 0xFFFFFF, 3.0, false, true},
 };
@@ -537,6 +538,7 @@ Skin skin_format_v1_defaults() {
     dark.set(SkinRole::SourceDevin, 0xB47800);
     dark.set(SkinRole::SourceMux, 0xF53D3D);
     dark.set(SkinRole::SourceZed, 0xE8E8E8);
+    dark.set(SkinRole::SourceForge, 0x62F53D);
     dark.set(SkinRole::BallRim, 0x42464A);
     auto& light = skin.light;
     light.set(SkinRole::Surface, 0xF8F8F7);
@@ -574,6 +576,7 @@ Skin skin_format_v1_defaults() {
     light.set(SkinRole::SourceDevin, 0xB9730F);
     light.set(SkinRole::SourceMux, 0x7E0707);
     light.set(SkinRole::SourceZed, 0x2B2B2B);
+    light.set(SkinRole::SourceForge, 0x269B08);
     light.set(SkinRole::BallRim, 0x8A8D90);
     skin.metrics = {8, 4, 1};
     skin.mark = SkinMark{};

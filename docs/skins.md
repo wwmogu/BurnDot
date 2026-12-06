@@ -159,6 +159,7 @@ short form, no names.
 | `source.devin` | Devin | `#B47800` | `#B9730F` |
 | `source.mux` | Mux | `#F53D3D` | `#7E0707` |
 | `source.zed` | Zed | `#E8E8E8` | `#2B2B2B` |
+| `source.forge` | Forge | `#62F53D` | `#269B08` |
 
 The source colours are written inside a `source` object: `"source": { "claude": "#DB9875" }`.
 
