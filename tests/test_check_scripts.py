@@ -1,5 +1,6 @@
 """Examples that the check scripts must fail and must pass (#213): every rule of scripts/check_layers.py,
-and the pre-commit hook mode check in scripts/check_privacy.py."""
+the pre-commit hook mode check in scripts/check_privacy.py, and the path normalizing of
+tests/check_cli_golden.py."""
 
 import contextlib
 import io
@@ -13,6 +14,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_layers  # noqa: E402
 import check_privacy  # noqa: E402
+
+sys.path.insert(0, str(ROOT / "tests"))
+import check_cli_golden  # noqa: E402
 
 # A tiny tree that passes every layer rule. Each test changes or adds one file.
 BASE = {
@@ -92,6 +96,20 @@ class HookModeTests(unittest.TestCase):
     def test_a_missing_hook_fails(self):
         self.assertIsNotNone(check_privacy.hook_mode_problem(""))
         self.assertIsNotNone(check_privacy.hook_mode_problem(None))
+
+
+class GoldenPathTest(unittest.TestCase):
+    def test_windows_paths_with_spaces_become_home_relative(self):
+        line = b"  Searched C:\\Users\\alice\\.config\\Code - Insiders\\User\\x  (missing)  files 0\n"
+        with mock.patch.object(check_cli_golden.os, "sep", "\\"):
+            out = check_cli_golden.normalize(line, "C:\\Users\\alice", "diagnose.txt")
+        self.assertEqual(out, b"  Searched <HOME>/.config/Code - Insiders/User/x  (missing)  files 0\n")
+
+    def test_text_after_a_path_is_kept(self):
+        line = b"  Searched /home/alice/.hermes  files 1\n"
+        with mock.patch.object(check_cli_golden.os, "sep", "/"):
+            out = check_cli_golden.normalize(line, "/home/alice", "diagnose.txt")
+        self.assertEqual(out, b"  Searched <HOME>/.hermes  files 1\n")
 
 
 if __name__ == "__main__":

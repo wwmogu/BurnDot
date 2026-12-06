@@ -23,7 +23,8 @@ def normalize(data, home, filename):
         separator = json.dumps(separator)[1:-1]
     prefix = root.encode("utf-8")
     sep = separator.encode("ascii")
-    path = re.escape(prefix) + rb"(?:" + re.escape(sep) + rb"[\w.-]+)*"
+    # A folder name may hold single spaces ("Code - Insiders").
+    path = re.escape(prefix) + rb"(?:" + re.escape(sep) + rb"[\w.-]+(?: [\w.-]+)*)*"
     data = re.sub(path, lambda m: b"<HOME>" + m[0][len(prefix):].replace(sep, b"/"), data)
     if filename == "diagnose.txt":
         # Preserve the labels, precision requirement and units of the wall-clock timings.
