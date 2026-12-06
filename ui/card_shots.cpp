@@ -975,21 +975,30 @@ int kit_pass(Renderer& renderer, const std::filesystem::path& out_dir, int& writ
 // Each page as the window builds it, with the keyboard focus on its entry in the page list, as
 // settings-<page>-<language>-<percent>[-pixel]-<dark|light>.png at 100% and 150%. The time zone box on the
 // General page is a native control that is not drawn here; a plain box with its text marks its place. The
-// Sources page uses synthetic scan counts and warnings, with the first source opened.
+// Sources page uses synthetic scan counts and warnings, with the first source opened; it is also drawn
+// scrolled to the end of the list as settings-sources-scrolled-<language>-<percent>[-pixel]-<dark|light>.png.
 
 int settings_pass(Renderer& renderer, const std::filesystem::path& out_dir, int& written) {
     int failures = 0;
     burndot::ScanStats scan;
-    const int files[] = {42, 7, 0, 0, 0, 3};
+    // A count for every source (there were six for 26 sources): the first six as they always were, the later
+    // ones taking turns with some logs, no logs and no folder for those a picture turns on.
+    const auto files_of = [](int i) {
+        constexpr int first[] = {42, 7, 0, 0, 0, 3};
+        if (i < static_cast<int>(std::size(first))) return first[i];
+        return i % 3 == 0 ? 2 * i : 0;
+    };
     for (int i = 0; i < burndot::kSourceCount; ++i) {
-        scan.sources[i].files = files[i];
-        scan.sources[i].status = files[i] ? burndot::SourceStatus::Ok
-                                 : i == 2 ? burndot::SourceStatus::NoLogs
-                                 : i == 3 ? burndot::SourceStatus::NoHome
-                                          : burndot::SourceStatus::FolderMissing;
-        scan.sources[i].rows = files[i] * 31;
-        scan.sources[i].tokens = files[i] * 1234567LL;
-        scan.sources[i].latest_ms = files[i] ? 1796292300000LL - i * 3600000LL : 0;  // 2026-12-03, UTC
+        const int files = files_of(i);
+        scan.sources[i].files = files;
+        scan.sources[i].status = files                 ? burndot::SourceStatus::Ok
+                                 : i == 2              ? burndot::SourceStatus::NoLogs
+                                 : i == 3              ? burndot::SourceStatus::NoHome
+                                 : i > 5 && i % 3 == 1 ? burndot::SourceStatus::NoLogs
+                                                       : burndot::SourceStatus::FolderMissing;
+        scan.sources[i].rows = files * 31;
+        scan.sources[i].tokens = files * 1234567LL;
+        scan.sources[i].latest_ms = files ? 1796292300000LL - i * 3600000LL : 0;  // 2026-12-03, UTC
     }
     scan.home = "/home/alice";
     scan.unpriced_models = {"claude-next-preview", "example-model"};  // two vendor groups on Pricing
@@ -1004,6 +1013,7 @@ int settings_pass(Renderer& renderer, const std::filesystem::path& out_dir, int&
     partial.source_set = true;
     warnings.push_back(partial);
     const char* pages[] = {"general", "ball", "sources", "pricing", "about"};
+    constexpr int kSourcesPage = 2;
     for (const char* language : {"en", "zh"}) {
         const bool chinese = std::string_view(language) == "zh";
         auto formats = ui::create_text_formats(renderer.dwrite.p, ui::theme::family(chinese));
@@ -1021,33 +1031,39 @@ int settings_pass(Renderer& renderer, const std::filesystem::path& out_dir, int&
                 // A data folder that does not exist: the pages show it and read no skin from it.
                 const std::filesystem::path dir = out_dir / "no-such-data-folder";
                 // Sources: Claude opened.
-                auto page = window.preview(index, settings, scan, warnings, dir, 1u, fonts);
-                page.set_focus(1 + index);
-                for (const UINT dpi : kBaseDpis) {
-                    for (const bool light : {false, true}) {
-                        ui::theme::use_light(light);
-                        const std::string stem = std::string("settings-") + pages[index] + "-" + language + "-" +
-                                                 std::to_string(dpi * 100 / 96) + skin_part +
-                                                 (light ? "-light" : "-dark");
-                        const bool ok = renderer.shoot(
-                            out_dir / (stem + ".png"), 640, 480, dpi, [&](ID2D1RenderTarget& target) {
-                                ui::Canvas c(&target);
-                                c.fill(D2D1::RectF(0, 0, 640, 480), ui::Role::Surface);
-                                c.fill(D2D1::RectF(180, 0, 181, 480), ui::Role::Border);
-                                c.fill(D2D1::RectF(181, 424, 640, 425), ui::Role::Border);
-                                if (index == 0) {
-                                    // Where the native time zone box is.
-                                    const auto box = D2D1::RectF(384, 100, 616, 132);
-                                    c.fill(box, ui::Role::SurfaceRaised);
-                                    c.round(box, 0, ui::Role::Border, true);
-                                    c.aligned(kit_text(language, "systemZoneLong"), formats.body,
-                                              D2D1::RectF(394, 100, 610, 132), ui::Role::Ink,
-                                              DWRITE_TEXT_ALIGNMENT_LEADING);
-                                }
-                                page.paint(target, fonts, &renderer.pixel_text, chinese);
-                            });
-                        ok ? ++written : ++failures;
-                        if (!ok) std::fprintf(stderr, "failed: %s\n", stem.c_str());
+                const auto built = window.preview(index, settings, scan, warnings, dir, 1u, fonts);
+                // Sources also scrolled to the end, so that the rows of the newest sources have a picture.
+                for (const bool scrolled : {false, true}) {
+                    if (scrolled && index != kSourcesPage) continue;
+                    auto page = built;
+                    page.set_focus(1 + index);
+                    if (scrolled) page.scroll.scroll_by(page.scroll.maximum());
+                    for (const UINT dpi : kBaseDpis) {
+                        for (const bool light : {false, true}) {
+                            ui::theme::use_light(light);
+                            const std::string stem =
+                                std::string("settings-") + pages[index] + (scrolled ? "-scrolled-" : "-") + language +
+                                "-" + std::to_string(dpi * 100 / 96) + skin_part + (light ? "-light" : "-dark");
+                            const bool ok = renderer.shoot(
+                                out_dir / (stem + ".png"), 640, 480, dpi, [&](ID2D1RenderTarget& target) {
+                                    ui::Canvas c(&target);
+                                    c.fill(D2D1::RectF(0, 0, 640, 480), ui::Role::Surface);
+                                    c.fill(D2D1::RectF(180, 0, 181, 480), ui::Role::Border);
+                                    c.fill(D2D1::RectF(181, 424, 640, 425), ui::Role::Border);
+                                    if (index == 0) {
+                                        // Where the native time zone box is.
+                                        const auto box = D2D1::RectF(384, 100, 616, 132);
+                                        c.fill(box, ui::Role::SurfaceRaised);
+                                        c.round(box, 0, ui::Role::Border, true);
+                                        c.aligned(kit_text(language, "systemZoneLong"), formats.body,
+                                                  D2D1::RectF(394, 100, 610, 132), ui::Role::Ink,
+                                                  DWRITE_TEXT_ALIGNMENT_LEADING);
+                                    }
+                                    page.paint(target, fonts, &renderer.pixel_text, chinese);
+                                });
+                            ok ? ++written : ++failures;
+                            if (!ok) std::fprintf(stderr, "failed: %s\n", stem.c_str());
+                        }
                     }
                 }
             }
