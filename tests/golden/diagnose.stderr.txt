@@ -47,5 +47,7 @@ discover mux
 discover mux files 1 not_opened 0
 discover zed
 discover zed files 1 not_opened 0
-parsing 16/25
-parsing 25/25
+discover forge
+discover forge files 1 not_opened 0
+parsing 16/26
+parsing 26/26

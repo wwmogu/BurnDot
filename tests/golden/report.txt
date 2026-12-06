@@ -27,7 +27,8 @@ Today  2026-12-02
   Devin  1,050 tokens   est. $0.0022
   Mux  1,080 tokens   est. $0.0026
   Zed  2,790 tokens   est. $0.0040
-  Total  36,265 tokens   est. $0.0541  acme-unpriced, kimi-for-coding, glm-4.6
+  Forge  2,720 tokens   est. $0.0123
+  Total  38,985 tokens   est. $0.0664  acme-unpriced, kimi-for-coding, glm-4.6
 
 This week  2026-11-30
   Claude  1,380 tokens   est. $0.0050
@@ -54,7 +55,8 @@ This week  2026-11-30
   Devin  1,050 tokens   est. $0.0022
   Mux  1,080 tokens   est. $0.0026
   Zed  2,790 tokens   est. $0.0040
-  Total  41,080 tokens   est. $0.0612  acme-unpriced, kimi-for-coding, glm-4.6
+  Forge  2,720 tokens   est. $0.0123
+  Total  43,800 tokens   est. $0.0735  acme-unpriced, kimi-for-coding, glm-4.6
 
 This month  2026-12
   Claude  1,380 tokens   est. $0.0050
@@ -81,9 +83,10 @@ This month  2026-12
   Devin  1,050 tokens   est. $0.0022
   Mux  1,080 tokens   est. $0.0026
   Zed  2,790 tokens   est. $0.0040
-  Total  40,105 tokens   est. $0.0606  acme-unpriced, kimi-for-coding, glm-4.6
+  Forge  2,720 tokens   est. $0.0123
+  Total  42,825 tokens   est. $0.0729  acme-unpriced, kimi-for-coding, glm-4.6
 
-All included  41,670 tokens   est. $0.2112
+All included  44,390 tokens   est. $0.2235
 
 Unpriced models: acme-unpriced, glm-4.6, kimi-for-coding
 Pi: auto and display use the cost stored in the log. Calculate uses the model table when the model is known, otherwise the logged cost.

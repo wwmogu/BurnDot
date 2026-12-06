@@ -13,8 +13,8 @@ namespace burndot {
 
 // Stable order. Mask bit 1 << index is what settings.json has stored since 0.2.2
 // for Claude, Codex, and Grok. Pi, DeepSeek Harness, Antigravity, Gemini CLI, Copilot CLI, Hermes Agent, Qwen Code,
-// Kimi, Amp, Droid, Codebuff, Cline, Goose, OpenCode, Kilo, ZCode, OpenClaw, oh-my-pi, Devin, Mux and Zed use the next
-// bits.
+// Kimi, Amp, Droid, Codebuff, Cline, Goose, OpenCode, Kilo, ZCode, OpenClaw, oh-my-pi, Devin, Mux, Zed and Forge use
+// the next bits.
 enum class Source {
     Claude = 0,
     Codex = 1,
@@ -39,9 +39,10 @@ enum class Source {
     Omp = 20,
     Devin = 21,
     Mux = 22,
-    Zed = 23
+    Zed = 23,
+    Forge = 24
 };
-inline constexpr int kSourceCount = 24;
+inline constexpr int kSourceCount = 25;
 inline constexpr int kAllSourceMask = (1 << kSourceCount) - 1;
 // settings.json keeps the sources on the ball as bits of one int, and the window's control ids leave room
 // for this many sources.

@@ -152,6 +152,10 @@ const SourceSpec kSources[] = {
      nullptr,
      [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_zed(std::move(records)); }, false,
      false, SqliteTable{nullptr, {}, "", nullptr, read_zed_database}},
+    {Source::Forge, "forge", "forge", 16777216, SourceCost::Logged, "FORGE_CONFIG", "", "",
+     nullptr,
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_forge(std::move(records)); },
+     false, false, SqliteTable{nullptr, {}, "", nullptr, read_forge_database}},
 };
 
 std::span<const SourceSpec> source_registry() { return kSources; }
