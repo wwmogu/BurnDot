@@ -71,8 +71,15 @@ bool is_cmd(const std::wstring& program) {
 }  // namespace
 
 std::wstring find_on_path(const wchar_t* name) {
+    // Only the folders on PATH, like `where`: with no search path SearchPathW would also look in
+    // BurnDot's own folder and the current folder first, where a stray copy could stand in.
+    std::wstring folders(32768, L'\0');
+    const DWORD size = GetEnvironmentVariableW(L"PATH", folders.data(), static_cast<DWORD>(folders.size()));
+    if (size == 0 || size >= folders.size()) return {};
+    folders.resize(size);
     wchar_t path[MAX_PATH * 4];
-    const DWORD length = SearchPathW(nullptr, name, nullptr, static_cast<DWORD>(std::size(path)), path, nullptr);
+    const DWORD length =
+        SearchPathW(folders.c_str(), name, nullptr, static_cast<DWORD>(std::size(path)), path, nullptr);
     if (length == 0 || length >= std::size(path)) return {};
     return path;
 }

@@ -32,7 +32,7 @@ struct HiddenRunOptions {
 
 HiddenRun run_hidden(const HiddenRunOptions& options);
 
-// The full path of `name` (e.g. L"agy.exe") found on PATH, or empty.
+// The full path of `name` (e.g. L"agy.exe") in a folder on PATH, or empty. Only PATH is searched.
 std::wstring find_on_path(const wchar_t* name);
 
 }  // namespace ui
