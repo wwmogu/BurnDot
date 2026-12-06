@@ -66,7 +66,9 @@ CodexNote probe(const std::filesystem::path& data_dir) {
 }  // namespace
 
 void probe_codex(bool manual) {
-    if (!g.settings_data.codex_quota || !g.ball) return;
+    // A source turned off in Settings is not read at all, its quota included.
+    const bool source_on = (g.settings_data.ball_sources & burndot::source_spec(burndot::Source::Codex).mask_bit) != 0;
+    if (!g.settings_data.codex_quota || !source_on || !g.ball) return;
     if (g.data_dir.empty()) {
         last_note = CodexNote::NoFolder;
         return;

@@ -52,10 +52,12 @@ struct Settings {
     int opacity_percent = 70;
     // todayCost, todayTokens, or weekCost. A saved "icon" or any other value loads as todayCost.
     std::string ball_face = "todayCost";
-    // Bits follow source_registry() mask_bit. A 0.2.2 file that stored 7 still means
+    // The sources the window reads and shows: a source whose bit is off is not scanned at all (#247), and the
+    // ball and card leave it out. Bits follow source_registry() mask_bit. A 0.2.2 file that stored 7 still means
     // Claude+Codex+Grok and leaves Pi and DeepSeek Harness off until the user checks them.
-    // A missing key uses every current source.
-    int ball_sources = kAllSourceMask;
+    // A missing key uses default_source_mask(): the sources that start on. A source added later is off in
+    // every saved mask, since its bit was never set.
+    int ball_sources = default_source_mask();
     bool exclude_cn_holidays = false;
     // system, dark, or light. A missing key or any other value loads as system.
     std::string theme = "system";
@@ -70,14 +72,14 @@ struct Settings {
     bool codex_quota = false;
 };
 
-// Whether going from `before` to `after` changes what a scan reports (cost mode, time zone, week start,
-// language, the holiday rule), so that Settings starts a new scan. The look of the ball and the card (theme,
-// skin, face, sources on the ball, opacity, always on top) only needs a repaint. The data folder is not a
-// Settings field; changing it always rescans.
+// Whether going from `before` to `after` changes what a scan reads or reports (the sources turned on, cost
+// mode, time zone, week start, language, the holiday rule), so that Settings starts a new scan. The look of
+// the ball and the card (theme, skin, face, opacity, always on top) only needs a repaint. The data folder is
+// not a Settings field; changing it always rescans.
 inline bool settings_need_rescan(const Settings& before, const Settings& after) {
-    return before.cost_mode != after.cost_mode || before.timezone != after.timezone ||
-           before.start_of_week != after.start_of_week || before.language != after.language ||
-           before.exclude_cn_holidays != after.exclude_cn_holidays;
+    return before.ball_sources != after.ball_sources || before.cost_mode != after.cost_mode ||
+           before.timezone != after.timezone || before.start_of_week != after.start_of_week ||
+           before.language != after.language || before.exclude_cn_holidays != after.exclude_cn_holidays;
 }
 
 // Missing file yields defaults and writes nothing.

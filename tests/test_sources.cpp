@@ -86,8 +86,11 @@ TEST(source_registry_keeps_the_022_mask_bits) {
         CHECK(spec.dedup != nullptr);
         CHECK(burndot::discover_function(spec.id) != nullptr);
         CHECK_EQ(spec.tail_reads, spec.id == burndot::Source::Claude || spec.id == burndot::Source::Grok);
+        // Only the six sources read before #246 start on; every later source starts off.
+        CHECK_EQ(spec.on_by_default, static_cast<int>(spec.id) <= static_cast<int>(burndot::Source::Antigravity));
     }
     CHECK_EQ(mask, burndot::kAllSourceMask);
+    CHECK_EQ(burndot::default_source_mask(), 0x3F);
     CHECK_EQ(std::string(burndot::source_name(burndot::Source::Claude)), "claude");
     CHECK_EQ(std::string(burndot::source_name(burndot::Source::Pi)), "pi");
     CHECK_EQ(std::string(burndot::source_name(burndot::Source::Dsh)), "dsh");
@@ -104,7 +107,8 @@ TEST(source_registry_keeps_the_022_mask_bits) {
     CHECK(!saved.exclude_cn_holidays);
     write_file(root / "settings.json", "{\"language\":\"en\"}\n");
     auto missing = burndot::load_settings(root);
-    CHECK_EQ(missing.ball_sources, burndot::kAllSourceMask);
+    CHECK_EQ(missing.ball_sources, burndot::default_source_mask());
+    CHECK_EQ(burndot::Settings{}.ball_sources, burndot::default_source_mask());
     saved.exclude_cn_holidays = true;
     saved.ball_sources = 31;
     std::string error;

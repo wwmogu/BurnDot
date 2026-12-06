@@ -56,6 +56,9 @@ burndot::LoadOptions make_load_options() {
         buffer.resize(n);
         return narrow(buffer);
     });
+    // A source turned off in Settings → Sources is not read at all (#247).
+    for (const auto& spec : burndot::source_registry())
+        options.discover.set_loaded(spec.id, (g.settings_data.ball_sources & spec.mask_bit) != 0);
     options.data_dir = g.data_dir;
     options.use_cache = !g.data_dir.empty();
     const auto now =
