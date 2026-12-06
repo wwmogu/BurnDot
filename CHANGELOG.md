@@ -2,6 +2,12 @@
 
 All notable changes are listed here, newest first. Costs are estimates.
 
+## Unreleased
+
+Fixed:
+
+- Two programs saving the same BurnDot file at once (for example the weekly limits, written by every Claude Code status line and by the window) no longer clash over one temporary file, which on Windows could print "Could not create the temporary file" (#237).
+
 ## 0.7.0 - 2026-12-06
 
 Twenty new log sources (all off until you turn them on), account weekly limits for Claude, Codex and Antigravity, and a Details window with your usage over 7, 30 or 90 days.

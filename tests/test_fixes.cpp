@@ -23,6 +23,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -866,6 +867,61 @@ TEST(atomic_write_replaces_whole_file_and_leaves_no_temp) {
     CHECK(!std::filesystem::exists(root / "settings.json.tmp"));
     CHECK(burndot::write_file_atomic(file, "", error));
     CHECK_EQ(read_all(file), "");
+    std::filesystem::remove_all(root);
+}
+
+// Names in a folder other than keep: temp files a write left behind.
+static std::vector<std::string> leftovers(const std::filesystem::path& root, const std::string& keep) {
+    std::vector<std::string> names;
+    for (const auto& entry : std::filesystem::directory_iterator(root)) {
+        const std::string name = entry.path().filename().string();
+        if (name != keep) names.push_back(name);
+    }
+    return names;
+}
+
+TEST(atomic_write_two_writers_in_a_row_leave_no_temp) {
+    // #237: each write uses its own temp name; neither may leave it behind.
+    auto root = scratch("atomic-two");
+    const auto file = root / "account-limits.json";
+    std::string error;
+    CHECK(burndot::write_file_atomic(file, "first\n", error));
+    CHECK(burndot::write_file_atomic(file, "second\n", error));
+    CHECK_EQ(read_all(file), "second\n");
+    CHECK_EQ(leftovers(root, "account-limits.json").size(), 0u);
+    std::filesystem::remove_all(root);
+}
+
+TEST(atomic_write_concurrent_writers_leave_a_whole_file) {
+    // #237: writers running at the same time never share a temp file, so the file always holds one
+    // writer's whole text and no temp file is left. Each writer's text is long, so an interleaved
+    // write through one shared temp file would show as a mix.
+    auto root = scratch("atomic-concurrent");
+    const auto file = root / "account-limits.json";
+    constexpr int kWriters = 8;
+    constexpr int kWrites = 20;
+    std::vector<std::string> texts;
+    for (int i = 0; i < kWriters; ++i) texts.push_back(std::string(64 * 1024, static_cast<char>('a' + i)));
+    std::atomic<int> failed{0};
+    std::vector<std::thread> writers;
+    for (int i = 0; i < kWriters; ++i) {
+        writers.emplace_back([&, i] {
+            for (int n = 0; n < kWrites; ++n) {
+                std::string error;
+                if (!burndot::write_file_atomic(file, texts[i], error)) failed.fetch_add(1);
+            }
+        });
+    }
+    for (auto& writer : writers) writer.join();
+#if !defined(_WIN32)
+    // rename() replaces atomically on POSIX. On Windows a replace can still be refused while another
+    // writer's replace holds the target; that write fails cleanly and the next one heals it.
+    CHECK_EQ(failed.load(), 0);
+#endif
+    CHECK(failed.load() < kWriters * kWrites);
+    const std::string final_text = read_all(file);
+    CHECK(std::find(texts.begin(), texts.end(), final_text) != texts.end());
+    CHECK_EQ(leftovers(root, "account-limits.json").size(), 0u);
     std::filesystem::remove_all(root);
 }
 
