@@ -148,6 +148,15 @@ bool qwen_chat_name(const std::string& lower) {
                        [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || c == '-'; });
 }
 
+// <session>.jsonl, and the copies OpenClaw keeps when a session is deleted or reset:
+// <session>.jsonl.deleted.<time> and <session>.jsonl.reset.<time>.
+bool openclaw_transcript_name(const std::string& lower) {
+    const auto at = lower.find(".jsonl");
+    if (at == std::string::npos || at == 0) return false;
+    const std::string_view rest = std::string_view(lower).substr(at);
+    return rest == ".jsonl" || rest.starts_with(".jsonl.deleted.") || rest.starts_with(".jsonl.reset.");
+}
+
 bool wanted_log(Source source, const std::string& filename) {
     const std::string lower = lower_copy(filename);
     const bool zst = ends_with(lower, ".jsonl.zst");
@@ -161,6 +170,7 @@ bool wanted_log(Source source, const std::string& filename) {
     if (source == Source::Droid) return lower.size() > 14 && ends_with(lower, ".settings.json");
     if (source == Source::Codebuff) return lower == "chat-messages.json";
     if (source == Source::Cline) return lower == "ui_messages.json" || ends_with(lower, ".messages.json");
+    if (source == Source::OpenClaw) return openclaw_transcript_name(lower);
     if (source == Source::Codex) return jsonl;
     return ends_with(lower, ".jsonl") && !zst;
 }
@@ -1399,6 +1409,67 @@ void discover_zcode_logs(SourceDiscovery& d) {
     }
 }
 
+// OpenClaw (and its earlier names Clawdbot, Moltbot) keeps session transcripts in
+// <root>/agents/<agent>/sessions/ (older versions: <root>/sessions/), and since 2026.9 each agent's events in
+// <root>/agents/<agent>/agent/openclaw-agent.sqlite. Only those are listed: never the root's config,
+// credentials or the agents' workspaces.
+void discover_openclaw_logs(SourceDiscovery& d) {
+    std::vector<std::filesystem::path> roots = d.options.roots_of(Source::OpenClaw);
+    const std::string& env = d.options.env_of(Source::OpenClaw, 0);
+    if (roots.empty() && !blank_text(env)) {
+        for (const auto& part : split_list(env)) {
+            const std::string trimmed = trim_copy(part);
+            if (!blank_text(trimmed)) roots.push_back(expand_user(trimmed, d.options.home));
+        }
+    }
+    if (roots.empty() && !d.options.home.empty() && blank_text(env)) {
+        for (const char* name : {".openclaw", ".clawdbot", ".moltbot", ".moldbot"})
+            roots.push_back(d.options.home / name);
+    }
+    const int slot = static_cast<int>(Source::OpenClaw);
+    const auto walk_sessions = [&](const std::filesystem::path& sessions) {
+        if (!plain_directory(sessions)) return;
+        const std::size_t first = d.result.files.size();
+        d.result.not_opened[slot] += walk_files(sessions, Source::OpenClaw, d.result.files, d.result.warnings, d.tick);
+        for (std::size_t i = first; i < d.result.files.size(); ++i) {
+            LogFile& file = d.result.files[i];
+            const std::string name = path_to_utf8(file.path.filename());
+            file.session_id = name.substr(0, name.find(".jsonl"));
+        }
+    };
+    for (const auto& root : roots) {
+        const int before = static_cast<int>(d.result.files.size());
+        tick_walk(d.tick);
+        if (!plain_directory(root)) {
+            d.searched(root, before);
+            continue;
+        }
+        walk_sessions(root / "sessions");
+        std::vector<std::filesystem::path> agents;
+        std::error_code error;
+        const auto options = std::filesystem::directory_options::skip_permission_denied;
+        if (plain_directory(root / "agents")) {
+            for (std::filesystem::directory_iterator it(root / "agents", options, error), end; it != end;
+                 it.increment(error)) {
+                if (error) {
+                    d.result.warnings.push_back(
+                        {path_to_utf8(root / "agents"), "Could not list the OpenClaw agents", WarningKind::Info});
+                    break;
+                }
+                if (plain_directory(it->path())) agents.push_back(it->path());
+            }
+        }
+        std::sort(agents.begin(), agents.end());
+        for (const auto& agent : agents) {
+            tick_walk(d.tick);
+            walk_sessions(agent / "sessions");
+            if (plain_directory(agent / "agent"))
+                list_database(d, agent / "agent" / "openclaw-agent.sqlite", Source::OpenClaw);
+        }
+        d.searched(root, before);
+    }
+}
+
 SourceDiscoverFn discover_function(Source source) {
     switch (source) {
         case Source::Claude:
@@ -1439,6 +1510,8 @@ SourceDiscoverFn discover_function(Source source) {
             return discover_kilo_logs;
         case Source::ZCode:
             return discover_zcode_logs;
+        case Source::OpenClaw:
+            return discover_openclaw_logs;
     }
     return nullptr;
 }
@@ -1729,7 +1802,11 @@ ParseResult read_sqlite_source(const LogFile& file, const SqliteTable& spec, con
 ParseResult parse_log_file(const LogFile& file, std::uintmax_t offset) {
     ParseResult result;
     const std::string shown = path_to_utf8(file.path);
-    if (const SqliteTable& sqlite = source_spec(file.source).sqlite; sqlite.parse || sqlite.read) {
+    // A source with both a text parser and SQLite (OpenClaw) reads its .sqlite files as databases.
+    const SourceSpec& spec = source_spec(file.source);
+    if (const SqliteTable& sqlite = spec.sqlite;
+        (sqlite.parse || sqlite.read) &&
+        (!spec.parse || ends_with(lower_copy(path_to_utf8(file.path.filename())), ".sqlite"))) {
         ParseResult parsed = read_sqlite_source(file, sqlite, shown);
         for (auto& warning : parsed.warnings) {
             if (!warning.source_set) {

@@ -154,6 +154,7 @@ short form, no names.
 | `source.opencode` | OpenCode | `#A8B8C8` | `#4A5A6A` |
 | `source.kilo` | Kilo | `#F2A65A` | `#8A4A10` |
 | `source.zcode` | ZCode | `#7FA0FF` | `#2A4BB0` |
+| `source.openclaw` | OpenClaw | `#FF8A70` | `#B03A20` |
 
 The source colours are written inside a `source` object: `"source": { "claude": "#DB9875" }`.
 

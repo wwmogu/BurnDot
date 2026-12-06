@@ -127,6 +127,12 @@ const SourceSpec kSources[] = {
     {Source::ZCode, "zcode", "zcode", 262144, SourceCost::Table, "ZCODE_HOME", "", "", nullptr,
      [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_zcode(std::move(records)); }, false,
      false, SqliteTable{nullptr, {}, "", nullptr, read_zcode_database}},
+    {Source::OpenClaw, "openclaw", "openclaw", 524288, SourceCost::Logged, "OPENCLAW_DIR", "", "",
+     [](std::string_view text, const LogFile& file, std::string path) {
+         return parse_openclaw_jsonl(text, file.session_id, std::move(path), file.mtime_unix_ms);
+     },
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_openclaw(std::move(records)); }, false,
+     false, SqliteTable{nullptr, {}, "", nullptr, read_openclaw_database}},
 };
 
 std::span<const SourceSpec> source_registry() { return kSources; }

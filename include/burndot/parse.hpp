@@ -74,6 +74,11 @@ ParseResult read_opencode_database(SqliteSource& db, const LogFile& file, std::s
 ParseResult read_kilo_database(SqliteSource& db, const LogFile& file, std::string path);
 // ZCode's cli/db/db.sqlite: its completed model_usage rows, with the session's folder.
 ParseResult read_zcode_database(SqliteSource& db, const LogFile& file, std::string path);
+// OpenClaw (formerly Clawdbot and Moltbot): a session's JSONL transcript, and since 2026.9 each agent's
+// openclaw-agent.sqlite, whose transcript_events rows hold the same events. Only usage and model fields are read.
+ParseResult parse_openclaw_jsonl(std::string_view text, std::string session_id, std::string path,
+                                 std::int64_t fallback_ms);
+ParseResult read_openclaw_database(SqliteSource& db, const LogFile& file, std::string path);
 std::vector<UsageRecord> dedup_pi(std::vector<UsageRecord> records);
 // Same dedup key: keep the copy with more billable tokens, then more output tokens.
 std::vector<UsageRecord> dedup_dsh(std::vector<UsageRecord> records);
@@ -109,6 +114,8 @@ std::vector<UsageRecord> dedup_opencode(std::vector<UsageRecord> records);
 std::vector<UsageRecord> dedup_kilo(std::vector<UsageRecord> records);
 // Key: the usage row id, across configured roots. Keeps the first copy.
 std::vector<UsageRecord> dedup_zcode(std::vector<UsageRecord> records);
+// A database event wins over the copy of it that a migration left in a JSONL transcript.
+std::vector<UsageRecord> dedup_openclaw(std::vector<UsageRecord> records);
 
 struct ZstdResult {
     std::string text;
