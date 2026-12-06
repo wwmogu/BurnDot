@@ -6,7 +6,7 @@ All notable changes are listed here, newest first. Costs are estimates.
 
 Changed:
 
-- Windows: a source turned off in Settings → Sources is no longer read at all, not only left off the ball and card. Its row says "Off, not read", and turning it on scans it. Sources added from now on start off; the six existing sources keep their setting (#247).
+- Windows: a source turned off in Settings → Sources is no longer read at all, not only left off the ball and card, and its weekly-quota probe does not run. Its row says "Off, not read", and turning it on scans it. Sources added from now on start off; the six existing sources keep their setting (#247).
 
 Added:
 
