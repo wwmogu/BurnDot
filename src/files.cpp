@@ -45,6 +45,7 @@ namespace {
 
 // Largest log BurnDot holds in memory: a plain log on disk, or a .jsonl.zst log after decompression.
 constexpr std::uintmax_t kMaxLogBytes = 512ull * 1024ull * 1024ull;
+constexpr std::uintmax_t kMaxCompanionBytes = 16ull * 1024ull * 1024ull;
 
 std::string lower_copy(std::string text) {
     for (char& c : text) {
@@ -1672,7 +1673,8 @@ void discover_forge_logs(SourceDiscovery& d) {
 // Vibe's config are never listed. A root is a Vibe home or a session folder (a save_dir set in Vibe's config).
 namespace {
 
-void list_vibe_file(SourceDiscovery& d, const std::filesystem::path& path, const std::string& session_id) {
+void list_vibe_file(SourceDiscovery& d, const std::filesystem::path& path, const std::string& session_id,
+                    const std::filesystem::path& companion = {}) {
     std::error_code error;
     if (std::filesystem::symlink_status(path, error).type() != std::filesystem::file_type::regular) return;
     LogFile file;
@@ -1680,6 +1682,16 @@ void list_vibe_file(SourceDiscovery& d, const std::filesystem::path& path, const
     file.source = Source::MistralVibe;
     file.session_id = session_id;
     add_file_stat(file, path);
+    // The session's meta.json names the model: a change to it must miss the cache, but the usage stays dated
+    // by the checkpoint.
+    if (!companion.empty() &&
+        std::filesystem::symlink_status(companion, error).type() == std::filesystem::file_type::regular) {
+        LogFile side;
+        add_file_stat(side, companion);
+        file.companion = companion;
+        file.size += side.size;
+        file.mtime_ns = std::max(file.mtime_ns, side.mtime_ns);
+    }
     d.result.files.push_back(std::move(file));
 }
 
@@ -1703,7 +1715,7 @@ void list_vibe_unified(SourceDiscovery& d, const std::filesystem::path& unified)
         }
         if (!latest.empty())
             list_vibe_file(d, session / "generations" / latest / "checkpoint.json",
-                           path_to_utf8(session.filename()));
+                           path_to_utf8(session.filename()), session / "meta.json");
     }
 }
 
@@ -2145,7 +2157,19 @@ ParseResult parse_log_file(const LogFile& file, std::uintmax_t offset) {
         }
         bytes = decoded.text;
     }
-    ParseResult parsed = source_spec(file.source).parse(bytes, file, shown);
+    // A side file that cannot be read leaves companion_text empty; the parser then does without it.
+    LogFile with_side;
+    const LogFile* parsed_file = &file;
+    if (!file.companion.empty()) {
+        with_side = file;
+        std::string side_error;
+        bool side_rejected = false;
+        with_side.companion_text = read_file_bytes(file.companion, 0, side_rejected, side_error);
+        if (!side_error.empty() || with_side.companion_text.size() > kMaxCompanionBytes)
+            with_side.companion_text.clear();
+        parsed_file = &with_side;
+    }
+    ParseResult parsed = source_spec(file.source).parse(bytes, *parsed_file, shown);
     if (!result.warnings.empty()) {
         parsed.warnings.insert(parsed.warnings.begin(), result.warnings.begin(), result.warnings.end());
     }

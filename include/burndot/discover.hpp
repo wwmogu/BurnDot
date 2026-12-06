@@ -66,6 +66,11 @@ struct LogFile {
     std::uintmax_t size = 0;
     std::int64_t mtime_ns = 0;
     std::int64_t mtime_unix_ms = 0;
+    // A small side file the parser also needs (Mistral Vibe 3: the session's meta.json, for the model). Discovery
+    // folds its size and mtime into size and mtime_ns, so the cache sees it change, but not into mtime_unix_ms;
+    // parse_log_file reads it, the same way it reads the log, into companion_text. Empty when there is none.
+    std::filesystem::path companion;
+    std::string companion_text;
 };
 
 struct SearchedDir {

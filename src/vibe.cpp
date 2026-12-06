@@ -10,7 +10,8 @@
 //     {"checkpoint_version":1,...,"committed_token_usage":{"input_tokens":5000,"output_tokens":300,
 //      "cached_input_tokens":4000},...}
 //   again with the cached tokens part of input. The messages are stored apart, in chunks/. The session's meta.json
-//   names the model in config.model_name (and the alias in config.active_model).
+//   names the model in config.model_name (and the alias in config.active_model); discovery lists it as the
+//   checkpoint's companion, so it is read with the checkpoint and a change to it misses the cache.
 //
 // Either way BurnDot gets one total per session, dated when the session was last saved, and reads only those
 // counts, the model and the times. meta.json also holds the title, the folder and in Vibe 2 the system prompt;
@@ -23,14 +24,10 @@
 #include "json_util.hpp"
 
 #include <algorithm>
-#include <fstream>
-#include <iterator>
 #include <unordered_map>
 
 namespace burndot {
 namespace {
-
-constexpr std::uintmax_t kMaxMetaBytes = 16u * 1024u * 1024u;
 
 enum class Count { Absent, Ok, Bad };
 
@@ -58,16 +55,11 @@ std::string model_of(yyjson_val* meta) {
     return "unknown";
 }
 
-// Vibe 3: the session's meta.json, three folders above checkpoint.json, read only for the model.
-std::string unified_model(const std::filesystem::path& checkpoint) {
-    const std::filesystem::path meta = checkpoint.parent_path().parent_path().parent_path() / "meta.json";
-    std::error_code error;
-    if (std::filesystem::symlink_status(meta, error).type() != std::filesystem::file_type::regular) return "unknown";
-    const auto size = std::filesystem::file_size(meta, error);
-    if (error || size > kMaxMetaBytes) return "unknown";
-    std::ifstream input(meta, std::ios::binary);
-    const std::string text((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
-    YyDoc doc = parse_json(text);
+// Vibe 3: the session's meta.json, which discovery hands over as the companion of checkpoint.json; read only for
+// the model.
+std::string unified_model(const std::string& meta) {
+    if (meta.empty()) return "unknown";
+    YyDoc doc = parse_json(meta);
     return doc.root() && yyjson_is_obj(doc.root()) ? model_of(doc.root()) : "unknown";
 }
 
@@ -105,7 +97,7 @@ ParseResult parse_unified(yyjson_val* root, const LogFile& file, std::string pat
     if (input == 0 && output == 0) return result;
     record.source = Source::MistralVibe;
     record.session_id = file.session_id;
-    record.model = unified_model(file.path);
+    record.model = unified_model(file.companion_text);
     record.timestamp_ms = file.mtime_unix_ms;
     record.dedup_key = "vibe:" + file.session_id;
     result.records.push_back(std::move(record));

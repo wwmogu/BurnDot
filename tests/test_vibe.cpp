@@ -3,6 +3,7 @@
 #include "burndot/discover.hpp"
 #include "burndot/parse.hpp"
 #include "burndot/paths.hpp"
+#include "burndot/scan.hpp"
 #include "burndot/source.hpp"
 
 #include <filesystem>
@@ -174,5 +175,42 @@ TEST(vibe_home_and_a_session_folder_are_roots_and_a_session_counts_once) {
     CHECK_EQ(burndot::discover_logs(options).files.size(), 2u);
     options.env_of(burndot::Source::MistralVibe, 0).clear();
     CHECK_EQ(burndot::discover_logs(options).files.size(), 1u);
+    std::filesystem::remove_all(home);
+}
+
+TEST(vibe_a_changed_model_in_meta_json_misses_the_cache_and_keeps_the_checkpoint_date) {
+    const auto home = scratch("vibe-meta");
+    const auto sessions = home / ".vibe" / "logs" / "session";
+    unified_session(sessions, "s1", "0000000000000001",
+                    checkpoint(R"({"input_tokens":40,"output_tokens":4,"cached_input_tokens":0})"),
+                    R"({"session_id":"s1","config":{"model_name":"devstral-small"}})");
+    const auto options = vibe_only(home);
+    const auto first = burndot::discover_logs(options);
+    CHECK_EQ(first.files.size(), 1u);
+    std::vector<burndot::Warning> warnings;
+    auto rows = read_all(first, warnings);
+    CHECK_EQ(rows.size(), 1u);
+    if (rows.size() == 1) CHECK_EQ(rows[0].model, "devstral-small");
+
+    // Only meta.json changes (the model was switched); the checkpoint is untouched.
+    put(sessions / "unified" / "s1" / "meta.json",
+        R"({"session_id":"s1","config":{"model_name":"mistral-medium-latest"}})");
+    const auto second = burndot::discover_logs(options);
+    CHECK_EQ(second.files.size(), 1u);
+    if (first.files.size() == 1 && second.files.size() == 1) {
+        const auto& before = first.files[0];
+        const auto& after = second.files[0];
+        CHECK(after.size != before.size || after.mtime_ns != before.mtime_ns);
+        CHECK(burndot::plan_cache_use(after, true, before.size, before.mtime_ns) != burndot::CacheUse::Reuse);
+        CHECK_EQ(after.mtime_unix_ms, before.mtime_unix_ms);
+        CHECK(after.companion.filename() == "meta.json");
+    }
+    rows = read_all(second, warnings);
+    CHECK_EQ(rows.size(), 1u);
+    if (rows.size() == 1 && second.files.size() == 1) {
+        CHECK_EQ(rows[0].model, "mistral-medium-latest");
+        CHECK_EQ(rows[0].timestamp_ms, second.files[0].mtime_unix_ms);
+    }
+    CHECK(warnings.empty());
     std::filesystem::remove_all(home);
 }
