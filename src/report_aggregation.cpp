@@ -42,7 +42,8 @@ std::string tier_for(const UsageRecord& record, SpeedTier speed) {
     return selected;
 }
 
-Decision decide(const UsageRecord& record, const PriceTable& prices, const ReportOptions& options) {
+Decision decide(const UsageRecord& record, const PriceTable& prices, const ReportOptions& options,
+                PriceTable::QuoteParts* parts = nullptr) {
     Decision decision;
     const bool logged = source_spec(record.source).cost == SourceCost::Logged;
     if (options.mode == CostMode::Display) {
@@ -58,7 +59,7 @@ Decision decide(const UsageRecord& record, const PriceTable& prices, const Repor
             return decision;
         }
         decision.calculate = true;
-        decision.quote = prices.cost_for(record, tier_for(record, options.speed), options.exclude_cn_holidays);
+        decision.quote = prices.cost_for(record, tier_for(record, options.speed), options.exclude_cn_holidays, parts);
         if (decision.quote.found) return decision;
         // The log says $0 and the model has no price. Keep $0 and name the model.
         decision.calculate = false;
@@ -67,7 +68,7 @@ Decision decide(const UsageRecord& record, const PriceTable& prices, const Repor
         return decision;
     }
     decision.calculate = true;
-    decision.quote = prices.cost_for(record, tier_for(record, options.speed), options.exclude_cn_holidays);
+    decision.quote = prices.cost_for(record, tier_for(record, options.speed), options.exclude_cn_holidays, parts);
     if (!decision.quote.found && logged && record.stored_cost_usd) {
         decision.calculate = false;
         decision.use_stored = true;
@@ -415,6 +416,21 @@ Report build_report_impl(const std::vector<UsageRecord>& records, const PriceTab
 
 Report build_report(const std::vector<UsageRecord>& records, const PriceTable& prices, const ReportOptions& options) {
     return build_report_impl(records, prices, options, nullptr);
+}
+
+RecordCost cost_of_record(const UsageRecord& record, const PriceTable& prices, const ReportOptions& options) {
+    RecordCost out;
+    PriceTable::QuoteParts parts;
+    const Decision decision = decide(record, prices, options, &parts);
+    out.usd = record_cost(record, decision);
+    out.unpriced = (decision.calculate && !decision.quote.found) || decision.name_unpriced;
+    if (decision.use_stored && record.stored_cost_usd) {
+        out.logged = true;
+    } else if (decision.calculate && decision.quote.found) {
+        out.split = true;
+        out.parts = parts;
+    }
+    return out;
 }
 
 Summary summarize_current(const std::vector<UsageRecord>& records, const PriceTable& prices,

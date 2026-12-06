@@ -12,6 +12,7 @@
 #include "burndot/parse.hpp"
 #include "burndot/pricing.hpp"
 #include "burndot/report.hpp"
+#include "burndot/analysis.hpp"
 #include "burndot/ball_readout.hpp"
 #include "burndot/scan.hpp"
 #include "burndot/diagnose.hpp"

@@ -32,9 +32,21 @@ public:
         bool estimated = false;
     };
 
+    // How a found quote splits by token kind; the four parts add up to Quote::usd (up to rounding). cache_read_as_input is
+    // what the cache reads would have cost at the same request's fresh input rate (not part of usd).
+    struct QuoteParts {
+        double input = 0;
+        double output = 0;
+        double cache_write = 0;
+        double cache_read = 0;
+        double cache_read_as_input = 0;
+    };
+
     // tier is "standard", "flex", "fast", or "ultrafast".
     // exclude_cn_holidays applies only to a DeepSeek model priced by the peak table.
-    Quote cost_for(const UsageRecord& record, std::string_view tier, bool exclude_cn_holidays = false) const;
+    // parts, when given, receives the split of a found quote (left untouched otherwise).
+    Quote cost_for(const UsageRecord& record, std::string_view tier, bool exclude_cn_holidays = false,
+                   QuoteParts* parts = nullptr) const;
 
 private:
     struct Impl;
