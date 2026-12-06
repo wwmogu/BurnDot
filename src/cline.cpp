@@ -5,8 +5,12 @@
 // in when the request finishes:
 //   {"ts":1795654800000,"type":"say","say":"api_req_started","modelInfo":{"modelId":"claude-sonnet-4-5"},
 //    "text":"{\"tokensIn\":100,\"tokensOut\":25,\"cacheWrites\":20,\"cacheReads\":10,\"cost\":0.002}"}
-// tokensIn excludes the cache, except when Roo Code marks the request "apiProtocol":"openai", whose input
-// count includes it. Rollups (deleted_api_reqs, subagent_usage) repeat requests counted elsewhere or that
+// Whether tokensIn includes the cache depends on the provider: Anthropic's API (and Claude on Bedrock or
+// Vertex) reports input without it; OpenAI-style APIs (OpenAI, OpenRouter, DeepSeek, Gemini, Cline's own
+// service, ...) report the prompt with its cached part inside, which is split out here. The provider is
+// modelInfo.providerId, or Roo Code's "apiProtocol" in the text. An event with neither (older versions) is
+// read as Anthropic-style, as ccusage and CodeBurn do, so its cache can be counted twice when the
+// provider was OpenAI-style. Rollups (deleted_api_reqs, subagent_usage) repeat requests counted elsewhere or that
 // were removed, and are not read.
 //
 // The Cline CLI writes sessions/<id>/<id>.messages.json, {"messages":[...]} where an assistant message has
@@ -37,16 +41,23 @@ std::optional<std::int64_t> billable(const UsageRecord& record) {
 
 std::int64_t count_of(yyjson_val* object, const char* key) { return nonneg(jint_key(object, key)); }
 
-// The counts named are whole numbers when present. (The cost beside them is not a count.)
-bool counts_ok(yyjson_val* object, std::initializer_list<const char*> keys) {
-    for (const char* key : keys) {
-        yyjson_val* value = jobj(object, key);
-        if (value && !yyjson_is_null(value) && !jint(value)) return false;
+bool text_is(const char* text, std::string_view expected) { return text && std::string_view(text) == expected; }
+
+// True when the request's input count includes its cache.
+bool input_includes_cache(yyjson_val* metrics, yyjson_val* model_info) {
+    const char* protocol = jstr(metrics, "apiProtocol");
+    if (protocol && *protocol) return std::string_view(protocol) != "anthropic";
+    const char* provider = jstr(model_info, "providerId");
+    if (!provider || !*provider) return false;
+    const std::string_view id = provider;
+    if (id == "anthropic" || id == "claude-code") return false;
+    if (id == "bedrock" || id == "vertex") {
+        std::string model = jstr(model_info, "modelId") ? jstr(model_info, "modelId") : "";
+        for (char& c : model) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+        return model.find("claude") == std::string::npos && model.find("anthropic") == std::string::npos;
     }
     return true;
 }
-
-bool text_is(const char* text, std::string_view expected) { return text && std::string_view(text) == expected; }
 
 std::string model_of(const char* id) {
     if (!id || !*id) return "unknown";
@@ -95,6 +106,7 @@ public:
     }
 
     void warn(std::string message) { result_.warnings.push_back({path_, std::move(message), WarningKind::Skipped}); }
+    void note(std::string message) { result_.warnings.push_back({path_, std::move(message), WarningKind::Info}); }
     ParseResult& result() { return result_; }
 
 private:
@@ -120,23 +132,25 @@ void read_task(yyjson_val* root, ClineReader& reader) {
         // Not finished yet: the counts are written when the request ends.
         if (!metrics || !yyjson_is_obj(metrics) || !jobj(metrics, "tokensIn")) continue;
         const std::string where = "Event " + std::to_string(index + 1) + ": ";
-        if (!counts_ok(metrics, {"tokensIn", "tokensOut", "cacheWrites", "cacheReads"})) {
+        if (!named_counts_ok(metrics, {"tokensIn", "tokensOut", "cacheWrites", "cacheReads"})) {
             reader.warn(where + "unsupported token count");
             continue;
         }
         std::int64_t input = count_of(metrics, "tokensIn");
         const std::int64_t writes = count_of(metrics, "cacheWrites");
         const std::int64_t reads = count_of(metrics, "cacheReads");
-        if (text_is(jstr(metrics, "apiProtocol"), "openai")) {
+        yyjson_val* model_info = jobj(event, "modelInfo");
+        if (input_includes_cache(metrics, model_info)) {
             std::int64_t cache = reads;
             if (checked_add(cache, writes) && input >= cache) input -= cache;
         }
         reader.add(where, input, count_of(metrics, "tokensOut"), writes, reads, jreal_key(metrics, "cost"),
-                   model_of(jstr(jobj(event, "modelInfo"), "modelId")), jobj(event, "ts"), nullptr);
+                   model_of(jstr(model_info, "modelId")), jobj(event, "ts"), nullptr);
     }
 }
 
 void read_cli_session(yyjson_val* messages, ClineReader& reader) {
+    bool small_input_noted = false;
     std::size_t index = 0, max = 0;
     yyjson_val* message = nullptr;
     yyjson_arr_foreach(messages, index, max, message) {
@@ -144,19 +158,21 @@ void read_cli_session(yyjson_val* messages, ClineReader& reader) {
         yyjson_val* metrics = jobj(message, "metrics");
         if (!metrics || !yyjson_is_obj(metrics)) continue;
         const std::string where = "Message " + std::to_string(index + 1) + ": ";
-        if (!counts_ok(metrics, {"inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens"})) {
+        if (!named_counts_ok(metrics, {"inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens"})) {
             reader.warn(where + "unsupported token count");
             continue;
         }
         const std::int64_t reads = count_of(metrics, "cacheReadTokens");
         const std::int64_t writes = count_of(metrics, "cacheWriteTokens");
         std::int64_t input = count_of(metrics, "inputTokens");
+        // An input smaller than its cache counts was reported without them: kept as it is.
         std::int64_t cache = reads;
-        if (!checked_add(cache, writes) || input < cache) {
-            reader.warn(where + "input is smaller than its cache counts");
-            continue;
+        if (checked_add(cache, writes) && input >= cache) {
+            input -= cache;
+        } else if (!small_input_noted) {
+            reader.note(where + "input is smaller than its cache counts; counted as reported");
+            small_input_noted = true;
         }
-        input -= cache;
         reader.add(where, input, count_of(metrics, "outputTokens"), writes, reads, jreal_key(metrics, "cost"),
                    model_of(jstr(jobj(message, "modelInfo"), "id")), jobj(message, "ts"), jstr(message, "timestamp"));
     }

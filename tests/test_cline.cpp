@@ -94,8 +94,34 @@ TEST(cline_cli_input_includes_the_cache) {
         R"({"messages":[{"role":"assistant","ts":5,"metrics":{"inputTokens":5,"outputTokens":1,"cacheReadTokens":9,)"
         R"("cacheWriteTokens":0}}]})",
         "s2", "/home/alice/sessions/s2/s2.messages.json", 7);
-    CHECK(odd.records.empty());
+    CHECK_EQ(odd.records.size(), 1u);
+    CHECK_EQ(odd.records[0].input_tokens, 5);
+    CHECK_EQ(odd.records[0].cache_read_tokens, 9);
     CHECK_EQ(odd.warnings.size(), 1u);
+    CHECK(odd.warnings[0].kind == burndot::WarningKind::Info);
+}
+
+TEST(cline_splits_the_cache_out_of_an_openai_style_providers_input) {
+    const auto parsed = burndot::parse_cline_file(
+        // OpenRouter reports the prompt with its cached part inside.
+        R"([{"ts":1,"type":"say","say":"api_req_started","modelInfo":{"modelId":"anthropic/claude-sonnet-4.5",)"
+        R"("providerId":"openrouter"},"text":"{\"tokensIn\":1000,\"tokensOut\":5,\"cacheWrites\":100,)"
+        R"(\"cacheReads\":700}"},)"
+        // Claude on Bedrock and Anthropic's API report input without it.
+        R"({"ts":2,"type":"say","say":"api_req_started","modelInfo":{"modelId":"anthropic.claude-sonnet-4-5",)"
+        R"("providerId":"bedrock"},"text":"{\"tokensIn\":40,\"tokensOut\":5,\"cacheWrites\":0,\"cacheReads\":700}"},)"
+        R"({"ts":3,"type":"say","say":"api_req_started","modelInfo":{"modelId":"claude-sonnet-4-5",)"
+        R"("providerId":"anthropic"},"text":"{\"tokensIn\":40,\"tokensOut\":5,\"cacheWrites\":0,\"cacheReads\":700}"},)"
+        // Gemini on Vertex is OpenAI-style.
+        R"({"ts":4,"type":"say","say":"api_req_started","modelInfo":{"modelId":"gemini-2.5-pro",)"
+        R"("providerId":"vertex"},"text":"{\"tokensIn\":900,\"tokensOut\":5,\"cacheWrites\":0,\"cacheReads\":700}"}])",
+        "t", "/home/alice/tasks/t/ui_messages.json", 7);
+    CHECK(parsed.warnings.empty());
+    CHECK_EQ(parsed.records.size(), 4u);
+    CHECK_EQ(parsed.records[0].input_tokens, 200);
+    CHECK_EQ(parsed.records[1].input_tokens, 40);
+    CHECK_EQ(parsed.records[2].input_tokens, 40);
+    CHECK_EQ(parsed.records[3].input_tokens, 200);
 }
 
 TEST(cline_skips_bad_counts_and_torn_files) {
