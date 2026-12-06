@@ -36,6 +36,7 @@ struct Split {
     std::int64_t cache_read = 0;
     std::int64_t output = 0;
     std::int64_t reasoning = 0;
+    std::int64_t unexplained = 0;  // in the total, but which part was the reply is unknown
 };
 
 // The token split of one usageMetadata object. Nothing when a sum overflows.
@@ -66,8 +67,8 @@ std::optional<Split> split_usage(yyjson_val* usage) {
         // No candidates count: the rest of the total is the reply, thinking included.
         split.output = total > prompt ? total - prompt : 0;
     } else {
-        // Only a total: which part was the reply is unknown, so it counts at the input rate.
-        split.input = total;
+        // Only a total: which part was the reply is unknown, so it is counted but not priced, as for Codex.
+        split.unexplained = total;
     }
     split.reasoning = std::min(thoughts, split.output);
     return split;
@@ -115,12 +116,13 @@ ParseResult parse_qwen_chat(std::string_view text, std::string project, std::str
         record.cache_read_tokens = split->cache_read;
         record.output_tokens = split->output;
         record.reasoning_tokens = split->reasoning;
+        record.unexplained_tokens = split->unexplained;
         const auto counted = billable(record);
         if (!counted) {
             result.warnings.push_back({path, where + "token total overflowed", WarningKind::Skipped});
             return;
         }
-        if (*counted == 0) return;
+        if (*counted == 0 && record.unexplained_tokens == 0) return;
 
         // A branched chat's copy names the original record and session.
         yyjson_val* forked = jobj(root, "forkedFrom");
