@@ -70,6 +70,8 @@ ParseResult parse_goose_sessions(const std::vector<std::vector<SqliteValue>>& ro
 // OpenCode's opencode.db: reads the usage fields of its assistant messages, both the current session_message
 // table and the older message table, never their content.
 ParseResult read_opencode_database(SqliteSource& db, const LogFile& file, std::string path);
+// Kilo CLI's kilo.db, an OpenCode fork with OpenCode's older tables: read like read_opencode_database.
+ParseResult read_kilo_database(SqliteSource& db, const LogFile& file, std::string path);
 std::vector<UsageRecord> dedup_pi(std::vector<UsageRecord> records);
 // Same dedup key: keep the copy with more billable tokens, then more output tokens.
 std::vector<UsageRecord> dedup_dsh(std::vector<UsageRecord> records);
@@ -101,6 +103,8 @@ std::vector<UsageRecord> dedup_cline(std::vector<UsageRecord> records);
 std::vector<UsageRecord> dedup_goose(std::vector<UsageRecord> records);
 // Key: the message id, across the old and new tables and across databases. Keeps the first copy.
 std::vector<UsageRecord> dedup_opencode(std::vector<UsageRecord> records);
+// Key: the message id, across databases. Keeps the first copy.
+std::vector<UsageRecord> dedup_kilo(std::vector<UsageRecord> records);
 
 struct ZstdResult {
     std::string text;

@@ -15,6 +15,7 @@
 // Only these fields are read: SQLite's json_extract picks them out of data inside the query, so message text,
 // tool calls and the rest of data never reach BurnDot. Rows that ran through the claude-agent provider are
 // Claude Code sessions, which Claude Code also logs for the Claude source, so they are not counted here.
+// Kilo CLI is a fork of OpenCode: its kilo.db has the older tables only, read the same way.
 #include "burndot/parse.hpp"
 #include "burndot/record.hpp"
 #include "burndot/source.hpp"
@@ -141,7 +142,8 @@ struct Tally {
     int claude_agent = 0;
 };
 
-void add_row(const std::vector<SqliteValue>& row, std::int64_t fallback_ms, ParseResult& result, Tally& tally) {
+void add_row(const std::vector<SqliteValue>& row, Source source, std::int64_t fallback_ms, ParseResult& result,
+             Tally& tally) {
     if (row.size() != kColumns) return;
     if (row[Valid].type != SqliteValue::Type::Integer || row[Valid].integer == 0) {
         ++tally.not_json;
@@ -164,7 +166,7 @@ void add_row(const std::vector<SqliteValue>& row, std::int64_t fallback_ms, Pars
         return;
     }
     UsageRecord record;
-    record.source = Source::OpenCode;
+    record.source = source;
     record.input_tokens = counts[0].value_or(0);
     record.reasoning_tokens = counts[2].value_or(0);
     record.output_tokens = counts[1].value_or(0);
@@ -192,14 +194,12 @@ void add_row(const std::vector<SqliteValue>& row, std::int64_t fallback_ms, Pars
     record.timestamp_ms = fallback_ms;
     if (const auto created = count_of(row[Created]); created && *created && **created > 0)
         record.timestamp_ms = **created;
-    record.dedup_key = "opencode:" + id;
+    record.dedup_key = std::string(source_spec(source).key) + ":" + id;
     record.sequence = static_cast<std::int64_t>(result.records.size());
     result.records.push_back(std::move(record));
 }
 
-}  // namespace
-
-ParseResult read_opencode_database(SqliteSource& reader, const LogFile& file, std::string path) {
+ParseResult read_family(SqliteSource& reader, Source source, const LogFile& file, std::string path) {
     ParseResult result;
     Tally tally;
     bool any = false;
@@ -212,7 +212,7 @@ ParseResult read_opencode_database(SqliteSource& reader, const LogFile& file, st
         const bool ok = reader.query(
             sql,
             [&](const std::vector<SqliteValue>& row) {
-                add_row(row, file.mtime_unix_ms, result, tally);
+                add_row(row, source, file.mtime_unix_ms, result, tally);
                 return true;
             },
             error);
@@ -223,7 +223,7 @@ ParseResult read_opencode_database(SqliteSource& reader, const LogFile& file, st
     }
     if (!any) {
         result.unread = true;
-        result.warnings.push_back({path, "The database has no OpenCode message table", WarningKind::Skipped});
+        result.warnings.push_back({path, "The database has no message table", WarningKind::Skipped});
         return result;
     }
     if (tally.not_json > 0)
@@ -242,16 +242,33 @@ ParseResult read_opencode_database(SqliteSource& reader, const LogFile& file, st
     return result;
 }
 
-std::vector<UsageRecord> dedup_opencode(std::vector<UsageRecord> records) {
+std::vector<UsageRecord> dedup_by_message(std::vector<UsageRecord> records, Source source) {
     std::unordered_set<std::string> seen;
     std::vector<UsageRecord> kept;
     kept.reserve(records.size());
     for (auto& record : records) {
-        if (record.source == Source::OpenCode && !record.dedup_key.empty() && !seen.insert(record.dedup_key).second)
-            continue;
+        if (record.source == source && !record.dedup_key.empty() && !seen.insert(record.dedup_key).second) continue;
         kept.push_back(std::move(record));
     }
     return kept;
+}
+
+}  // namespace
+
+ParseResult read_opencode_database(SqliteSource& db, const LogFile& file, std::string path) {
+    return read_family(db, Source::OpenCode, file, std::move(path));
+}
+
+ParseResult read_kilo_database(SqliteSource& db, const LogFile& file, std::string path) {
+    return read_family(db, Source::Kilo, file, std::move(path));
+}
+
+std::vector<UsageRecord> dedup_opencode(std::vector<UsageRecord> records) {
+    return dedup_by_message(std::move(records), Source::OpenCode);
+}
+
+std::vector<UsageRecord> dedup_kilo(std::vector<UsageRecord> records) {
+    return dedup_by_message(std::move(records), Source::Kilo);
 }
 
 }  // namespace burndot

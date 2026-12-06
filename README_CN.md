@@ -39,12 +39,13 @@ BurnDot 读取各类编程 Agent 已经写在你本机上的使用日志，显�
 | Cline 和 Roo Code（默认关闭） | `CLINE_DATA_DIR`（可用逗号分隔多个），否则 `~/.cline` 以及 `~/.config` 下 VS Code、VS Code Insiders、Cursor、Windsurf、VSCodium 中 Cline 与 Roo Code 扩展的存储目录（只读 `tasks/*/ui_messages.json` 和 Cline CLI 的 `sessions/*/<id>.messages.json`） |
 | Goose（默认关闭） | `GOOSE_PATH_ROOT`（可用逗号分隔多个；读 `<root>/data`），否则 `~/.local/share/goose` 和 `~/.local/share/Block/goose`（只读 `sessions/sessions.db`，只读方式打开） |
 | OpenCode（默认关闭） | `OPENCODE_DATA_DIR`（可用逗号分隔多个），否则 `XDG_DATA_HOME/opencode`，否则 `~/.local/share/opencode`（只读 `opencode.db` 和 `opencode-<渠道>.db`，只读方式打开） |
+| Kilo CLI（默认关闭） | `KILO_DATA_DIR`（可用逗号分隔多个），否则 `XDG_DATA_HOME/kilo`，否则 `~/.local/share/kilo`（只读 `kilo.db`、`kilo-<渠道>.db` 和 `opencode-<渠道>.db`，只读方式打开） |
 
 标着“默认关闭”的来源，窗口程序只有在你于“设置 → 来源”里打开后才读取；`burndot-cli` 会读取所有来源，除非你用对应的目录参数指定只读其中几个。
 
 Windows 上 `~` 指 `USERPROFILE`，Linux 上指 `HOME`。费用是估算值，可能与账单不同。没有已知价格的模型会按名字标出，不会当作免费。
 
-> BurnDot 是独立项目，与 Anthropic、OpenAI、xAI、DeepSeek、Google 以及它所读取日志的其他工具作者没有隶属、认可或赞助关系。Claude、Claude Code、Codex、Grok、Grok Build、Pi、DeepSeek、Antigravity、Gemini、GitHub Copilot、Hermes、Qwen、Kimi、Amp、Droid、Codebuff、Cline、Roo Code、Goose、OpenCode 等名称归各自所有者，此处仅用于说明可读取哪些日志。
+> BurnDot 是独立项目，与 Anthropic、OpenAI、xAI、DeepSeek、Google 以及它所读取日志的其他工具作者没有隶属、认可或赞助关系。Claude、Claude Code、Codex、Grok、Grok Build、Pi、DeepSeek、Antigravity、Gemini、GitHub Copilot、Hermes、Qwen、Kimi、Amp、Droid、Codebuff、Cline、Roo Code、Goose、OpenCode、Kilo 等名称归各自所有者，此处仅用于说明可读取哪些日志。
 
 ## 让 AI 助手带你上手
 
@@ -159,6 +160,7 @@ cmake --build build
 - Cline 和 Roo Code：只读每个任务的 `ui_messages.json` 和每个 Cline CLI 会话的 `<id>.messages.json`，并且其中只读已完成模型请求的令牌数、费用、模型和时间，从不读你的提示词、回复、任务的对话历史或元数据，也不读扩展的设置。仍在进行的请求、已删除请求或子代理请求的汇总不计。费用取 Cline 记录的值。OpenAI 风格的提供方（OpenAI、OpenRouter、DeepSeek、Gemini 等）报告的输入数包含缓存部分，会根据 Cline 随每次请求记下的提供方拆出；旧版本不记提供方，其请求按 Anthropic 方式读取，所以若用的是 OpenAI 风格提供方，缓存可能被重复计入。没记模型的请求记在 "unknown" 下。在 Windows 上，编辑器把扩展数据放在 BurnDot 暂不默认搜索的目录里：请把 `CLINE_DATA_DIR` 设为扩展的 `globalStorage` 目录。
 - Goose：BurnDot 以只读方式打开 `sessions/sessions.db`，只读每个会话的令牌总数、模型、提供方、开始时间和工作目录（项目显示为最后一级目录名），从不读消息、会话名、配方或 Goose 目录里的其他内容，也从不写数据库或在旁边创建文件。Goose 每个会话只记一份总数，所以整个会话的用量记在它开始的时间。Goose 的输入数包含缓存令牌，所以 BurnDot 会把 Goose 记录的缓存读取和缓存写入从输入中扣出。旧版 Goose 的数据库没有缓存数，这时输入全部按新输入计价，用过缓存的会话费用会显示偏高。在 Windows 上 Goose 把数据放在 BurnDot 暂不默认搜索的目录里：请设置 `GOOSE_PATH_ROOT`，或用 `--goose` 指向 Goose 的数据目录。
 - OpenCode：BurnDot 以只读方式打开 `opencode.db`，对每个助手步骤和上下文压缩只读令牌数、费用、模型、提供方、时间和会话（以及会话的工作目录，项目显示为最后一级目录名）。这些字段由 SQLite 在查询里从每条消息中取出，所以你的提示、回复和工具调用都不会进入 BurnDot；它从不写数据库，也不在旁边创建文件。旧的 `message` 表和新的 `session_message` 表里都有的消息只算一次，分叉会话复制过来的父会话消息也不会重复计算。OpenCode 的输出数不含推理令牌，所以 BurnDot 会把推理令牌加进输出。通过 OpenCode 的 Claude Code 提供方（`claude-agent`）运行的步骤不计入，因为 Claude Code 自己会记日志，由 Claude 来源读取。OpenCode 在 Windows 上也把数据放在 `~/.local/share/opencode`。OpenCode 只以事件形式记录的用量（例如生成会话标题）不读取。
+- Kilo CLI：OpenCode 的分支，使用 OpenCode 的旧表，从 `kilo.db` 以同样的方式、同样的限制读取。Kilo Code 编辑器扩展现在基于 Kilo CLI 运行，会话也存在那里；旧版扩展的任务（Cline 式的任务文件夹）不读取。
 - Antigravity：只读纯文本对话记录，不读会话数据库，也不读旧版本加密的 `.pb` 文件。记录里没有缓存写入数，输出令牌已包含思考令牌（两者都按输出价计费，所以费用不受影响）。带思考档位的模型名（如 `gemini-3.8-flash-high`、`claude-opus-5-5-medium`）按基础模型定价。旧版 `agy` 写的记录不带令牌数，这些步骤不计入。Antigravity 多为订阅制，所以费用是同样的令牌按 Gemini API 价格计算的数。
 - 未验证：读屏软件、各种 DPI 缩放、多显示器混合 DPI、Windows 10、ARM64 等，详见英文 README。
 
