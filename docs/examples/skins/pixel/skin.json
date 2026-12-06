@@ -26,7 +26,7 @@
       "copilot": "#C98AE6",
       "hermes": "#D8B36A",
       "qwen": "#7FC77A",
-      "kimi": "#E88579"
+      "kimi": "#EE6F84"
     }
   },
   "light": {
@@ -53,7 +53,7 @@
       "copilot": "#8B3DAE",
       "hermes": "#7A5A12",
       "qwen": "#2F7A3A",
-      "kimi": "#A63A2C"
+      "kimi": "#A82A45"
     }
   },
   "metrics": { "cardRadius": 2, "controlRadius": 0, "ballRimWidth": 2 },

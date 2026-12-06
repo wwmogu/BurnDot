@@ -68,15 +68,19 @@ TEST(kimi_cli_steps_split_cache_and_name_no_model) {
     CHECK_EQ(parsed.records[1].unexplained_tokens, 40);
 }
 
-TEST(kimi_code_counts_turns_not_the_session_sum) {
+TEST(kimi_code_counts_every_request_whatever_its_scope) {
     const std::string text =
         record("turn", R"({"inputOther":3000,"output":70,"inputCacheRead":14000,"inputCacheCreation":0})") +
         record("turn", R"({"inputOther":2000,"output":130,"inputCacheRead":6000,"inputCacheCreation":100})",
                "kimi-k2.6") +
-        record("session", R"({"inputOther":5000,"output":200,"inputCacheRead":20000,"inputCacheCreation":100})");
+        // A compaction and a prompt prediction are requests of their own.
+        record("session", R"({"inputOther":5000,"output":200,"inputCacheRead":0,"inputCacheCreation":0})") +
+        record("prediction", R"({"inputOther":40,"output":8})");
     const auto parsed = burndot::parse_kimi_wire(text, "acme", "sess-b", "/home/alice/wire.jsonl", 7);
     CHECK(parsed.warnings.empty());
-    CHECK_EQ(parsed.records.size(), 2u);
+    CHECK_EQ(parsed.records.size(), 4u);
+    CHECK_EQ(parsed.records[2].input_tokens, 5000);
+    CHECK_EQ(parsed.records[3].output_tokens, 8);
     CHECK_EQ(parsed.records[0].model, "kimi-for-coding");
     CHECK_EQ(parsed.records[0].timestamp_ms, 1796212800000);
     CHECK_EQ(parsed.records[0].input_tokens, 3000);

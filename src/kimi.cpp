@@ -2,7 +2,9 @@
 // Code one per sub-agent in <session>/agents/<agent>/. Only two kinds of line carry tokens:
 // - Kimi Code: {"type":"usage.record","model":"kimi-code/kimi-for-coding","usageScope":"turn",
 //     "usage":{"inputOther":3064,"output":76,"inputCacheRead":14848,"inputCacheCreation":0},"time":<ms>}
-//   A "session" scope record repeats the turns' sum, so only turns count.
+//   one per model request, written by the agent that made it (a sub-agent in its own file). The scope says
+//   what asked: a turn, a prompt prediction, or the session itself (a compaction or a title); each is its
+//   own request, so every scope counts.
 // - Kimi CLI: {"timestamp":<seconds>,"message":{"type":"StatusUpdate","payload":{"message_id":"...",
 //     "token_usage":{"input_other":100,"output":50,"input_cache_read":10,"input_cache_creation":20}}}}
 //   one step each. The same step can be reported more than once, so a message id counts once. These lines
@@ -69,8 +71,6 @@ ParseResult parse_kimi_wire(std::string_view text, std::string project, std::str
         std::int64_t total = 0;
         const char* type = jstr(root, "type");
         if (type && std::string_view(type) == "usage.record") {
-            const char* scope = jstr(root, "usageScope");
-            if (!scope || std::string_view(scope) != "turn") return;
             usage = jobj(root, "usage");
             if (!usage || !yyjson_is_obj(usage)) return;
             if (!object_counts_ok(usage)) {

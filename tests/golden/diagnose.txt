@@ -89,10 +89,10 @@ Qwen Code
   status ok
 
 Kimi
-  files 1  not opened 0  recent 1  older 0  bytes 371
+  files 1  not opened 0  recent 1  older 0  bytes 370
   discover <time> ms  parse <time> ms
-  rows 1  tokens 1540
-  latest 2026-12-02T12:00:00.000Z
+  rows 2  tokens 1608
+  latest 2026-12-02T12:00:01.000Z
   Searched <HOME>/.kimi  (missing)  files 0
   Searched <HOME>/.kimi-code  exists  files 1
   status ok

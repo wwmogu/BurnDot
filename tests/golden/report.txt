@@ -13,8 +13,8 @@ Today  2026-12-02
   Copilot CLI  1,600 tokens   est. $0.0033
   Hermes  1,090 tokens   est. $0.0021
   Qwen Code  750 tokens   est. $0.0003
-  Kimi  1,540 tokens   est. $0.0000  kimi-for-coding
-  Total  7,415 tokens   est. $0.0109  acme-unpriced, kimi-for-coding
+  Kimi  1,608 tokens   est. $0.0000  kimi-for-coding
+  Total  7,483 tokens   est. $0.0109  acme-unpriced, kimi-for-coding
 
 This week  2026-11-30
   Claude  1,380 tokens   est. $0.0050
@@ -27,8 +27,8 @@ This week  2026-11-30
   Copilot CLI  1,600 tokens   est. $0.0033
   Hermes  1,090 tokens   est. $0.0021
   Qwen Code  750 tokens   est. $0.0003
-  Kimi  1,540 tokens   est. $0.0000  kimi-for-coding
-  Total  11,340 tokens   est. $0.0138  acme-unpriced, kimi-for-coding
+  Kimi  1,608 tokens   est. $0.0000  kimi-for-coding
+  Total  11,408 tokens   est. $0.0138  acme-unpriced, kimi-for-coding
 
 This month  2026-12
   Claude  1,380 tokens   est. $0.0050
@@ -41,10 +41,10 @@ This month  2026-12
   Copilot CLI  1,600 tokens   est. $0.0033
   Hermes  1,090 tokens   est. $0.0021
   Qwen Code  750 tokens   est. $0.0003
-  Kimi  1,540 tokens   est. $0.0000  kimi-for-coding
-  Total  10,365 tokens   est. $0.0132  acme-unpriced, kimi-for-coding
+  Kimi  1,608 tokens   est. $0.0000  kimi-for-coding
+  Total  10,433 tokens   est. $0.0132  acme-unpriced, kimi-for-coding
 
-All included  11,930 tokens   est. $0.1638
+All included  11,998 tokens   est. $0.1638
 
 Unpriced models: acme-unpriced, kimi-for-coding
 Pi: auto and display use the cost stored in the log. Calculate uses the model table when the model is known, otherwise the logged cost.

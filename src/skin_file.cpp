@@ -510,7 +510,7 @@ Skin skin_format_v1_defaults() {
     dark.set(SkinRole::SourceCopilot, 0xC98AE6);
     dark.set(SkinRole::SourceHermes, 0xD8B36A);
     dark.set(SkinRole::SourceQwen, 0x7FC77A);
-    dark.set(SkinRole::SourceKimi, 0xE88579);
+    dark.set(SkinRole::SourceKimi, 0xEE6F84);
     dark.set(SkinRole::BallRim, 0x42464A);
     auto& light = skin.light;
     light.set(SkinRole::Surface, 0xF8F8F7);
@@ -534,7 +534,7 @@ Skin skin_format_v1_defaults() {
     light.set(SkinRole::SourceCopilot, 0x8B3DAE);
     light.set(SkinRole::SourceHermes, 0x7A5A12);
     light.set(SkinRole::SourceQwen, 0x2F7A3A);
-    light.set(SkinRole::SourceKimi, 0xA63A2C);
+    light.set(SkinRole::SourceKimi, 0xA82A45);
     light.set(SkinRole::BallRim, 0x8A8D90);
     skin.metrics = {8, 4, 1};
     skin.mark = SkinMark{};
