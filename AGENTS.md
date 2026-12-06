@@ -4,7 +4,7 @@ Guidance for AI coding agents working on BurnDot. English only.
 
 BurnDot reads the usage logs that coding agents already write on the user's computer and reports token
 counts and an **estimated** cost. `burndot.exe` is the Windows floating ball and card (Win32, Direct2D);
-`burndot-cli.exe` (`burndot` on Linux) prints text or JSON. C++20 and CMake; vendored yyjson and zstd.
+`burndot-cli.exe` (`burndot` on Linux) prints text or JSON. C++20 and CMake; vendored yyjson, zstd and SQLite.
 
 **Helping someone install or use it?** Follow "Install (Windows)" in the README
 (<https://github.com/wwmogu/BurnDot#install-windows>). Never upload, paste or summarize their real logs;

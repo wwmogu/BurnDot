@@ -5,7 +5,7 @@ Thanks for helping. BurnDot is a small C++20 program; please keep changes focuse
 ## Ground rules
 
 - **The product promises bind every change.** No telemetry or background network, nothing written outside the chosen data folder, logs read-only, costs are estimates, no real data in the repository, and the JSON output is a contract. [AGENTS.md](AGENTS.md#product-promises) states each one with the check that holds it. Tests use synthetic fixtures only (`alice`, `acme`, `/home/alice`), and screenshots must not show your real numbers.
-- **Dependencies are vendored and few** (yyjson, zstd). Adding one needs a license that is compatible with MIT, an entry in `THIRD_PARTY_NOTICES.md` with the full license text, and a reason it is needed. Do not edit `third_party/` or hand-edit `data/tzdata.bin`.
+- **Dependencies are vendored and few** (yyjson, zstd, SQLite). Adding one needs a license that is compatible with MIT, an entry in `THIRD_PARTY_NOTICES.md` with the full license text, and a reason it is needed. Do not edit `third_party/` or hand-edit `data/tzdata.bin`.
 
 ## Documentation and language
 

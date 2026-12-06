@@ -70,6 +70,21 @@ else()
   target_compile_options(burndot_zstd_compress PRIVATE -w)
 endif()
 
+# Vendored SQLite amalgamation, used only to read other programs' databases read-only
+# (src/sqlite_read.cpp). No extensions, temp tables in memory, no shared cache.
+add_library(burndot_sqlite STATIC third_party/sqlite/sqlite3.c)
+target_include_directories(burndot_sqlite PUBLIC ${CMAKE_SOURCE_DIR}/third_party/sqlite)
+target_compile_definitions(burndot_sqlite PRIVATE
+  SQLITE_THREADSAFE=1 SQLITE_OMIT_LOAD_EXTENSION SQLITE_OMIT_SHARED_CACHE SQLITE_OMIT_DEPRECATED
+  SQLITE_DQS=0 SQLITE_DEFAULT_MEMSTATUS=0 SQLITE_TEMP_STORE=3)
+if(MSVC)
+  target_compile_options(burndot_sqlite PRIVATE /W0)
+else()
+  target_compile_options(burndot_sqlite PRIVATE -w)
+  find_package(Threads REQUIRED)
+  target_link_libraries(burndot_sqlite PUBLIC Threads::Threads)
+endif()
+
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 set(EMBEDDED_PRICES_INC ${CMAKE_CURRENT_BINARY_DIR}/embedded_prices.inc)
@@ -174,8 +189,10 @@ add_library(burndot_platform STATIC
   src/load.cpp
   src/skin_store.cpp
   src/account_limits_file.cpp
+  src/sqlite_read.cpp
 )
 target_link_libraries(burndot_platform PUBLIC burndot_core)
+target_link_libraries(burndot_platform PRIVATE burndot_sqlite)
 target_include_directories(burndot_platform PRIVATE src third_party/yyjson)
 if(NOT WIN32)
   find_package(Threads REQUIRED)
@@ -296,6 +313,7 @@ set(TEST_SOURCES
   tests/test_scrub_canary.cpp
   tests/test_geometry.cpp
   tests/test_sources.cpp
+  tests/test_sqlite_read.cpp
   tests/test_fixes.cpp
   tests/test_panel_model.cpp
   tests/test_pace.cpp
@@ -317,7 +335,7 @@ if(NOT WIN32)
   endif()
 endif()
 add_executable(burndot_tests ${TEST_SOURCES})
-target_link_libraries(burndot_tests PRIVATE burndot_platform burndot_zstd_compress)
+target_link_libraries(burndot_tests PRIVATE burndot_platform burndot_zstd_compress burndot_sqlite)
 target_include_directories(burndot_tests PRIVATE ${CMAKE_CURRENT_BINARY_DIR} tests)
 target_compile_definitions(burndot_tests PRIVATE BURNDOT_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 if(MSVC)

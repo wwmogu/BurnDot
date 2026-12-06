@@ -91,7 +91,7 @@ CPP_STANDARD_HEADERS = {
 }
 STANDARD_HEADERS = C_STANDARD_HEADERS | CPP_STANDARD_HEADERS
 # Repository include roots from CMake, excluding generated build directories.
-INCLUDE_DIRS = ("src", "third_party/yyjson", "include", "third_party/zstd/lib")
+INCLUDE_DIRS = ("src", "third_party/yyjson", "include", "third_party/zstd/lib", "third_party/sqlite")
 SOURCE_SUFFIXES = (
     ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inc", ".inl",
     ".ipp", ".tpp", ".cppm", ".ixx", ".rc", ".rc.in",
