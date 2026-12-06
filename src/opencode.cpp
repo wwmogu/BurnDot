@@ -22,6 +22,7 @@
 #include "burndot/sqlite_value.hpp"
 
 #include "json_util.hpp"
+#include "sqlite_fields.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -92,24 +93,6 @@ std::string query_for(SqliteSource& reader, const Generation& g, std::string& er
     return sql;
 }
 
-// A token count: a non-negative whole number, or absent. A negative count reads as 0.
-std::optional<std::optional<std::int64_t>> count_of(const SqliteValue& value) {
-    using Count = std::optional<std::int64_t>;
-    switch (value.type) {
-        case SqliteValue::Type::Null:
-            return Count{};
-        case SqliteValue::Type::Integer:
-            return Count{std::max<std::int64_t>(value.integer, 0)};
-        case SqliteValue::Type::Real:
-            if (!std::isfinite(value.real) || value.real != std::floor(value.real) || value.real > 9.0e15)
-                return std::nullopt;
-            return Count{value.real < 0 ? 0 : static_cast<std::int64_t>(value.real)};
-        case SqliteValue::Type::Text:
-            return std::nullopt;
-    }
-    return std::nullopt;
-}
-
 std::optional<double> money_of(const SqliteValue& value) {
     double amount = 0;
     if (value.type == SqliteValue::Type::Integer)
@@ -120,20 +103,6 @@ std::optional<double> money_of(const SqliteValue& value) {
         return std::nullopt;
     if (!std::isfinite(amount) || amount < 0) return std::nullopt;
     return amount;
-}
-
-std::string text_of(const SqliteValue& value) {
-    if (value.type != SqliteValue::Type::Text) return {};
-    const auto first = value.text.find_first_not_of(" \t");
-    if (first == std::string::npos) return {};
-    return value.text.substr(first, value.text.find_last_not_of(" \t") - first + 1);
-}
-
-std::string last_part(const std::string& folder) {
-    std::string trimmed = folder;
-    while (trimmed.size() > 1 && (trimmed.back() == '/' || trimmed.back() == '\\')) trimmed.pop_back();
-    const auto slash = trimmed.find_last_of("/\\");
-    return slash == std::string::npos ? trimmed : trimmed.substr(slash + 1);
 }
 
 struct Tally {
@@ -151,7 +120,7 @@ void add_row(const std::vector<SqliteValue>& row, Source source, std::int64_t fa
     }
     std::optional<std::int64_t> counts[5];
     for (int i = 0; i < 5; ++i) {
-        const auto count = count_of(row[Input + i]);
+        const auto count = sqlite_count(row[Input + i]);
         if (!count) {
             ++tally.bad_count;
             return;
@@ -160,7 +129,7 @@ void add_row(const std::vector<SqliteValue>& row, Source source, std::int64_t fa
     }
     // A step that was cut off before its usage arrived has no tokens.
     if (std::none_of(std::begin(counts), std::end(counts), [](const auto& c) { return c.has_value(); })) return;
-    const std::string provider = text_of(row[Provider]);
+    const std::string provider = sqlite_text(row[Provider]);
     if (provider == "claude-agent") {
         ++tally.claude_agent;
         return;
@@ -181,18 +150,18 @@ void add_row(const std::vector<SqliteValue>& row, Source source, std::int64_t fa
     }
     record.stored_cost_usd = money_of(row[Cost]);
     if (sum == 0 && record.stored_cost_usd.value_or(0) == 0) return;
-    const std::string id = text_of(row[Id]);
-    record.session_id = text_of(row[Session]);
+    const std::string id = sqlite_text(row[Id]);
+    record.session_id = sqlite_text(row[Session]);
     if (id.empty() || record.session_id.empty()) {
         ++tally.bad_count;
         return;
     }
-    record.model = text_of(row[Model]);
+    record.model = sqlite_text(row[Model]);
     if (record.model.empty()) record.model = "unknown";
     record.route_provider = provider;
-    record.project = last_part(text_of(row[Dir]));
+    record.project = last_folder(sqlite_text(row[Dir]));
     record.timestamp_ms = fallback_ms;
-    if (const auto created = count_of(row[Created]); created && *created && **created > 0)
+    if (const auto created = sqlite_count(row[Created]); created && *created && **created > 0)
         record.timestamp_ms = **created;
     record.dedup_key = std::string(source_spec(source).key) + ":" + id;
     record.sequence = static_cast<std::int64_t>(result.records.size());

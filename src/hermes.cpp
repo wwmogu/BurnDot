@@ -11,6 +11,7 @@
 #include "burndot/sqlite_value.hpp"
 
 #include "json_util.hpp"
+#include "sqlite_fields.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -21,36 +22,17 @@ namespace {
 
 enum Column { Id, Model, Provider, StartedAt, Input, Output, CacheRead, CacheWrite, Reasoning, Estimated, Actual };
 
-// A token count: a non-negative integer. A REAL holding a whole number is accepted too.
+// A token count: a non-negative integer, NULL reading as 0.
 std::optional<std::int64_t> count_of(const SqliteValue& value) {
-    switch (value.type) {
-        case SqliteValue::Type::Null:
-            return 0;
-        case SqliteValue::Type::Integer:
-            return value.integer < 0 ? 0 : value.integer;
-        case SqliteValue::Type::Real:
-            if (!std::isfinite(value.real) || value.real != std::floor(value.real) || value.real > 9.0e15)
-                return std::nullopt;
-            return value.real < 0 ? 0 : static_cast<std::int64_t>(value.real);
-        case SqliteValue::Type::Text:
-            return std::nullopt;
-    }
-    return std::nullopt;
+    const auto count = sqlite_count(value);
+    if (!count) return std::nullopt;
+    return count->value_or(0);
 }
 
 std::optional<double> number_of(const SqliteValue& value) {
     if (value.type == SqliteValue::Type::Integer) return static_cast<double>(value.integer);
     if (value.type == SqliteValue::Type::Real && std::isfinite(value.real)) return value.real;
     return std::nullopt;
-}
-
-std::string text_of(const SqliteValue& value) {
-    if (value.type != SqliteValue::Type::Text) return {};
-    std::string text = value.text;
-    while (!text.empty() && (text.back() == ' ' || text.back() == '\t')) text.pop_back();
-    std::size_t begin = 0;
-    while (begin < text.size() && (text[begin] == ' ' || text[begin] == '\t')) ++begin;
-    return text.substr(begin);
 }
 
 std::optional<std::int64_t> billable(const UsageRecord& record) {
@@ -85,7 +67,7 @@ ParseResult parse_hermes_sessions(const std::vector<std::vector<SqliteValue>>& r
     for (const auto& row : rows) {
         ++index;
         if (row.size() != std::size(kHermesColumns)) continue;
-        const std::string id = text_of(row[Id]);
+        const std::string id = sqlite_text(row[Id]);
         const std::string where = "Session " + std::to_string(index) + ": ";
         const auto input = count_of(row[Input]);
         const auto output = count_of(row[Output]);
@@ -119,9 +101,9 @@ ParseResult parse_hermes_sessions(const std::vector<std::vector<SqliteValue>>& r
             continue;
         }
         record.stored_cost_usd = cost;
-        record.model = text_of(row[Model]);
+        record.model = sqlite_text(row[Model]);
         if (record.model.empty()) record.model = "unknown";
-        record.route_provider = text_of(row[Provider]);
+        record.route_provider = sqlite_text(row[Provider]);
         record.timestamp_ms = fallback_ms;
         if (const auto started = number_of(row[StartedAt]); started && *started > 0 && *started < 1.0e11) {
             record.timestamp_ms = static_cast<std::int64_t>(std::llround(*started * 1000.0));
