@@ -9,7 +9,8 @@ Today  2026-12-02
   Pi  75 tokens   est. $0.0000  acme-unpriced
   DeepSeek  0 tokens   est. $0.0000
   Antigravity  0 tokens   est. $0.0000
-  Total  1,455 tokens   est. $0.0050  acme-unpriced
+  Gemini CLI  980 tokens   est. $0.0003
+  Total  2,435 tokens   est. $0.0053  acme-unpriced
 
 This week  2026-11-30
   Claude  1,380 tokens   est. $0.0050
@@ -18,7 +19,8 @@ This week  2026-11-30
   Pi  75 tokens   est. $0.0000  acme-unpriced
   DeepSeek  975 tokens   est. $0.0006
   Antigravity  2,050 tokens   est. $0.0006
-  Total  5,380 tokens   est. $0.0079  acme-unpriced
+  Gemini CLI  980 tokens   est. $0.0003
+  Total  6,360 tokens   est. $0.0082  acme-unpriced
 
 This month  2026-12
   Claude  1,380 tokens   est. $0.0050
@@ -27,9 +29,10 @@ This month  2026-12
   Pi  75 tokens   est. $0.0000  acme-unpriced
   DeepSeek  0 tokens   est. $0.0000
   Antigravity  2,050 tokens   est. $0.0006
-  Total  4,405 tokens   est. $0.0072  acme-unpriced
+  Gemini CLI  980 tokens   est. $0.0003
+  Total  5,385 tokens   est. $0.0075  acme-unpriced
 
-All included  5,970 tokens   est. $0.1579
+All included  6,950 tokens   est. $0.1582
 
 Unpriced models: acme-unpriced
 Pi: auto and display use the cost stored in the log. Calculate uses the model table when the model is known, otherwise the logged cost.

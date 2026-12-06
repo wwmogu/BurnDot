@@ -141,6 +141,7 @@ short form, no names.
 | `source.pi` | Pi | `#75B9D9` | `#35718C` |
 | `source.dsh` | DeepSeek Harness | `#D397B5` | `#965476` |
 | `source.antigravity` | Google Antigravity | `#A9C46C` | `#56702A` |
+| `source.gemini` | Gemini CLI | `#8FA8F0` | `#3D5BB5` |
 
 The source colours are written inside a `source` object: `"source": { "claude": "#DB9875" }`.
 
@@ -168,6 +169,12 @@ ball and in the card's header, about 16 DIPs across, and only with `"style": "pi
 Every key left out takes the value in the tables above: BITE as it was when format 1 was defined.
 These defaults are frozen. A later change to the built-in BITE skin does not change what an existing
 skin file means.
+
+Source colours for sources added after format 1 (`source.gemini` and later) have a default too. A
+skin file written before a source existed could not choose its colour, so when the file leaves such a
+colour out and the default fails the source contrast rule below on the file's `surface`, that colour
+becomes the file's `inkMuted` instead, and the skin still loads. A colour the file sets is checked as
+usual.
 
 ### Contrast rules
 

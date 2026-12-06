@@ -56,6 +56,12 @@ const SourceSpec kSources[] = {
      },
      [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_antigravity(std::move(records)); },
      false, true},
+    {Source::Gemini, "gemini", "gemini", 64, SourceCost::Table, "GEMINI_DATA_DIR", "", "",
+     [](std::string_view text, const LogFile& file, std::string path) {
+         return parse_gemini_chat(text, file.project, std::move(path), file.mtime_unix_ms);
+     },
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_gemini(std::move(records)); }, false,
+     false},
 };
 
 std::span<const SourceSpec> source_registry() { return kSources; }

@@ -141,6 +141,7 @@ bool wanted_log(Source source, const std::string& filename) {
     const bool zst = ends_with(lower, ".jsonl.zst");
     const bool jsonl = ends_with(lower, ".jsonl") || zst;
     if (source == Source::Grok) return lower == "updates.jsonl";
+    if (source == Source::Gemini) return ends_with(lower, ".jsonl") || ends_with(lower, ".json");
     if (source == Source::Codex) return jsonl;
     return ends_with(lower, ".jsonl") && !zst;
 }
@@ -896,6 +897,51 @@ void discover_antigravity_logs(SourceDiscovery& d) {
     }
 }
 
+// Gemini CLI keeps each project's chats in <root>/<project>/chats/, sub-agent chats one folder deeper. Only
+// chats/ is walked: the project folder's other files (logs.json holds the typed prompts) are never listed.
+void discover_gemini_logs(SourceDiscovery& d) {
+    std::vector<std::filesystem::path> roots = d.options.roots_of(Source::Gemini);
+    const std::string& env = d.options.env_of(Source::Gemini, 0);
+    if (roots.empty() && !blank_text(env)) {
+        for (const auto& part : split_list(env)) {
+            const std::string trimmed = trim_copy(part);
+            if (!blank_text(trimmed)) roots.push_back(expand_user(trimmed, d.options.home));
+        }
+    }
+    if (roots.empty() && !d.options.home.empty() && blank_text(env)) {
+        roots.push_back(d.options.home / ".gemini" / "tmp");
+    }
+    const int slot = static_cast<int>(Source::Gemini);
+    const auto walk_chats = [&](const std::filesystem::path& chats, const std::string& project) {
+        const std::size_t first = d.result.files.size();
+        d.result.not_opened[slot] += walk_files(chats, Source::Gemini, d.result.files, d.result.warnings, d.tick);
+        for (std::size_t i = first; i < d.result.files.size(); ++i) d.result.files[i].project = project;
+    };
+    for (const auto& root : roots) {
+        const int before = static_cast<int>(d.result.files.size());
+        // A root is the tmp folder (one folder per project) or a single project folder.
+        if (plain_directory(root / "chats")) {
+            walk_chats(root / "chats", path_to_utf8(root.filename()));
+        } else if (plain_directory(root)) {
+            std::error_code error;
+            const auto options = std::filesystem::directory_options::skip_permission_denied;
+            for (std::filesystem::directory_iterator it(root, options, error), end; it != end; it.increment(error)) {
+                tick_walk(d.tick);
+                if (error) {
+                    d.result.warnings.push_back(
+                        {path_to_utf8(root), "Could not list a Gemini CLI folder", WarningKind::Info});
+                    error.clear();
+                    continue;
+                }
+                const auto chats = it->path() / "chats";
+                if (!plain_directory(it->path()) || !plain_directory(chats)) continue;
+                walk_chats(chats, path_to_utf8(it->path().filename()));
+            }
+        }
+        d.searched(root, before);
+    }
+}
+
 SourceDiscoverFn discover_function(Source source) {
     switch (source) {
         case Source::Claude:
@@ -910,6 +956,8 @@ SourceDiscoverFn discover_function(Source source) {
             return discover_dsh_logs;
         case Source::Antigravity:
             return discover_antigravity_logs;
+        case Source::Gemini:
+            return discover_gemini_logs;
     }
     return nullptr;
 }

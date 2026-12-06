@@ -19,7 +19,8 @@ using Code = SkinErrorCode;
 constexpr std::array<const char*, kSkinRoleCount> kRoleKeys = {
     "surface",      "surfaceRaised", "border",    "ink",        "inkMuted",           "accent",
     "focus",        "chartBar",      "success",   "warning",    "error",              "source.claude",
-    "source.codex", "source.grok",   "source.pi", "source.dsh", "source.antigravity", "ballRim",
+    "source.codex", "source.grok",   "source.pi", "source.dsh", "source.antigravity", "source.gemini",
+    "ballRim",
 };
 
 // Contrast rules on the resolved palettes, measured against the built-in BITE and Pixel skins:
@@ -52,6 +53,7 @@ constexpr SkinContrastRule kRules[] = {
     {SkinRole::SourcePi, SkinRole::Surface, 0, 3.0, true, true},
     {SkinRole::SourceDsh, SkinRole::Surface, 0, 3.0, true, true},
     {SkinRole::SourceAntigravity, SkinRole::Surface, 0, 3.0, true, true},
+    {SkinRole::SourceGemini, SkinRole::Surface, 0, 3.0, true, true},
     {SkinRole::BallRim, SkinRole::Surface, 0, 3.0, false, true},
     {SkinRole::BallRim, std::nullopt, 0xFFFFFF, 3.0, false, true},
 };
@@ -216,7 +218,8 @@ std::string hex_color(std::uint32_t rgb) {
     return out;
 }
 
-bool read_palette(yyjson_val* object, const std::string& path, SkinPalette& palette, SkinParseError& error) {
+bool read_palette(yyjson_val* object, const std::string& path, SkinPalette& palette,
+                  std::array<bool, kSkinRoleCount>& given, SkinParseError& error) {
     if (!object) return true;
     if (!yyjson_is_obj(object)) {
         error.code = Code::WrongType;
@@ -250,8 +253,25 @@ bool read_palette(yyjson_val* object, const std::string& path, SkinPalette& pale
             return false;
         }
         palette.rgb[i] = *rgb;
+        given[i] = true;
     }
     return true;
+}
+
+// Source colours added after skin format 1 was defined. A format-1 file written before such a source
+// existed could not choose a colour for it, so its frozen default may clash with the file's own surface.
+// Then the role takes the file's muted ink (itself checked at 4.5:1 on the surface) instead of the whole
+// skin being rejected. A colour the file does set is checked as usual.
+bool added_after_format_one(SkinRole role) { return role > SkinRole::SourceAntigravity && role < SkinRole::BallRim; }
+
+void fit_later_sources(SkinPalette& palette, const std::array<bool, kSkinRoleCount>& given) {
+    constexpr double kSourceContrast = 3.0;  // the source rule in kRules
+    for (std::size_t i = 0; i < kSkinRoleCount; ++i) {
+        const auto role = static_cast<SkinRole>(i);
+        if (given[i] || !added_after_format_one(role)) continue;
+        if (contrast_ratio(palette[role], palette[SkinRole::Surface]) < kSourceContrast)
+            palette.set(role, palette[SkinRole::InkMuted]);
+    }
 }
 
 bool read_metric(yyjson_val* metrics, const char* key, std::int64_t min, std::int64_t max, float& out,
@@ -482,6 +502,7 @@ Skin skin_format_v1_defaults() {
     dark.set(SkinRole::SourcePi, 0x75B9D9);
     dark.set(SkinRole::SourceDsh, 0xD397B5);
     dark.set(SkinRole::SourceAntigravity, 0xA9C46C);
+    dark.set(SkinRole::SourceGemini, 0x8FA8F0);
     dark.set(SkinRole::BallRim, 0x42464A);
     auto& light = skin.light;
     light.set(SkinRole::Surface, 0xF8F8F7);
@@ -501,6 +522,7 @@ Skin skin_format_v1_defaults() {
     light.set(SkinRole::SourcePi, 0x35718C);
     light.set(SkinRole::SourceDsh, 0x965476);
     light.set(SkinRole::SourceAntigravity, 0x56702A);
+    light.set(SkinRole::SourceGemini, 0x3D5BB5);
     light.set(SkinRole::BallRim, 0x8A8D90);
     skin.metrics = {8, 4, 1};
     skin.mark = SkinMark{};
@@ -572,8 +594,10 @@ SkinParseResult parse_skin_json(std::string_view text) {
         else
             return fail(Code::UnknownStyle, "style");
     }
-    if (!read_palette(yyjson_obj_get(root, "dark"), "dark", skin.dark, result.error)) return result;
-    if (!read_palette(yyjson_obj_get(root, "light"), "light", skin.light, result.error)) return result;
+    std::array<bool, kSkinRoleCount> dark_given{};
+    std::array<bool, kSkinRoleCount> light_given{};
+    if (!read_palette(yyjson_obj_get(root, "dark"), "dark", skin.dark, dark_given, result.error)) return result;
+    if (!read_palette(yyjson_obj_get(root, "light"), "light", skin.light, light_given, result.error)) return result;
     if (yyjson_val* metrics = yyjson_obj_get(root, "metrics")) {
         if (!yyjson_is_obj(metrics)) return fail(Code::WrongType, "metrics");
         if (!read_metric(metrics, "cardRadius", 0, 16, skin.metrics.card_radius, result.error) ||
@@ -583,6 +607,8 @@ SkinParseResult parse_skin_json(std::string_view text) {
     }
     if (!read_mark(yyjson_obj_get(root, "mark"), skin.mark, result.error)) return result;
 
+    fit_later_sources(skin.dark, dark_given);
+    fit_later_sources(skin.light, light_given);
     for (const auto& rule : kRules) {
         for (const bool dark : {true, false}) {
             if (dark ? !rule.dark : !rule.light) continue;

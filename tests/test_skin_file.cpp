@@ -561,6 +561,31 @@ TEST(skin_contrast_failures_name_the_pair) {
               .ok());
 }
 
+TEST(skin_source_added_after_format_one_never_rejects_an_old_skin) {
+    // A 0.6 skin: its own light-grey dark surface with dark ink and dark source colours, and no
+    // source.gemini, which did not exist yet. Gemini's default would fail 3:1 on that surface.
+    const std::string old_skin = skin(R"("dark":{"surface":"#C0C0C0","surfaceRaised":"#D0D0D0","ink":"#000000",
+        "inkMuted":"#202020","accent":"#303030","focus":"#000000","success":"#004000","warning":"#403000",
+        "error":"#600000","source":{"claude":"#402010","codex":"#004030","grok":"#302060","pi":"#103050",
+        "dsh":"#502040","antigravity":"#304010"}})");
+    auto result = parse(old_skin);
+    CHECK(result.ok());
+    CHECK_EQ(result.skin->skin.dark[SkinRole::SourceGemini], 0x202020u);   // the file's muted ink
+    CHECK_EQ(result.skin->skin.light[SkinRole::SourceGemini], 0x3D5BB5u);  // the default passes there
+
+    // A Gemini colour the file sets is checked as usual.
+    result = parse(skin(R"("dark":{"source":{"gemini":"#303030"}})"));
+    CHECK(!result.ok());
+    CHECK_EQ(result.error.field, std::string("dark.source.gemini"));
+
+    // The six format-1 source colours keep their frozen defaults and their check.
+    result = parse(skin(R"("dark":{"surface":"#C0C0C0","surfaceRaised":"#D0D0D0","ink":"#000000",
+        "inkMuted":"#202020","accent":"#303030","focus":"#000000","success":"#004000","warning":"#403000",
+        "error":"#600000"})"));
+    CHECK(!result.ok());
+    CHECK_EQ(result.error.field, std::string("dark.source.claude"));
+}
+
 TEST(skin_error_ids_are_distinct) {
     std::set<std::string> ids;
     for (int i = 0; i <= static_cast<int>(Code::LowContrast); ++i)
