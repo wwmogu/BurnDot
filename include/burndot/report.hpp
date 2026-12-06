@@ -203,6 +203,19 @@ inline DateSpan period_span(PanelPeriod period, CivilDate today, int week_start,
 }
 
 Report build_report(const std::vector<UsageRecord>& records, const PriceTable& prices, const ReportOptions& options);
+
+// What one record adds to a period's cost in options' cost mode, exactly as reports and summaries count it.
+struct RecordCost {
+    double usd = 0;
+    // A price was needed and the model has none: the model is named, never counted as free.
+    bool unpriced = false;
+    // usd is the cost the log recorded, which says nothing about how it splits.
+    bool logged = false;
+    // usd came from the price table; `parts` says how it splits by token kind.
+    bool split = false;
+    PriceTable::QuoteParts parts;
+};
+RecordCost cost_of_record(const UsageRecord& record, const PriceTable& prices, const ReportOptions& options);
 Summary summarize_current(const std::vector<UsageRecord>& records, const PriceTable& prices,
                           const ReportOptions& options, std::int64_t now_ms);
 SummaryBucket summarize_span(const std::vector<PeriodRow>& daily, DateSpan span);

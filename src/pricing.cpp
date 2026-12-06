@@ -328,8 +328,8 @@ const DsRate* deepseek_rate(std::string_view model) {
 
 }  // namespace
 
-PriceTable::Quote PriceTable::cost_for(const UsageRecord& record, std::string_view tier,
-                                       bool exclude_cn_holidays) const {
+PriceTable::Quote PriceTable::cost_for(const UsageRecord& record, std::string_view tier, bool exclude_cn_holidays,
+                                       QuoteParts* parts) const {
     if (const DsRate* rate = deepseek_provider(record.route_provider) ? deepseek_rate(record.model) : nullptr) {
         Quote quote;
         const double scale = deepseek_is_peak(record.timestamp_ms, exclude_cn_holidays) ? 1.0 : 0.5;
@@ -339,6 +339,13 @@ PriceTable::Quote PriceTable::cost_for(const UsageRecord& record, std::string_vi
                     (static_cast<double>(record.input_tokens) + static_cast<double>(record.cache_creation_tokens)) *
                         rate->miss_peak * scale +
                     static_cast<double>(record.output_tokens) * rate->out_peak * scale;
+        if (parts) {
+            parts->cache_read = static_cast<double>(record.cache_read_tokens) * rate->hit_peak * scale;
+            parts->input = static_cast<double>(record.input_tokens) * rate->miss_peak * scale;
+            parts->cache_write = static_cast<double>(record.cache_creation_tokens) * rate->miss_peak * scale;
+            parts->output = static_cast<double>(record.output_tokens) * rate->out_peak * scale;
+            parts->cache_read_as_input = static_cast<double>(record.cache_read_tokens) * rate->miss_peak * scale;
+        }
         return quote;
     }
     Quote quote;
@@ -400,6 +407,13 @@ PriceTable::Quote PriceTable::cost_for(const UsageRecord& record, std::string_vi
     quote.usd = static_cast<double>(record.input_tokens) * input + static_cast<double>(record.output_tokens) * output +
                 static_cast<double>(record.cache_read_tokens) * cache_read +
                 static_cast<double>(five_minute) * cache_write + static_cast<double>(one_hour) * cache_1h;
+    if (parts) {
+        parts->input = static_cast<double>(record.input_tokens) * input;
+        parts->output = static_cast<double>(record.output_tokens) * output;
+        parts->cache_read = static_cast<double>(record.cache_read_tokens) * cache_read;
+        parts->cache_write = static_cast<double>(five_minute) * cache_write + static_cast<double>(one_hour) * cache_1h;
+        parts->cache_read_as_input = static_cast<double>(record.cache_read_tokens) * input;
+    }
     return quote;
 }
 

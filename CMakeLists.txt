@@ -107,6 +107,7 @@ set(CORE_SOURCES
   src/antigravity.cpp
   src/pricing.cpp
   src/report_aggregation.cpp
+  src/analysis.cpp
   src/report_output.cpp
   src/report_diagnose.cpp
   src/panel_model.cpp
@@ -295,6 +296,7 @@ set(TEST_SOURCES
   tests/test_fixes.cpp
   tests/test_panel_model.cpp
   tests/test_pace.cpp
+  tests/test_analysis.cpp
   tests/test_refresh_state.cpp
   tests/test_ball_state.cpp
   tests/test_skin.cpp
