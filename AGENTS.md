@@ -42,7 +42,7 @@ A change that breaks one is rejected. A check only reports after the fact.
    with "Antigravity weekly quota", "Codex live weekly limit" or "Claude live weekly limit" on, the window runs
    the official `agy`, `codex app-server` or the user's own `claude` (`ui/agy_probe.cpp`, `ui/codex_probe.cpp`,
    `ui/claude_probe.cpp`), which go online with their own login; BurnDot never reads their tokens or files and
-   never sends `claude` a prompt.
+   never sends `claude` a prompt. `scripts/check_privacy.py` fails on any other program start (`LAUNCH_ALLOWED`).
 2. Nothing is written until the user picks a data folder, and then only there (plus `burndot-home.txt`
    beside the program). Checked by the unit tests.
 3. Logs are read-only: no symlinks or reparse points, no credential-like files (`blocked_name` in
