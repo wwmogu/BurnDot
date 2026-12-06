@@ -21,7 +21,7 @@ Today  2026-12-02
   Goose  900 tokens   est. $0.0024
   OpenCode  1,100 tokens   est. $0.0030
   Kilo  240 tokens   est. $0.0012
-  ZCode  960 tokens   est. $0.0000  glm-4.6
+  ZCode  960 tokens   est. $0.0003
   OpenClaw  550 tokens   est. $0.0020
   oh-my-pi  0 tokens   est. $0.0000
   Devin  1,050 tokens   est. $0.0022
@@ -29,7 +29,7 @@ Today  2026-12-02
   Zed  2,790 tokens   est. $0.0040
   Forge  2,720 tokens   est. $0.0123
   Mistral Vibe  1,700 tokens   est. $0.0000  devstral-2
-  Total  40,685 tokens   est. $0.0664  acme-unpriced, kimi-for-coding, glm-4.6, devstral-2
+  Total  40,685 tokens   est. $0.0667  acme-unpriced, kimi-for-coding, devstral-2
 
 This week  2026-11-30
   Claude  1,380 tokens   est. $0.0050
@@ -50,7 +50,7 @@ This week  2026-11-30
   Goose  900 tokens   est. $0.0024
   OpenCode  1,100 tokens   est. $0.0030
   Kilo  240 tokens   est. $0.0012
-  ZCode  960 tokens   est. $0.0000  glm-4.6
+  ZCode  960 tokens   est. $0.0003
   OpenClaw  550 tokens   est. $0.0020
   oh-my-pi  890 tokens   est. $0.0042
   Devin  1,050 tokens   est. $0.0022
@@ -58,7 +58,7 @@ This week  2026-11-30
   Zed  2,790 tokens   est. $0.0040
   Forge  2,720 tokens   est. $0.0123
   Mistral Vibe  1,700 tokens   est. $0.0000  devstral-2
-  Total  45,500 tokens   est. $0.0735  acme-unpriced, kimi-for-coding, glm-4.6, devstral-2
+  Total  45,500 tokens   est. $0.0738  acme-unpriced, kimi-for-coding, devstral-2
 
 This month  2026-12
   Claude  1,380 tokens   est. $0.0050
@@ -79,7 +79,7 @@ This month  2026-12
   Goose  900 tokens   est. $0.0024
   OpenCode  1,100 tokens   est. $0.0030
   Kilo  240 tokens   est. $0.0012
-  ZCode  960 tokens   est. $0.0000  glm-4.6
+  ZCode  960 tokens   est. $0.0003
   OpenClaw  550 tokens   est. $0.0020
   oh-my-pi  890 tokens   est. $0.0042
   Devin  1,050 tokens   est. $0.0022
@@ -87,11 +87,11 @@ This month  2026-12
   Zed  2,790 tokens   est. $0.0040
   Forge  2,720 tokens   est. $0.0123
   Mistral Vibe  1,700 tokens   est. $0.0000  devstral-2
-  Total  44,525 tokens   est. $0.0729  acme-unpriced, kimi-for-coding, glm-4.6, devstral-2
+  Total  44,525 tokens   est. $0.0732  acme-unpriced, kimi-for-coding, devstral-2
 
-All included  46,090 tokens   est. $0.2235
+All included  46,090 tokens   est. $0.2238
 
-Unpriced models: acme-unpriced, devstral-2, glm-4.6, kimi-for-coding
+Unpriced models: acme-unpriced, devstral-2, kimi-for-coding
 Pi: auto and display use the cost stored in the log. Calculate uses the model table when the model is known, otherwise the logged cost.
 DeepSeek Harness cost is an estimate from the 2026-12-01 price table and may differ from your bill. Cache writes are priced as cache misses.
 <HOME>/.pi/agent/sessions/acme/alice.jsonl: Line 3: Torn last line was skipped
