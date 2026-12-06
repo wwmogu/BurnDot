@@ -142,6 +142,12 @@ const SourceSpec kSources[] = {
     {Source::Devin, "devin", "devin", 2097152, SourceCost::Table, "DEVIN_DATA_DIR", "XDG_DATA_HOME", "", nullptr,
      [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_devin(std::move(records)); }, false,
      false, SqliteTable{nullptr, {}, "", nullptr, read_devin_database}},
+    {Source::Mux, "mux", "mux", 4194304, SourceCost::Table, "XUM_ROOT", "MUX_ROOT", "",
+     [](std::string_view text, const LogFile& file, std::string path) {
+         return parse_mux_jsonl(text, file.session_id, std::move(path), file.mtime_unix_ms);
+     },
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_mux(std::move(records)); }, false,
+     false},
 };
 
 std::span<const SourceSpec> source_registry() { return kSources; }

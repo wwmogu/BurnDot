@@ -100,7 +100,7 @@ TEST(source_env_is_read_by_the_registry_names) {
 
 TEST(source_registry_keeps_the_022_mask_bits) {
     const auto registry = burndot::source_registry();
-    CHECK_EQ(registry.size(), 22u);
+    CHECK_EQ(registry.size(), 23u);
     int mask = 0;
     for (const auto& spec : registry) {
         CHECK_EQ(spec.mask_bit, 1 << static_cast<int>(spec.id));

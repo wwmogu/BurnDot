@@ -263,6 +263,17 @@ static void write_golden_fixture(const std::filesystem::path& home) {
         devin_node + ", 1796241600), ('ses_alice', 2, NULL, " + devin_node + ", 1796241600);";
     sqlite3_exec(devin, devin_sql.c_str(), nullptr, nullptr, nullptr);
     sqlite3_close(devin);
+
+    // Mux also starts off in the window: one workspace's reply, cache counts inside input; the config beside the
+    // sessions is never read.
+    test::write_file(home / ".xum/sessions/ws-alice/chat.jsonl",
+                     R"({"id":"u1","role":"user","parts":[],"metadata":{"historySequence":1}})"
+                     "\n"
+                     R"({"id":"a1","role":"assistant","parts":[],"metadata":{"timestamp":1796241600000,)"
+                     R"("model":"anthropic:claude-sonnet-4-5","usage":{"inputTokens":1000,"outputTokens":80,)"
+                     R"("cachedInputTokens":600}}})"
+                     "\n");
+    test::write_file(home / ".xum/config.json", "{}");
 }
 
 int main(int argc, char** argv) {

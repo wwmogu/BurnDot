@@ -157,6 +157,7 @@ short form, no names.
 | `source.openclaw` | OpenClaw | `#FF8A70` | `#B03A20` |
 | `source.omp` | oh-my-pi | `#8870EA` | `#3216A0` |
 | `source.devin` | Devin | `#B47800` | `#B9730F` |
+| `source.mux` | Mux | `#F53D3D` | `#7E0707` |
 
 The source colours are written inside a `source` object: `"source": { "claude": "#DB9875" }`.
 

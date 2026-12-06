@@ -37,7 +37,8 @@
       "zcode": "#7FA0FF",
       "openclaw": "#FF8A70",
       "omp": "#8870EA",
-      "devin": "#B47800"
+      "devin": "#B47800",
+      "mux": "#F53D3D"
     }
   },
   "light": {
@@ -75,7 +76,8 @@
       "zcode": "#2A4BB0",
       "openclaw": "#B03A20",
       "omp": "#3216A0",
-      "devin": "#B9730F"
+      "devin": "#B9730F",
+      "mux": "#7E0707"
     }
   },
   "metrics": { "cardRadius": 2, "controlRadius": 0, "ballRimWidth": 2 },

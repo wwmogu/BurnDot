@@ -47,6 +47,7 @@ body:
         - OpenClaw
         - oh-my-pi
         - Devin
+        - Mux
         - Not source specific
   - type: textarea
     id: what

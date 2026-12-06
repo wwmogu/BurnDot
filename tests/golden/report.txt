@@ -25,7 +25,8 @@ Today  2026-12-02
   OpenClaw  550 tokens   est. $0.0020
   oh-my-pi  0 tokens   est. $0.0000
   Devin  1,050 tokens   est. $0.0022
-  Total  32,395 tokens   est. $0.0475  acme-unpriced, kimi-for-coding, glm-4.6
+  Mux  1,080 tokens   est. $0.0026
+  Total  33,475 tokens   est. $0.0500  acme-unpriced, kimi-for-coding, glm-4.6
 
 This week  2026-11-30
   Claude  1,380 tokens   est. $0.0050
@@ -50,7 +51,8 @@ This week  2026-11-30
   OpenClaw  550 tokens   est. $0.0020
   oh-my-pi  890 tokens   est. $0.0042
   Devin  1,050 tokens   est. $0.0022
-  Total  37,210 tokens   est. $0.0546  acme-unpriced, kimi-for-coding, glm-4.6
+  Mux  1,080 tokens   est. $0.0026
+  Total  38,290 tokens   est. $0.0572  acme-unpriced, kimi-for-coding, glm-4.6
 
 This month  2026-12
   Claude  1,380 tokens   est. $0.0050
@@ -75,9 +77,10 @@ This month  2026-12
   OpenClaw  550 tokens   est. $0.0020
   oh-my-pi  890 tokens   est. $0.0042
   Devin  1,050 tokens   est. $0.0022
-  Total  36,235 tokens   est. $0.0540  acme-unpriced, kimi-for-coding, glm-4.6
+  Mux  1,080 tokens   est. $0.0026
+  Total  37,315 tokens   est. $0.0565  acme-unpriced, kimi-for-coding, glm-4.6
 
-All included  37,800 tokens   est. $0.2046
+All included  38,880 tokens   est. $0.2072
 
 Unpriced models: acme-unpriced, glm-4.6, kimi-for-coding
 Pi: auto and display use the cost stored in the log. Calculate uses the model table when the model is known, otherwise the logged cost.
