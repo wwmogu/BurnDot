@@ -34,8 +34,16 @@ struct TokenRates {
     bool any = false;
 };
 
+// One band of a price that grows with the prompt (LiteLLM "tiered_pricing", e.g. Alibaba's Qwen rows): the rates
+// apply when a request's prompt is above `above` tokens.
+struct PromptTier {
+    double above = 0;
+    TokenRates rates;
+};
+
 struct ModelPrice {
     TokenRates standard;
+    std::vector<PromptTier> tiers;  // Ascending; empty for a flat price.
     TokenRates fast;
     TokenRates flex;
     TokenRates ultra;
@@ -81,6 +89,30 @@ void read_rates(yyjson_val* object, const char* suffix, TokenRates& rates) {
             read_num(object, "cache_creation_input_token_cost_above_1hr" + std::string(band.second) + tail, rates.any);
         break;
     }
+}
+
+// Reads LiteLLM's "tiered_pricing" list, [{"range":[0,32000],"input_cost_per_token":...},...]. A malformed band
+// drops the whole list, so a half-read table never prices a long prompt at a short-prompt rate.
+std::vector<PromptTier> read_tiers(yyjson_val* object) {
+    std::vector<PromptTier> tiers;
+    yyjson_val* list = object ? yyjson_obj_get(object, "tiered_pricing") : nullptr;
+    if (!list || !yyjson_is_arr(list)) return tiers;
+    std::size_t index = 0;
+    std::size_t count = 0;
+    yyjson_val* band = nullptr;
+    yyjson_arr_foreach(list, index, count, band) {
+        yyjson_val* range = yyjson_is_obj(band) ? yyjson_obj_get(band, "range") : nullptr;
+        yyjson_val* low = range && yyjson_is_arr(range) ? yyjson_arr_get_first(range) : nullptr;
+        if (!low || !yyjson_is_num(low)) return {};
+        PromptTier tier;
+        tier.above = yyjson_get_num(low);
+        read_rates(band, "", tier.rates);
+        if (std::isnan(tier.rates.input) || std::isnan(tier.rates.output)) return {};
+        if (!tiers.empty() && !(tier.above > tiers.back().above)) return {};
+        tiers.push_back(tier);
+    }
+    if (!tiers.empty() && tiers.front().above != 0) return {};
+    return tiers;
 }
 
 std::string price_identity(const UsageRecord& record) {
@@ -134,6 +166,12 @@ std::vector<std::string> candidates_for(const std::string& model, bool strip_lev
         add("anthropic/" + base);
         add("anthropic." + base + "-v1:0");
         if (base.rfind("gemini-", 0) == 0) add("gemini/" + base);
+        // First-party rows of vendors whose agents log the bare model id. Tried by the model's own family only, so
+        // a model served by several platforms (DeepSeek on Alibaba, GLM on Mistral) is never priced at a reseller.
+        const std::string lower = lower_ascii(base);
+        if (lower.rfind("glm-", 0) == 0) add("zai/" + base);
+        if (lower.rfind("kimi-", 0) == 0 || lower.rfind("moonshot-", 0) == 0) add("moonshot/" + base);
+        if (lower.rfind("qwen", 0) == 0 || lower.rfind("qwq-", 0) == 0) add("dashscope/" + base);
     }
     return names;
 }
@@ -175,6 +213,10 @@ bool PriceTable::load_json(std::string_view json, std::string& error) {
         if (!yyjson_is_obj(value)) continue;
         ModelPrice price;
         read_rates(value, "", price.standard);
+        price.tiers = read_tiers(value);
+        // A tiered row may have no flat rate; its first band stands in wherever one is needed.
+        if (!price.tiers.empty() && (std::isnan(price.standard.input) || std::isnan(price.standard.output)))
+            price.standard = price.tiers.front().rates;
         if (std::isnan(price.standard.input) || std::isnan(price.standard.output)) continue;
         read_rates(value, "_priority", price.fast);
         read_rates(value, "_flex", price.flex);
@@ -363,6 +405,13 @@ PriceTable::Quote PriceTable::cost_for(const UsageRecord& record, std::string_vi
     }
     if (!price) return quote;
 
+    // A tiered price is chosen by the size of this request's prompt; the whole request is billed at that band.
+    const TokenRates* standard = price->tiers.empty() ? &price->standard : &price->tiers.front().rates;
+    const auto prompt = static_cast<double>(prompt_tokens(record));
+    for (const auto& band : price->tiers) {
+        if (prompt > band.above) standard = &band.rates;
+    }
+
     const TokenRates* overlay = nullptr;
     if (tier == "fast" && price->has_fast)
         overlay = &price->fast;
@@ -371,23 +420,23 @@ PriceTable::Quote PriceTable::cost_for(const UsageRecord& record, std::string_vi
     else if (tier == "ultrafast" && price->has_ultra)
         overlay = &price->ultra;
 
-    const int threshold = overlay && overlay->long_threshold ? overlay->long_threshold : price->standard.long_threshold;
-    const bool long_context = record.source != Source::Grok && threshold > 0 && prompt_tokens(record) > threshold;
+    const int threshold = overlay && overlay->long_threshold ? overlay->long_threshold : standard->long_threshold;
+    const bool long_context = record.source != Source::Grok && threshold > 0 && prompt > threshold;
 
-    double input = pick(overlay, overlay ? overlay->input : kNaN, price->standard.input);
-    double output = pick(overlay, overlay ? overlay->output : kNaN, price->standard.output);
-    double cache_read = pick(overlay, overlay ? overlay->cache_read : kNaN, price->standard.cache_read);
-    double cache_write = pick(overlay, overlay ? overlay->cache_write : kNaN, price->standard.cache_write);
-    double cache_1h = pick(overlay, overlay ? overlay->cache_write_1h : kNaN, price->standard.cache_write_1h);
+    double input = pick(overlay, overlay ? overlay->input : kNaN, standard->input);
+    double output = pick(overlay, overlay ? overlay->output : kNaN, standard->output);
+    double cache_read = pick(overlay, overlay ? overlay->cache_read : kNaN, standard->cache_read);
+    double cache_write = pick(overlay, overlay ? overlay->cache_write : kNaN, standard->cache_write);
+    double cache_1h = pick(overlay, overlay ? overlay->cache_write_1h : kNaN, standard->cache_write_1h);
     if (long_context) {
-        const double input_long = pick(overlay, overlay ? overlay->input_long : kNaN, price->standard.input_long);
-        const double output_long = pick(overlay, overlay ? overlay->output_long : kNaN, price->standard.output_long);
+        const double input_long = pick(overlay, overlay ? overlay->input_long : kNaN, standard->input_long);
+        const double output_long = pick(overlay, overlay ? overlay->output_long : kNaN, standard->output_long);
         const double read_long =
-            pick(overlay, overlay ? overlay->cache_read_long : kNaN, price->standard.cache_read_long);
+            pick(overlay, overlay ? overlay->cache_read_long : kNaN, standard->cache_read_long);
         const double write_long =
-            pick(overlay, overlay ? overlay->cache_write_long : kNaN, price->standard.cache_write_long);
+            pick(overlay, overlay ? overlay->cache_write_long : kNaN, standard->cache_write_long);
         const double hour_long =
-            pick(overlay, overlay ? overlay->cache_write_1h_long : kNaN, price->standard.cache_write_1h_long);
+            pick(overlay, overlay ? overlay->cache_write_1h_long : kNaN, standard->cache_write_1h_long);
         if (!std::isnan(input_long)) input = input_long;
         if (!std::isnan(output_long)) output = output_long;
         if (!std::isnan(read_long)) cache_read = read_long;
@@ -396,6 +445,9 @@ PriceTable::Quote PriceTable::cost_for(const UsageRecord& record, std::string_vi
     }
     if (std::isnan(input) || std::isnan(output)) return quote;
     if (std::isnan(cache_read)) cache_read = record.source == Source::Claude ? input * 0.1 : input;
+    // A free cache write on a paid model is a vendor's free cache storage (Z.ai), not free tokens: the written
+    // tokens are still billed as input.
+    if (cache_write == 0 && input > 0) cache_write = input;
     if (std::isnan(cache_write)) cache_write = record.source == Source::Claude ? input * 1.25 : input;
     if (std::isnan(cache_1h)) cache_1h = record.source == Source::Claude ? input * 2.0 : cache_write;
     // Pi keeps the one-hour write count but prices every write at the ordinary write rate.

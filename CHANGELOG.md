@@ -4,6 +4,10 @@ All notable changes are listed here, newest first. Costs are estimates.
 
 ## Unreleased
 
+Added:
+
+- GLM (ZCode), Qwen (Qwen Code) and Kimi models now have a cost: list prices from Z.ai, Alibaba Cloud Model Studio (international) and Moonshot. Qwen models whose price grows with the prompt, such as `qwen3-coder-plus`, are priced per request at the band the prompt falls in. Plan aliases with no list price, such as `kimi-for-coding` and `coder-model`, are still flagged as unpriced (#301).
+
 Fixed:
 
 - Two programs saving the same BurnDot file at once (for example the weekly limits, written by every Claude Code status line and by the window) no longer clash over one temporary file, which on Windows could print "Could not create the temporary file" (#237).

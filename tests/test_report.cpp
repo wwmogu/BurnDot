@@ -100,6 +100,57 @@ TEST(pricing_uses_the_embedded_snapshot) {
     CHECK_NEAR(table.cost_for(grok, "standard").usd, 2.0, 1e-9);
 }
 
+TEST(glm_qwen_and_kimi_use_their_vendors_list_prices) {
+    auto table = prices();
+    const auto day = stamp("2026-12-01T00:00:00Z");
+    auto glm = record(burndot::Source::ZCode, "GLM-4.6", day, 1000000, 1000000);
+    CHECK_NEAR(table.cost_for(glm, "standard").usd, 0.6 + 2.2, 1e-9);
+    glm.input_tokens = 0;
+    glm.output_tokens = 0;
+    glm.cache_read_tokens = 1000000;
+    CHECK_NEAR(table.cost_for(glm, "standard").usd, 0.11, 1e-9);
+    // Z.ai lists cache storage as free; the written tokens still cost input.
+    glm.cache_read_tokens = 0;
+    glm.cache_creation_tokens = 1000000;
+    CHECK_NEAR(table.cost_for(glm, "standard").usd, 0.6, 1e-9);
+    // GLM is resold on Alibaba at another cache price; the bare name takes Z.ai's own.
+    auto glm52 = record(burndot::Source::Qwen, "glm-5.2", day, 0, 0);
+    glm52.cache_read_tokens = 1000000;
+    CHECK_NEAR(table.cost_for(glm52, "standard").usd, 0.26, 1e-9);
+
+    auto kimi = record(burndot::Source::Kimi, "kimi-k2.6", day, 1000000, 1000000);
+    CHECK_NEAR(table.cost_for(kimi, "standard").usd, 0.95 + 4.0, 1e-9);
+    // The Kimi Code plan alias has no list price and stays flagged.
+    CHECK(!table.cost_for(record(burndot::Source::Kimi, "kimi-for-coding", day, 1, 1), "standard").found);
+
+    // qwen3-coder-plus is billed by the prompt size of each request, the whole request at that band.
+    auto qwen = record(burndot::Source::Qwen, "qwen3-coder-plus", day, 32000, 0);
+    CHECK_NEAR(table.cost_for(qwen, "standard").usd, 0.032, 1e-9);
+    qwen.input_tokens = 100000;
+    qwen.output_tokens = 1000;
+    CHECK_NEAR(table.cost_for(qwen, "standard").usd, 0.18 + 0.009, 1e-9);
+    qwen.input_tokens = 200000;
+    qwen.cache_read_tokens = 100000;
+    qwen.output_tokens = 0;
+    CHECK_NEAR(table.cost_for(qwen, "standard").usd, 1.2 + 0.06, 1e-9);
+}
+
+TEST(a_tiered_price_needs_ordered_bands) {
+    burndot::PriceTable table;
+    std::string error;
+    CHECK(table.load_json(R"({"dashscope/qwen-x":{"tiered_pricing":[)"
+                          R"({"range":[0,1000],"input_cost_per_token":1,"output_cost_per_token":2},)"
+                          R"({"range":[1000,5000],"input_cost_per_token":3,"output_cost_per_token":4}]},)"
+                          R"("dashscope/qwen-bad":{"tiered_pricing":[)"
+                          R"({"range":[1000,5000],"input_cost_per_token":3,"output_cost_per_token":4},)"
+                          R"({"range":[0,1000],"input_cost_per_token":1,"output_cost_per_token":2}]}})",
+                          error));
+    const auto day = stamp("2026-12-01T00:00:00Z");
+    CHECK_NEAR(table.cost_for(record(burndot::Source::Qwen, "qwen-x", day, 1000, 1), "standard").usd, 1002.0, 1e-9);
+    CHECK_NEAR(table.cost_for(record(burndot::Source::Qwen, "qwen-x", day, 1001, 1), "standard").usd, 3007.0, 1e-9);
+    CHECK(!table.cost_for(record(burndot::Source::Qwen, "qwen-bad", day, 1, 1), "standard").found);
+}
+
 TEST(cost_modes_follow_the_owner_rules) {
     auto table = prices();
     burndot::ReportOptions options;

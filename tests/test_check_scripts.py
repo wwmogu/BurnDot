@@ -1,6 +1,6 @@
 """Examples that the check scripts must fail and must pass (#213): every rule of scripts/check_layers.py,
-the pre-commit hook mode check in scripts/check_privacy.py, and the path normalizing of
-tests/check_cli_golden.py."""
+the pre-commit hook mode and process launch checks in scripts/check_privacy.py, and the path normalizing
+of tests/check_cli_golden.py."""
 
 import contextlib
 import io
@@ -99,6 +99,51 @@ class BannedWordTests(unittest.TestCase):
         self.assertTrue(check_privacy.banned_words("src/roaming.cpp", 'get("appdata"); // telemetry'))
         self.assertTrue(check_privacy.banned_words("src/roaming.cpp", 'get("localappdata"); get("localappdata");'))
         self.assertTrue(check_privacy.banned_words("src/files.cpp", 'get("localappdata");'))
+
+
+class ProcessLaunchTests(unittest.TestCase):
+    """#239: only the opt-in quota probes start another program."""
+
+    def launches(self, relative, text):
+        return check_privacy.process_launches(relative, text)
+
+    def test_the_allowed_launches_pass(self):
+        self.assertEqual(self.launches("ui/hidden_process.cpp", "HiddenRun run_hidden(o) { CreateProcessW(a); }"), [])
+        self.assertEqual(self.launches("ui/agy_probe.cpp", "run_hidden(a); run_hidden(b);"), [])
+        self.assertEqual(self.launches("ui/settings_window.cpp", 'ShellExecuteW(h, L"explore", t);'), [])
+
+    def test_a_launch_anywhere_else_fails(self):
+        for relative, text in (
+            ("ui/win_app.cpp", "CreateProcessW(app, cmd);"),
+            ("ui/win_app.cpp", "CreateProcessAsUserW(token, app);"),
+            ("src/load.cpp", 'WinExec("x", 0);'),
+            ("src/load.cpp", 'std::system("x");'),
+            ("src/load.cpp", '_wsystem(L"x");'),
+            ("src/load.cpp", 'FILE* f = _popen("x", "r");'),
+            ("src/load.cpp", 'popen("x", "r");'),
+            ("src/load.cpp", "posix_spawn(&pid, path, 0, 0, argv, envp);"),
+            ("src/load.cpp", "execvp(argv[0], argv);"),
+            ("src/load.cpp", "_wspawnl(_P_NOWAIT, a, a, 0);"),
+            ("src/load.cpp", "pid_t pid = fork();"),
+            ("cli/cli.cpp", "ShellExecuteExW(&info);"),
+            ("ui/app_dialogs.cpp", 'ShellExecuteA(h, "open", u);'),
+        ):
+            with self.subTest(text=text):
+                self.assertTrue(self.launches(relative, text))
+
+    def test_a_new_probe_must_be_listed(self):
+        self.assertTrue(self.launches("ui/gemini_probe.cpp", "const ui::HiddenRun r = ui::run_hidden(run);"))
+
+    def test_a_use_beyond_the_allowed_count_fails(self):
+        self.assertTrue(self.launches("ui/hidden_process.cpp", "CreateProcessW(a); CreateProcessW(b);"))
+        self.assertTrue(self.launches("ui/settings_window.cpp", "ShellExecuteW(a); ShellExecuteW(b);"))
+        self.assertTrue(self.launches("ui/codex_probe.cpp", "run_hidden(a); run_hidden(b);"))
+
+    def test_comments_and_lookalikes_pass(self):
+        self.assertEqual(self.launches("src/load.cpp", "// runs CreateProcessW in hidden_process.cpp\n"), [])
+        self.assertEqual(self.launches("src/load.cpp", "/* std::system(x) */"), [])
+        self.assertEqual(self.launches("src/load.cpp", "std::filesystem::path p; sqlite3_exec(db, q, 0, 0, 0);"), [])
+        self.assertEqual(self.launches("src/load.cpp", "is_system(x); spawn_worker(); my_fork();"), [])
 
 
 class HookModeTests(unittest.TestCase):
