@@ -176,6 +176,22 @@ static void write_golden_fixture(const std::filesystem::path& home) {
                  "900,750,150,'openai','{\"model_name\":\"gpt-5\"}');",
                  nullptr, nullptr, nullptr);
     sqlite3_close(goose);
+
+    // OpenCode also starts off in the window. One assistant step in opencode.db, its usage read with json_extract.
+    std::filesystem::create_directories(home / ".local/share/opencode");
+    sqlite3* opencode = nullptr;
+    sqlite3_open(burndot::path_to_utf8(home / ".local/share/opencode/opencode.db").c_str(), &opencode);
+    sqlite3_exec(opencode,
+                 "CREATE TABLE session_v2 (id TEXT PRIMARY KEY, fork_session_id TEXT, directory TEXT,"
+                 " time_created INTEGER);"
+                 "CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER,"
+                 " time_created INTEGER, data TEXT);"
+                 "INSERT INTO session_v2 VALUES ('ses_alice', NULL, '/home/alice/acme', 1796230800000);"
+                 "INSERT INTO session_message VALUES ('msg_1', 'ses_alice', 'assistant', 1, 1796230800000,"
+                 " '{\"model\":{\"id\":\"gpt-5\",\"providerID\":\"openai\"},\"cost\":0.003,\"tokens\":"
+                 "{\"input\":600,\"output\":70,\"reasoning\":30,\"cache\":{\"read\":400,\"write\":0}}}');",
+                 nullptr, nullptr, nullptr);
+    sqlite3_close(opencode);
 }
 
 int main(int argc, char** argv) {

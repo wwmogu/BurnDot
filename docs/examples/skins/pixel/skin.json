@@ -31,7 +31,8 @@
       "droid": "#DCD35A",
       "codebuff": "#5ED0E0",
       "cline": "#4FD08C",
-      "goose": "#C8E04A"
+      "goose": "#C8E04A",
+      "opencode": "#A8B8C8"
     }
   },
   "light": {
@@ -63,7 +64,8 @@
       "droid": "#6B6413",
       "codebuff": "#16707C",
       "cline": "#1B7046",
-      "goose": "#5A6B00"
+      "goose": "#5A6B00",
+      "opencode": "#4A5A6A"
     }
   },
   "metrics": { "cardRadius": 2, "controlRadius": 0, "ballRimWidth": 2 },

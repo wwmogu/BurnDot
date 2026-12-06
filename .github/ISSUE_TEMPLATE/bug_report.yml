@@ -41,6 +41,7 @@ body:
         - Codebuff
         - Cline
         - Goose
+        - OpenCode
         - Not source specific
   - type: textarea
     id: what
