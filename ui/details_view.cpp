@@ -423,6 +423,10 @@ void DetailsWindow::paint(ID2D1RenderTarget& rt, const Fonts& fonts, PixelText* 
               DWRITE_TEXT_ALIGNMENT_LEADING);
 
     // The chart: one bar a day, stacked by source in source order.
+    // The chart's own text: the scale, the day under the mouse and the dates. In the pixel style the small
+    // text role is a smaller glyph set that hardly grows with the scale (#275), so the labels take the body
+    // role like the window's other small lines; the smooth style keeps the small font.
+    IDWriteTextFormat* label_font = c.pixel_text() ? fonts.kit.body : fonts.kit.detail;
     const DipRect chart = layout.chart;
     const float top = static_cast<float>(chart.y) - off;
     const float plot_top = top + kChartLabel;
@@ -452,7 +456,7 @@ void DetailsWindow::paint(ID2D1RenderTarget& rt, const Fonts& fonts, PixelText* 
     const float split = static_cast<float>(chart.x) + static_cast<float>(chart.w) * 0.4f;
     c.fill(D2D1::RectF(static_cast<float>(chart.x), plot_top, static_cast<float>(chart.right()), plot_top + 1),
            Role::Border);
-    c.aligned(highest > 0 ? amount(highest, tokens) : std::wstring(), fonts.kit.detail,
+    c.aligned(highest > 0 ? amount(highest, tokens) : std::wstring(), label_font,
               D2D1::RectF(static_cast<float>(chart.x), top, split - 8, plot_top - 2), Role::InkMuted,
               DWRITE_TEXT_ALIGNMENT_LEADING);
     if (highest > 0) {
@@ -476,24 +480,23 @@ void DetailsWindow::paint(ID2D1RenderTarget& rt, const Fonts& fonts, PixelText* 
         const auto& day = analysis->days[static_cast<std::size_t>(first + hover_day)];
         double total = 0;
         for (const auto& source : day.sources) total += value_of(source, tokens);
-        c.aligned(widen(ymd_text(day.ymd)) + L"  " + amount(total, tokens), fonts.kit.detail,
+        c.aligned(widen(ymd_text(day.ymd)) + L"  " + amount(total, tokens), label_font,
                   D2D1::RectF(split, top, static_cast<float>(chart.right()), plot_top - 2), Role::Ink,
                   DWRITE_TEXT_ALIGNMENT_TRAILING);
     }
     // The first, middle and last day under the bars.
     const D2D1_RECT_F dates =
         D2D1::RectF(static_cast<float>(chart.x), plot_bottom + 4, static_cast<float>(chart.right()), plot_bottom + 20);
-    c.aligned(short_date(analysis->days[static_cast<std::size_t>(first)].ymd), fonts.kit.detail, dates, Role::InkMuted,
+    c.aligned(short_date(analysis->days[static_cast<std::size_t>(first)].ymd), label_font, dates, Role::InkMuted,
               DWRITE_TEXT_ALIGNMENT_LEADING);
     if (n > 7) {
         // Centred under its own bar.
         const float mid = static_cast<float>(chart.x) + slot * (static_cast<float>(n / 2) + 0.5f);
-        c.aligned(short_date(analysis->days[static_cast<std::size_t>(first + n / 2)].ymd), fonts.kit.detail,
+        c.aligned(short_date(analysis->days[static_cast<std::size_t>(first + n / 2)].ymd), label_font,
                   D2D1::RectF(mid - 40, dates.top, mid + 40, dates.bottom), Role::InkMuted,
                   DWRITE_TEXT_ALIGNMENT_CENTER);
     }
-    c.aligned(short_date(analysis->days.back().ymd), fonts.kit.detail, dates, Role::InkMuted,
-              DWRITE_TEXT_ALIGNMENT_TRAILING);
+    c.aligned(short_date(analysis->days.back().ymd), label_font, dates, Role::InkMuted, DWRITE_TEXT_ALIGNMENT_TRAILING);
 
     // The legend: each source that has usage in the range, with its share.
     const double whole = value_of(w.total, tokens);
