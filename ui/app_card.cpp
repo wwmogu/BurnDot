@@ -301,6 +301,7 @@ void activate_panel(HWND hwnd, int hit) {
     using Hit = burndot::PanelHit;
     if (hit == 2) {
         probe_agy(true);
+        probe_codex(true);
         start_refresh();
     }
     else if (hit == 3)

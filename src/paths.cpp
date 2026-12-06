@@ -190,6 +190,7 @@ Settings load_settings(const std::filesystem::path& data_dir, std::string_view d
     }
     if (yyjson_obj_get(root, "excludeCnHolidays")) settings.exclude_cn_holidays = jbool(root, "excludeCnHolidays");
     settings.antigravity_quota = jbool(root, "antigravityQuota");
+    settings.codex_quota = jbool(root, "codexQuota");
     if (const char* theme = jstr(root, "theme")) settings.theme = theme;
     settings.theme = theme_choice_name(theme_choice_from_name(settings.theme));
     if (const char* skin = jstr(root, "skin")) settings.skin = skin;
@@ -234,6 +235,7 @@ bool save_settings(const std::filesystem::path& data_dir, const Settings& settin
     yyjson_mut_obj_add_int(doc, root, "ballSources", sources);
     yyjson_mut_obj_add_bool(doc, root, "excludeCnHolidays", settings.exclude_cn_holidays);
     yyjson_mut_obj_add_bool(doc, root, "antigravityQuota", settings.antigravity_quota);
+    yyjson_mut_obj_add_bool(doc, root, "codexQuota", settings.codex_quota);
     yyjson_mut_obj_add_strcpy(doc, root, "theme", theme_choice_name(theme_choice_from_name(settings.theme)));
     yyjson_mut_obj_add_strcpy(doc, root, "skin", normalize_skin_setting(settings.skin).c_str());
     size_t length = 0;

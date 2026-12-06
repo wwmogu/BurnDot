@@ -57,6 +57,7 @@ namespace app {
 constexpr UINT kMsgLoaded = WM_APP + 1;
 constexpr UINT kMsgTray = WM_APP + 2;
 constexpr UINT kMsgAgyDone = WM_APP + 3;
+constexpr UINT kMsgCodexDone = WM_APP + 4;
 constexpr int kBallDip = ui::theme::ball_dip;
 constexpr int kPanelW = 400;
 constexpr int kPanelH = 660;
@@ -276,6 +277,13 @@ void agy_setting_changed(bool on);
 // Ends a running agy and waits for the probe thread; on quit.
 void stop_agy_probe();
 std::wstring agy_status_text();
+
+// codex_probe.cpp: Codex's weekly limit from the official codex app-server (#235), the same way.
+void probe_codex(bool manual);
+bool handle_codex_message(UINT message, WPARAM wparam);
+void codex_setting_changed(bool on);
+void stop_codex_probe();
+std::wstring codex_status_text();
 
 // app_dialogs.cpp
 void layout_dialog(ScrollDialog& dialog);

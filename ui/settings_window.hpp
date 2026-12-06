@@ -32,6 +32,7 @@ public:
         std::wstring (*scan_age)();  // how long ago the last scan finished, e.g. "2 minutes ago"; "—" for none
         void (*report)();            // opens Report a problem
         std::wstring (*agy_status)();  // how the last Antigravity quota run went; empty for none
+        std::wstring (*codex_status)();  // how the last Codex limit run went; empty for none
     };
     enum class Tab { General, Ball, Sources, Pricing, About };
     HWND hwnd{};

@@ -438,6 +438,26 @@ void SettingsWindow::build_sources(int& y) {
             y += 22;
         }
     }
+    y += 8;
+    kit::Control codex;
+    codex.kind = KitKind::Toggle;
+    codex.id = kCodexQuota;
+    codex.rect = {kLeft, y, kRight - kLeft, kRow};
+    codex.text = label("codexQuota");
+    codex.value = settings->codex_quota ? 1 : 0;
+    page.controls.push_back(codex);
+    y += kRow + 4;
+    page.captions.push_back({{kLeft, y, kRight - kLeft, 20}, label("codexQuotaHint"), true});
+    y += 22;
+    page.captions.push_back({{kLeft, y, kRight - kLeft, 20}, label("codexQuotaHint2"), true});
+    y += 22;
+    if (settings->codex_quota && host.codex_status) {
+        const std::wstring note = host.codex_status();
+        if (!note.empty()) {
+            page.captions.push_back({{kLeft, y, kRight - kLeft, 20}, note, true});
+            y += 22;
+        }
+    }
     y += 12;
 }
 
@@ -651,6 +671,7 @@ const kit::Page& SettingsWindow::preview(int page_index, const burndot::Settings
     expanded = open_sources;
     host.scan_age = nullptr;
     host.agy_status = nullptr;
+    host.codex_status = nullptr;
     active_dir = dir;
     tab = static_cast<Tab>(std::clamp(page_index, 0, 4));
     status = dir.empty() ? label("sessionOnly") : std::wstring();
