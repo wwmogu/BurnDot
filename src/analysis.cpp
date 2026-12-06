@@ -132,6 +132,17 @@ std::string project_label(std::string_view project, std::string_view home) {
     if (project.find('/') != std::string_view::npos || project.find('\\') != std::string_view::npos) {
         std::size_t end = project.size();
         while (end > 0 && (project[end - 1] == '/' || project[end - 1] == '\\')) --end;
+        // Home itself: its last folder is the account name.
+        std::size_t home_end = home.size();
+        while (home_end > 0 && (home[home_end - 1] == '/' || home[home_end - 1] == '\\')) --home_end;
+        if (home_end > 0 && home_end == end) {
+            bool same = true;
+            for (std::size_t i = 0; i < end && same; ++i) {
+                const char a = project[i], b = home[i];
+                same = ((a == '/' || a == '\\') && (b == '/' || b == '\\')) || fold(a) == fold(b);
+            }
+            if (same) return "~";
+        }
         const std::size_t cut = project.find_last_of("/\\", end == 0 ? 0 : end - 1);
         const std::string_view last =
             cut == std::string_view::npos ? project.substr(0, end) : project.substr(cut + 1, end - cut - 1);

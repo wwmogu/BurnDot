@@ -105,8 +105,8 @@ Analysis build_analysis(const std::vector<UsageRecord>& records, const PriceTabl
 
 // The name a project is shown by: its folder name, never a full path. A path keeps its last folder. An
 // encoded folder name (Claude's "-home-alice-acme", Pi's "--home-alice-acme--") drops the encoded home
-// folder in front of it, or else a drive ("C--"), so what is left names the folders under home; "~" when
-// the project is home itself. Anything else is returned as it is.
+// folder in front of it, or else a drive ("C--"), so what is left names the folders under home. "~" when
+// the project is home itself, as a path or encoded. Anything else is returned as it is.
 std::string project_label(std::string_view project, std::string_view home);
 
 // Where a logged weekly limit ends up at its reset if use keeps the average rate it had so far in this

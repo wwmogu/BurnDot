@@ -149,6 +149,10 @@ TEST(analysis_project_labels_never_show_full_paths) {
     CHECK_EQ(project_label("c--Users-alice-work-acme", "C:\\Users\\alice"), std::string("work-acme"));
     CHECK_EQ(project_label("--home-alice-acme--", "/home/alice"), std::string("acme"));
     CHECK_EQ(project_label("-home-alice", "/home/alice"), std::string("~"));
+    CHECK_EQ(project_label("/home/alice", "/home/alice"), std::string("~"));
+    CHECK_EQ(project_label("/home/alice/", "/home/alice"), std::string("~"));
+    CHECK_EQ(project_label("c:\\users\\Alice", "C:\\Users\\alice\\"), std::string("~"));
+    CHECK_EQ(project_label("/home/alice/acme", "/home/alice/"), std::string("acme"));
     CHECK_EQ(project_label("D--src-acme", "C:\\Users\\alice"), std::string("src-acme"));
     CHECK_EQ(project_label("-home-alicex-acme", "/home/alice"), std::string("home-alicex-acme"));
     CHECK_EQ(project_label("acme", "/home/alice"), std::string("acme"));
