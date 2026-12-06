@@ -197,6 +197,7 @@ endif()
 # cache and the scan driver with its thread pool. Depends on burndot_core, never the reverse.
 add_library(burndot_platform STATIC
   src/files.cpp
+  src/roaming.cpp
   src/paths.cpp
   src/load.cpp
   src/skin_store.cpp

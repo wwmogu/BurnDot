@@ -24,6 +24,9 @@ struct DiscoverOptions {
     // Qwen Code: the runtime dir (env0) wins, then the Qwen home (env1). OpenCode and Kilo: the data dir (env0)
     // wins, then the XDG data home (env1) plus "/opencode" or "/kilo".
     std::string env[kSourceCount][3];
+    // Windows' roaming application data folder, or empty. read_source_env fills it. Cline and Goose look
+    // for their Windows default folders under it when their own variable is unset.
+    std::filesystem::path roaming;
     // When non-empty, these replace environment and home discovery for that source.
     std::vector<std::filesystem::path> roots[kSourceCount];
     // Sources to leave out.
@@ -39,8 +42,12 @@ struct DiscoverOptions {
     void set_loaded(Source source, bool on) { skip[static_cast<int>(source)] = !on; }
 };
 
-// Fills options.env from each registry row's variable names; get reads one variable (empty if unset).
+// Fills options.env from each registry row's variable names, and options.roaming; get reads one variable
+// (empty if unset).
 void read_source_env(DiscoverOptions& options, const std::function<std::string(const char*)>& get);
+
+// The roaming application data folder from get, or empty when unset, blank or relative (src/roaming.cpp).
+std::filesystem::path roaming_folder(const std::function<std::string(const char*)>& get);
 
 struct LogFile {
     std::filesystem::path path;

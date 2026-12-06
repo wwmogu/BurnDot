@@ -86,6 +86,18 @@ class LayerRuleTests(unittest.TestCase):
         self.assert_passes({"src/core.cpp": '/*\n#include "ui/app.hpp"\n*/\n'})
 
 
+class BannedWordTests(unittest.TestCase):
+    def test_the_roaming_file_may_name_its_variable_once(self):
+        self.assertEqual(check_privacy.banned_words("src/roaming.cpp", 'get("appdata");'), [])
+
+    def test_any_other_use_of_the_roaming_folder_fails(self):
+        # Twice in the allowed file, outside quotes there, or anywhere in another file.
+        self.assertTrue(check_privacy.banned_words("src/roaming.cpp", 'get("appdata"); get("appdata");'))
+        self.assertTrue(check_privacy.banned_words("src/roaming.cpp", "// appdata\nget(x);"))
+        self.assertTrue(check_privacy.banned_words("src/files.cpp", 'get("appdata");'))
+        self.assertTrue(check_privacy.banned_words("src/roaming.cpp", 'get("appdata"); // telemetry'))
+
+
 class HookModeTests(unittest.TestCase):
     def test_an_executable_hook_passes(self):
         self.assertIsNone(check_privacy.hook_mode_problem("100755 a8e19e6b 0\t.githooks/pre-commit\n"))

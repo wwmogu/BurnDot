@@ -130,15 +130,25 @@ Cline
   latest 2026-12-02T14:00:05.000Z
   Searched <HOME>/.cline  exists  files 1
   Searched <HOME>/.config/Code/User/globalStorage/saoudrizwan.claude-dev  (missing)  files 0
+  Searched <HOME>/AppData/Roaming/Code/User/globalStorage/saoudrizwan.claude-dev  (missing)  files 0
   Searched <HOME>/.config/Code/User/globalStorage/rooveterinaryinc.roo-cline  (missing)  files 0
+  Searched <HOME>/AppData/Roaming/Code/User/globalStorage/rooveterinaryinc.roo-cline  (missing)  files 0
   Searched <HOME>/.config/Code - Insiders/User/globalStorage/saoudrizwan.claude-dev  (missing)  files 0
+  Searched <HOME>/AppData/Roaming/Code - Insiders/User/globalStorage/saoudrizwan.claude-dev  (missing)  files 0
   Searched <HOME>/.config/Code - Insiders/User/globalStorage/rooveterinaryinc.roo-cline  (missing)  files 0
+  Searched <HOME>/AppData/Roaming/Code - Insiders/User/globalStorage/rooveterinaryinc.roo-cline  (missing)  files 0
   Searched <HOME>/.config/Cursor/User/globalStorage/saoudrizwan.claude-dev  (missing)  files 0
+  Searched <HOME>/AppData/Roaming/Cursor/User/globalStorage/saoudrizwan.claude-dev  (missing)  files 0
   Searched <HOME>/.config/Cursor/User/globalStorage/rooveterinaryinc.roo-cline  (missing)  files 0
+  Searched <HOME>/AppData/Roaming/Cursor/User/globalStorage/rooveterinaryinc.roo-cline  (missing)  files 0
   Searched <HOME>/.config/Windsurf/User/globalStorage/saoudrizwan.claude-dev  (missing)  files 0
+  Searched <HOME>/AppData/Roaming/Windsurf/User/globalStorage/saoudrizwan.claude-dev  (missing)  files 0
   Searched <HOME>/.config/Windsurf/User/globalStorage/rooveterinaryinc.roo-cline  (missing)  files 0
+  Searched <HOME>/AppData/Roaming/Windsurf/User/globalStorage/rooveterinaryinc.roo-cline  (missing)  files 0
   Searched <HOME>/.config/VSCodium/User/globalStorage/saoudrizwan.claude-dev  (missing)  files 0
+  Searched <HOME>/AppData/Roaming/VSCodium/User/globalStorage/saoudrizwan.claude-dev  (missing)  files 0
   Searched <HOME>/.config/VSCodium/User/globalStorage/rooveterinaryinc.roo-cline  (missing)  files 0
+  Searched <HOME>/AppData/Roaming/VSCodium/User/globalStorage/rooveterinaryinc.roo-cline  (missing)  files 0
   status ok
 
 Goose
@@ -148,6 +158,7 @@ Goose
   latest 2026-12-02T16:00:00.000Z
   Searched <HOME>/.local/share/goose  exists  files 1
   Searched <HOME>/.local/share/Block/goose  (missing)  files 0
+  Searched <HOME>/AppData/Roaming/Block/goose/data  (missing)  files 0
   status ok
 
 OpenCode

@@ -143,6 +143,26 @@ TEST(goose_reads_session_totals_and_never_writes_beside_the_database) {
     std::filesystem::remove_all(home);
 }
 
+TEST(goose_finds_its_windows_data_folder_under_the_roaming_folder) {
+    const auto home = scratch("goose-roaming");
+    const auto roaming = home / "Roaming";
+    {
+        Goose goose(roaming / "Block" / "goose" / "data" / "sessions" / "sessions.db", false);
+        goose.run(
+            "INSERT INTO sessions VALUES ('w','d','/home/alice/acme','2026-11-20 05:00:00',30,20,10,"
+            "'{\"model_name\":\"gpt-5\"}')");
+    }
+    auto options = goose_only(home);
+    options.roaming = roaming;
+    auto rows = read_all(burndot::discover_logs(options));
+    CHECK_EQ(rows.size(), 1u);
+    if (!rows.empty()) CHECK_EQ(rows[0].session_id, "w");
+    // Without a roaming folder nothing is found there.
+    options.roaming.clear();
+    CHECK(read_all(burndot::discover_logs(options)).empty());
+    std::filesystem::remove_all(home);
+}
+
 TEST(goose_reads_an_older_schema_and_counts_a_database_once) {
     const auto home = scratch("goose-old");
     const auto root = home / "goose-root";

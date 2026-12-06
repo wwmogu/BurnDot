@@ -172,5 +172,23 @@ TEST(cline_discovery_reads_task_and_session_layouts_only) {
     }
     CHECK_EQ(rows.size(), 6u);
     CHECK_EQ(burndot::dedup_cline(std::move(rows)).size(), 3u);
+
+    // On Windows the editor storage sits under the roaming application data folder.
+    const auto roaming_home = scratch("cline-roaming");
+    const auto roaming = roaming_home / "Roaming";
+    write_file(
+        roaming / "Cursor" / "User" / "globalStorage" / "saoudrizwan.claude-dev" / "tasks" / "w1" / "ui_messages.json",
+        kTask);
+    write_file(roaming / "Cursor" / "User" / "settings.json", "{}");
+    burndot::DiscoverOptions windows = options;
+    windows.home = roaming_home;
+    windows.roaming = roaming;
+    const auto found_roaming = burndot::discover_logs(windows);
+    CHECK_EQ(found_roaming.files.size(), 1u);
+    if (!found_roaming.files.empty()) CHECK_EQ(found_roaming.files[0].session_id, "w1");
+    // CLINE_DATA_DIR still replaces every default, the roaming one too.
+    windows.env_of(burndot::Source::Cline, 0) = burndot::path_to_utf8(roaming_home / "elsewhere");
+    CHECK(burndot::discover_logs(windows).files.empty());
+    std::filesystem::remove_all(roaming_home);
     std::filesystem::remove_all(home);
 }
