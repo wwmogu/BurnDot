@@ -33,10 +33,11 @@ EXTENSIONS = {".cpp", ".hpp", ".h", ".rc", ".manifest"}
 SKIP = ("third_party/", "build", "tests/")
 
 
-# The one shipped file that may name Windows' roaming application data folder, read-only, for the Cline and
-# Goose default folders (owner decision, #304). Only its environment variable's name, quoted, once.
+# The one shipped file that may name Windows' roaming and local application data folders, read-only, for
+# sources' default folders (owner decisions, #304 and #312). Only their environment variables' names, quoted,
+# once each.
 ROAMING_FILE = "src/roaming.cpp"
-ROAMING_LITERAL = '"appdata"'
+ROAMING_LITERALS = ('"appdata"', '"localappdata"')
 
 HOOK = ".githooks/pre-commit"
 
@@ -56,8 +57,8 @@ def banned_words(relative, text):
     problems = []
     for word in BANNED:
         count = text.count(word)
-        if word == "appdata" and relative == ROAMING_FILE and text.count(ROAMING_LITERAL) == 1:
-            count -= 1
+        if word == "appdata" and relative == ROAMING_FILE:
+            count -= sum(1 for literal in ROAMING_LITERALS if text.count(literal) == 1)
         if count > 0:
             problems.append(f"{relative} contains {word}")
     return problems

@@ -53,9 +53,11 @@ def check(driver, update):
     with tempfile.TemporaryDirectory(prefix="burndot-golden-") as temp:
         home = Path(temp).resolve() / "alice"
         home.mkdir()
-        # The roaming folder points inside the synthetic home, so a real Windows profile is never read.
+        # The app data folders point inside the synthetic home, so a real Windows profile is never read.
         roaming = home / "AppData" / "Roaming"
-        env = dict(os.environ, USERPROFILE=str(home), HOME=str(home), APPDATA=str(roaming), TZ="UTC", LC_ALL="C")
+        local = home / "AppData" / "Local"
+        env = dict(os.environ, USERPROFILE=str(home), HOME=str(home), APPDATA=str(roaming), LOCALAPPDATA=str(local),
+                   TZ="UTC", LC_ALL="C")
         for key in ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "GROK_HOME", "DSH_HOME",
                     "PI_CODING_AGENT_SESSION_DIR", "PI_CODING_AGENT_DIR", "PI_AGENT_DIR"):
             env.pop(key, None)
