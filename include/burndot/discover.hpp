@@ -24,6 +24,7 @@ struct DiscoverOptions {
     // means unset. Qwen Code: the runtime dir (env0) wins, then the Qwen home (env1). OpenCode, Kilo and Devin:
     // the data dir (env0) wins, then the XDG data home (env1) plus "/opencode", "/kilo" or "/devin".
     // Mux: comma-separated like those; XUM_ROOT (env0) wins, then MUX_ROOT (env1).
+    // Zed: comma-separated like those; the data dir (env0) wins, then the XDG data home (env1) plus "/zed".
     std::string env[kSourceCount][3];
     // Windows' roaming application data folder, or empty. read_source_env fills it. Cline, Goose and Devin
     // look for their Windows default folders under it when their own variable is unset.
@@ -132,5 +133,6 @@ void discover_openclaw_logs(SourceDiscovery& discovery);
 void discover_omp_logs(SourceDiscovery& discovery);
 void discover_devin_logs(SourceDiscovery& discovery);
 void discover_mux_logs(SourceDiscovery& discovery);
+void discover_zed_logs(SourceDiscovery& discovery);
 
 }  // namespace burndot

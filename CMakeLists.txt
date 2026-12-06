@@ -136,6 +136,7 @@ set(CORE_SOURCES
   src/omp.cpp
   src/devin.cpp
   src/mux.cpp
+  src/zed.cpp
   src/pricing.cpp
   src/report_aggregation.cpp
   src/analysis.cpp
@@ -335,6 +336,7 @@ set(TEST_SOURCES
   tests/test_omp.cpp
   tests/test_devin.cpp
   tests/test_mux.cpp
+  tests/test_zed.cpp
   tests/test_codex_grok.cpp
   tests/test_codex_stream.cpp
   tests/test_codex_limit.cpp

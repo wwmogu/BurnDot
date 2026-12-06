@@ -48,6 +48,7 @@ body:
         - oh-my-pi
         - Devin
         - Mux
+        - Zed
         - Not source specific
   - type: textarea
     id: what

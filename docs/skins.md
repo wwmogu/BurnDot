@@ -158,6 +158,7 @@ short form, no names.
 | `source.omp` | oh-my-pi | `#8870EA` | `#3216A0` |
 | `source.devin` | Devin | `#B47800` | `#B9730F` |
 | `source.mux` | Mux | `#F53D3D` | `#7E0707` |
+| `source.zed` | Zed | `#E8E8E8` | `#2B2B2B` |
 
 The source colours are written inside a `source` object: `"source": { "claude": "#DB9875" }`.
 

@@ -1613,6 +1613,35 @@ void discover_mux_logs(SourceDiscovery& d) {
     }
 }
 
+// Zed's agent keeps its threads in <data folder>/threads/threads.db. The data folder is XDG_DATA_HOME/zed (or
+// ~/.local/share/zed) on Linux and Zed in the local app data folder on Windows. Only that database is listed,
+// never Zed's settings, extensions or other databases.
+void discover_zed_logs(SourceDiscovery& d) {
+    std::vector<std::filesystem::path> roots = d.options.roots_of(Source::Zed);
+    const std::string& env = d.options.env_of(Source::Zed, 0);
+    const std::string& data_home = d.options.env_of(Source::Zed, 1);
+    if (roots.empty() && !blank_text(env)) {
+        for (const auto& part : split_list(env)) {
+            const std::string trimmed = trim_copy(part);
+            if (!blank_text(trimmed)) roots.push_back(expand_user(trimmed, d.options.home));
+        }
+    }
+    if (roots.empty() && blank_text(env)) {
+        if (!blank_text(data_home))
+            roots.push_back(expand_user(trim_copy(data_home), d.options.home) / "zed");
+        else if (!d.options.home.empty())
+            roots.push_back(d.options.home / ".local" / "share" / "zed");
+        if (!d.options.local_app_data.empty()) roots.push_back(d.options.local_app_data / "Zed");
+    }
+    for (const auto& root : roots) {
+        const int before = static_cast<int>(d.result.files.size());
+        tick_walk(d.tick);
+        if (plain_directory(root) && plain_directory(root / "threads"))
+            list_database(d, root / "threads" / "threads.db", Source::Zed);
+        d.searched(root, before);
+    }
+}
+
 SourceDiscoverFn discover_function(Source source) {
     switch (source) {
         case Source::Claude:
@@ -1661,6 +1690,8 @@ SourceDiscoverFn discover_function(Source source) {
             return discover_devin_logs;
         case Source::Mux:
             return discover_mux_logs;
+        case Source::Zed:
+            return discover_zed_logs;
     }
     return nullptr;
 }

@@ -45,5 +45,7 @@ discover devin
 discover devin files 1 not_opened 0
 discover mux
 discover mux files 1 not_opened 0
-parsing 16/24
-parsing 24/24
+discover zed
+discover zed files 1 not_opened 0
+parsing 16/25
+parsing 25/25

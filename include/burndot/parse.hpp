@@ -87,6 +87,8 @@ ParseResult read_devin_database(SqliteSource& db, const LogFile& file, std::stri
 // One Mux (Xum) chat.jsonl, chat-archive.jsonl or headless-usage.jsonl. session_id is the folder holding it.
 ParseResult parse_mux_jsonl(std::string_view text, std::string session_id, std::string path,
                             std::int64_t fallback_ms);
+// Zed's threads/threads.db: each thread's running token totals and model, out of its (zstd) JSON data.
+ParseResult read_zed_database(SqliteSource& db, const LogFile& file, std::string path);
 std::vector<UsageRecord> dedup_pi(std::vector<UsageRecord> records);
 // Same dedup key: keep the copy with more billable tokens, then more output tokens.
 std::vector<UsageRecord> dedup_dsh(std::vector<UsageRecord> records);
@@ -130,6 +132,8 @@ std::vector<UsageRecord> dedup_omp(std::vector<UsageRecord> records);
 std::vector<UsageRecord> dedup_devin(std::vector<UsageRecord> records);
 // Key: the message id, and the call's time, model and counts for a copy with a new id, across folders and roots.
 std::vector<UsageRecord> dedup_mux(std::vector<UsageRecord> records);
+// Key: the thread id, across roots. Keeps the copy updated last.
+std::vector<UsageRecord> dedup_zed(std::vector<UsageRecord> records);
 
 struct ZstdResult {
     std::string text;

@@ -59,7 +59,7 @@ def check(driver, update):
         env = dict(os.environ, USERPROFILE=str(home), HOME=str(home), APPDATA=str(roaming), LOCALAPPDATA=str(local),
                    TZ="UTC", LC_ALL="C")
         for key in ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "GROK_HOME", "DSH_HOME",
-                    "PI_CODING_AGENT_SESSION_DIR", "PI_CODING_AGENT_DIR", "PI_AGENT_DIR", "XUM_ROOT", "MUX_ROOT"):
+                    "PI_CODING_AGENT_SESSION_DIR", "PI_CODING_AGENT_DIR", "PI_AGENT_DIR", "ZED_DATA_DIR", "XUM_ROOT", "MUX_ROOT"):
             env.pop(key, None)
         subprocess.run([driver, "--write-fixture"], cwd=home, env=env, check=True)
         # An explicit, empty data directory isolates embedded prices from saved preferences.
