@@ -3,6 +3,8 @@
 #include "burndot/discover.hpp"
 #include "burndot/parse.hpp"
 #include "burndot/paths.hpp"
+#include "burndot/scan.hpp"
+#include "burndot/time.hpp"
 #include "burndot/source.hpp"
 
 #include "sqlite3.h"
@@ -204,5 +206,39 @@ TEST(forge_reads_both_default_folders_once_and_reports_an_unknown_schema) {
     rows = read_all(configured, warnings);
     CHECK(rows.empty());
     CHECK_EQ(warnings.size(), 1u);
+    std::filesystem::remove_all(home);
+}
+
+// Forge keeps no time per message: a message is dated by the scan that first sees it, so continuing a
+// conversation no longer moves its earlier messages to the new day (#319).
+TEST(forge_keeps_each_message_on_the_day_a_scan_first_saw_it) {
+    const auto home = scratch("forge-growth");
+    const auto db = home / ".forge" / ".forge.db";
+    const std::string first =
+        message("Assistant", "gpt-5", R"({"prompt_tokens":{"actual":10},"completion_tokens":{"actual":2}})");
+    const std::string second =
+        message("Assistant", "gpt-5", R"({"prompt_tokens":{"actual":30},"completion_tokens":{"actual":4}})");
+    make_forge(db, {{"c1", context({first}), "2026-12-01 08:00:00", "2026-12-01 10:00:00"}});
+    burndot::LoadOptions options;
+    options.discover = forge_only(home);
+    options.data_dir = home / "data";
+    auto before = burndot::load_usage(options);
+    CHECK_EQ(before.records.size(), 1u);
+
+    sqlite3* handle = nullptr;
+    sqlite3_open_v2(burndot::path_to_utf8(db).c_str(), &handle, SQLITE_OPEN_READWRITE, nullptr);
+    const std::string sql = "UPDATE conversations SET updated_at = '2026-12-03 10:00:00', context = '" +
+                            context({first, second}) + "' WHERE conversation_id = 'c1'";
+    CHECK_EQ(sqlite3_exec(handle, sql.c_str(), nullptr, nullptr, nullptr), SQLITE_OK);
+    sqlite3_close(handle);
+
+    auto after = burndot::load_usage(options);
+    CHECK_EQ(after.records.size(), 2u);
+    for (const auto& record : after.records) {
+        std::int64_t expected = 0;
+        CHECK(burndot::parse_timestamp_ms(record.input_tokens == 10 ? "2026-12-01T10:00:00Z" : "2026-12-03T10:00:00Z",
+                                          expected));
+        CHECK_EQ(record.timestamp_ms, expected);
+    }
     std::filesystem::remove_all(home);
 }

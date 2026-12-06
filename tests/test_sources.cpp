@@ -841,3 +841,78 @@ TEST(antigravity_prices_claude_models_without_their_thinking_level) {
     record.model = "claude-opus-5-5-medium";
     CHECK(!table.cost_for(record, "standard").found);
 }
+
+namespace {
+
+burndot::UsageRecord running(const char* key, std::int64_t input, std::int64_t at, const char* path = "a.db") {
+    burndot::UsageRecord record;
+    record.source = burndot::Source::Goose;
+    record.dedup_key = key;
+    record.session_id = key;
+    record.input_tokens = input;
+    record.timestamp_ms = at;
+    record.source_path = path;
+    return record;
+}
+
+}  // namespace
+
+// date_by_scans on its own: growth on the file's time for a source whose rows carry the session start, a cost
+// that grows with the counts, a key read twice, and keys gone or new (#319).
+TEST(date_by_scans_splits_running_totals_by_the_scan_that_saw_them) {
+    using burndot::ScanDating;
+    std::vector<burndot::UsageRecord> before = {running("s1", 100, 1000), running("gone", 5, 1000)};
+    before[0].unexplained_tokens = 3;
+    std::vector<burndot::UsageRecord> now = {running("s1", 160, 1000), running("new", 7, 1000)};
+    now[0].unexplained_tokens = 4;
+    auto dated = burndot::date_by_scans(before, now, ScanDating::AtFileTime, 9000);
+    CHECK_EQ(dated.size(), 3u);
+    CHECK_EQ(dated[0].input_tokens, 100);
+    CHECK_EQ(dated[0].timestamp_ms, 1000);
+    CHECK_EQ(dated[1].input_tokens, 60);
+    CHECK_EQ(dated[1].unexplained_tokens, 1);
+    CHECK_EQ(dated[1].timestamp_ms, 9000);
+    CHECK_EQ(dated[1].sequence, 1);
+    CHECK_EQ(dated[2].dedup_key, "new");
+
+    // AtRowTime uses the row's own time, never before the rows it follows; the logged cost grows too.
+    before = {running("c", 10, 5000)};
+    before[0].stored_cost_usd = 0.5;
+    now = {running("c", 30, 4000)};
+    now[0].stored_cost_usd = 2.0;
+    dated = burndot::date_by_scans(before, now, ScanDating::AtRowTime, 0);
+    CHECK_EQ(dated.size(), 2u);
+    if (dated.size() == 2) {
+        CHECK_EQ(dated[1].input_tokens, 20);
+        CHECK_EQ(dated[1].timestamp_ms, 5000);
+        CHECK(dated[1].stored_cost_usd.has_value() && *dated[1].stored_cost_usd == 1.5);
+    }
+
+    // The same key twice in one read (a file that repeats it) does not repeat the earlier rows.
+    now = {running("c", 30, 6000), running("c", 30, 6000)};
+    CHECK_EQ(burndot::date_by_scans(before, now, ScanDating::AtRowTime, 0).size(), 3u);
+    // None leaves the rows alone.
+    CHECK_EQ(burndot::date_by_scans(before, now, ScanDating::None, 0).size(), 2u);
+}
+
+// Two copies of one database (two roots): every row of the copy the source prefers is kept, and nothing from
+// the other, also when it has fewer rows or the same file is listed twice.
+TEST(keep_one_copy_keeps_all_rows_of_one_copy) {
+    const auto newest = [](const burndot::CopyTotals& candidate, const burndot::CopyTotals& kept) {
+        return candidate.latest_ms > kept.latest_ms;
+    };
+    std::vector<burndot::UsageRecord> rows = {running("t", 100, 1000, "a.db"), running("t", 50, 3000, "a.db"),
+                                              running("t", 150, 2000, "b.db"), running("t", 100, 1000, "a.db"),
+                                              running("t", 50, 3000, "a.db")};
+    rows[1].sequence = 1;
+    rows[4].sequence = 1;
+    auto kept = burndot::keep_one_copy(rows, burndot::Source::Goose, newest);
+    CHECK_EQ(kept.size(), 2u);
+    if (kept.size() == 2) {
+        CHECK_EQ(kept[0].input_tokens, 100);
+        CHECK_EQ(kept[1].input_tokens, 50);
+    }
+    // Another source's rows pass through.
+    rows[2].source = burndot::Source::Zed;
+    CHECK_EQ(burndot::keep_one_copy(rows, burndot::Source::Goose, newest).size(), 3u);
+}

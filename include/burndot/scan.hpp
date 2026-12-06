@@ -139,6 +139,32 @@ ScanPlan plan_scan(const DiscoverResult& discovered, std::int64_t recent_cutoff_
 enum class CacheUse { Parse, Reuse, Tail };
 CacheUse plan_cache_use(const LogFile& log, bool cached, std::uintmax_t cached_size, std::int64_t cached_mtime_ns);
 
+// Dates the rows of a source with ScanDating (#319) by what the last read of the same file found (before, the
+// rows that read produced, from the usage cache) instead of putting all of a conversation's usage on its last
+// update. Rows are matched by dedup_key, which names one running total (a thread, a session, a message):
+// - unchanged totals keep the rows they had, with their dates;
+// - totals that grew keep those rows and add one row with the growth, dated at the new row's time
+//   (AtRowTime) or file_ms (AtFileTime), never before the rows it follows;
+// - a total that went down (a thread reset, compacted or replaced) and a key not seen before are taken as
+//   now has them, dated as the parser dated them.
+// Keys gone from now are dropped. Without before (first read, no cache) the result is now.
+std::vector<UsageRecord> date_by_scans(const std::vector<UsageRecord>& before, std::vector<UsageRecord> now,
+                                       ScanDating dating, std::int64_t file_ms);
+
+// What keep_one_copy compares for one copy of a running total: its latest row time and its tokens.
+struct CopyTotals {
+    std::int64_t latest_ms = 0;
+    std::int64_t tokens = 0;
+};
+// True when candidate should replace kept.
+using CopyPick = bool (*)(const CopyTotals& candidate, const CopyTotals& kept);
+
+// For a source with ScanDating, whose running total can be several rows: when the same database is read from
+// two roots, keeps for each dedup_key the rows of one copy, the one pick prefers over the copies before it, and
+// drops the others. A copy is one file's rows: they must arrive together with sequence counting up from 0, as
+// parse_log_file and load_usage give them. Other sources' rows pass through.
+std::vector<UsageRecord> keep_one_copy(std::vector<UsageRecord> records, Source source, CopyPick pick);
+
 // Dedups each source's rows (indexed by source) and joins them in registry order. Dedup warnings are
 // appended to warnings.
 std::vector<UsageRecord> dedup_sources(std::vector<std::vector<UsageRecord>> by_source, std::vector<Warning>& warnings);

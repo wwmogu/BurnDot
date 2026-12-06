@@ -8,10 +8,12 @@
 // count includes the cache: reads are in cached_tokens, writes are not reported apart and stay in input. cost is
 // set when the provider reported one. SQLite picks the usage and the model out of each message inside the query,
 // so message text never reaches BurnDot. The times are UTC without a zone, "YYYY-MM-DD HH:MM:SS.ffffff"; Forge
-// keeps none per message, so every message of a conversation is dated when the conversation was last updated.
+// keeps none per message, so every message of a conversation is dated when the conversation was last updated, and
+// load_usage keeps the date of a message an earlier scan saw (ScanDating::AtRowTime, date_by_scans).
 // A compacted conversation drops the usage of the messages it replaced. The database is opened read-only.
 #include "burndot/parse.hpp"
 #include "burndot/record.hpp"
+#include "burndot/scan.hpp"
 #include "burndot/source.hpp"
 #include "burndot/sqlite_value.hpp"
 #include "burndot/time.hpp"
@@ -159,21 +161,17 @@ ParseResult read_forge_database(SqliteSource& db, const LogFile& file, std::stri
         result.warnings.push_back(
             {path, std::to_string(tally.estimated) + " message(s) have only Forge's own token estimate, not counted",
              WarningKind::Info});
+    // The file each row came from tells copies of one database apart (keep_one_copy).
+    for (auto& record : result.records) record.source_path = path;
     return result;
 }
 
 // The same database can be reached from two roots (FORGE_CONFIG and a default, or ~/forge and ~/.forge holding
-// copies). A message counts once by conversation and position.
+// copies). A message counts once by conversation and position; it can be several rows (date_by_scans), so the
+// rows of the copy seen first are kept.
 std::vector<UsageRecord> dedup_forge(std::vector<UsageRecord> records) {
-    std::unordered_set<std::string> seen;
-    std::vector<UsageRecord> kept;
-    kept.reserve(records.size());
-    for (auto& record : records) {
-        if (record.source == Source::Forge && !record.dedup_key.empty() && !seen.insert(record.dedup_key).second)
-            continue;
-        kept.push_back(std::move(record));
-    }
-    return kept;
+    return keep_one_copy(std::move(records), Source::Forge,
+                         [](const CopyTotals&, const CopyTotals&) { return false; });
 }
 
 }  // namespace burndot

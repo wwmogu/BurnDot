@@ -144,6 +144,8 @@ struct Cache {
     bool write = true;
     bool dirty = false;
     std::unordered_map<std::string, CachedFile> files;
+    // Rows of dated sources from a cache of another parser version, by path (keep_history).
+    std::unordered_map<std::string, std::vector<UsageRecord>> history;
 
     explicit Cache(const std::filesystem::path& data_dir, bool use_cache, bool write_cache) : write(write_cache) {
         if (!use_cache || data_dir.empty()) return;
@@ -158,7 +160,10 @@ struct Cache {
         yyjson_val* root = doc.root();
         const auto schema = jint_key(root, "schemaVersion");
         const auto parser = jint_key(root, "parserVersion");
-        if (!root || !schema || *schema != kCacheSchema || !parser || *parser != kParserVersion) return;
+        if (!root || !schema || *schema != kCacheSchema || !parser) return;
+        // A cache from another parser version is read again from the logs, but the rows of sources dated by
+        // what earlier scans saw (ScanDating) are kept as their history.
+        const bool current = *parser == kParserVersion;
         yyjson_val* list = jobj(root, "files");
         if (!list || !yyjson_is_arr(list)) return;
         yyjson_arr_iter iter;
@@ -167,6 +172,10 @@ struct Cache {
         while ((item = yyjson_arr_iter_next(&iter))) {
             const char* path = jstr(item, "path");
             if (!path) continue;
+            if (!current) {
+                keep_history(path, jobj(item, "records"));
+                continue;
+            }
             CachedFile cached;
             if (auto size = jint_key(item, "size")) cached.size = static_cast<std::uintmax_t>(*size);
             if (auto mtime = jint_key(item, "mtimeNs")) cached.mtime_ns = *mtime;
@@ -193,6 +202,32 @@ struct Cache {
             cached.weekly_limit = limit_from_json(jobj(item, "weekly"));
             files.emplace(path, std::move(cached));
         }
+    }
+
+    // The rows a dated source's file had in a cache from another parser version.
+    void keep_history(const char* path, yyjson_val* records) {
+        if (!records || !yyjson_is_arr(records)) return;
+        std::vector<UsageRecord> kept;
+        yyjson_arr_iter iter;
+        yyjson_arr_iter_init(records, &iter);
+        yyjson_val* record = nullptr;
+        while ((record = yyjson_arr_iter_next(&iter))) {
+            UsageRecord parsed = record_from_json(record);
+            if (source_spec(parsed.source).dating == ScanDating::None) return;
+            parsed.source_path = path;
+            kept.push_back(std::move(parsed));
+        }
+        if (!kept.empty()) history.emplace(path, std::move(kept));
+    }
+
+    // What the last read of a log produced, for date_by_scans; empty when there was none.
+    const std::vector<UsageRecord>& earlier(const LogFile& log) const {
+        static const std::vector<UsageRecord> kNone;
+        if (!enabled) return kNone;
+        const std::string key = path_to_utf8(log.path);
+        if (const auto it = files.find(key); it != files.end()) return it->second.records;
+        if (const auto it = history.find(key); it != history.end()) return it->second;
+        return kNone;
     }
 
     void retain(const std::vector<LogFile>& logs) {
@@ -466,6 +501,10 @@ LoadOutput load_usage(const LoadOptions& options) {
                 // An unread file is not stored. A cached entry from an earlier good read stays, so the
                 // next scan retries this file instead of trusting an empty result or tail-reading from it.
                 if (piece.unread) continue;
+                // Running totals with no time per request: growth since the last read is dated apart (#319).
+                if (const ScanDating dating = source_spec(file.source).dating; dating != ScanDating::None && !task.tail)
+                    piece.records =
+                        date_by_scans(cache.earlier(file), std::move(piece.records), dating, file.mtime_unix_ms);
                 cache.put(file, piece.records, piece.warnings, piece.weekly_limit);
             }
         };

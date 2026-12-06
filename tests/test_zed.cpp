@@ -3,15 +3,19 @@
 #include "burndot/discover.hpp"
 #include "burndot/parse.hpp"
 #include "burndot/paths.hpp"
+#include "burndot/scan.hpp"
+#include "burndot/time.hpp"
 #include "burndot/source.hpp"
 
 #include "sqlite3.h"
 #include "zstd.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <regex>
 #include <string>
 
 namespace {
@@ -113,6 +117,36 @@ std::vector<burndot::UsageRecord> read_all(const burndot::DiscoverResult& found,
     return rows;
 }
 
+// Zed continuing a thread: new running totals and a new updated_at.
+void update_zed(const std::filesystem::path& path, const char* id, const char* updated_at, const std::string& data) {
+    sqlite3* db = nullptr;
+    sqlite3_open_v2(burndot::path_to_utf8(path).c_str(), &db, SQLITE_OPEN_READWRITE, nullptr);
+    sqlite3_stmt* update = nullptr;
+    sqlite3_prepare_v2(db, "UPDATE threads SET updated_at = ?, data_type = 'json', data = ? WHERE id = ?", -1, &update,
+                       nullptr);
+    sqlite3_bind_text(update, 1, updated_at, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_blob(update, 2, data.data(), static_cast<int>(data.size()), SQLITE_TRANSIENT);
+    sqlite3_bind_text(update, 3, id, -1, SQLITE_TRANSIENT);
+    CHECK_EQ(sqlite3_step(update), SQLITE_DONE);
+    sqlite3_finalize(update);
+    sqlite3_close(db);
+}
+
+// The rows of one thread from a scan, oldest first.
+std::vector<burndot::UsageRecord> rows_of(const burndot::LoadOutput& output, const std::string& id) {
+    std::vector<burndot::UsageRecord> rows;
+    for (const auto& record : output.records)
+        if (record.session_id == id) rows.push_back(record);
+    std::sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return a.timestamp_ms < b.timestamp_ms; });
+    return rows;
+}
+
+std::int64_t ms(const char* text) {
+    std::int64_t out = 0;
+    CHECK(burndot::parse_timestamp_ms(text, out));
+    return out;
+}
+
 }  // namespace
 
 TEST(zed_reads_each_threads_totals_and_never_writes_beside_the_database) {
@@ -201,5 +235,82 @@ TEST(zed_reads_an_older_table_reports_an_unknown_schema_and_counts_a_root_once) 
     rows = read_all(burndot::discover_logs(options), warnings);
     CHECK(rows.empty());
     CHECK_EQ(warnings.size(), 1u);
+    std::filesystem::remove_all(home);
+}
+
+// A thread keeps only running totals, so each scan dates what it newly finds at the thread's updated_at, and the
+// usage earlier scans saw keeps its day (#319).
+TEST(zed_dates_a_threads_growth_when_a_scan_first_sees_it) {
+    const auto home = scratch("zed-growth");
+    const auto root = home / "zd";
+    const auto db = root / "threads" / "threads.db";
+    make_zed(db,
+             {{"t1", "2026-12-01T10:00:00Z", "json", thread_json(R"({"input_tokens":100})", R"({"model":"m1"})"),
+               nullptr},
+              {"t2", "2026-12-01T11:00:00Z", "json", thread_json(R"({"output_tokens":5})", nullptr), nullptr}});
+    burndot::LoadOptions options;
+    options.discover = zed_only(home);
+    options.discover.env_of(burndot::Source::Zed, 0) = burndot::path_to_utf8(root);
+    options.data_dir = home / "data";
+
+    // The first scan has seen nothing before: each thread on its last update, as before.
+    auto first = burndot::load_usage(options);
+    CHECK_EQ(first.records.size(), 2u);
+    CHECK_EQ(rows_of(first, "t1").size(), 1u);
+
+    // t1 grows on 3 December, with another model. Its first 100 stay on 1 December.
+    update_zed(db, "t1", "2026-12-03T10:00:00Z", thread_json(R"({"input_tokens":150,"output_tokens":20})",
+                                                             R"({"model":"m2"})"));
+    auto second = burndot::load_usage(options);
+    auto t1 = rows_of(second, "t1");
+    CHECK_EQ(t1.size(), 2u);
+    if (t1.size() == 2) {
+        CHECK_EQ(t1[0].timestamp_ms, ms("2026-12-01T10:00:00Z"));
+        CHECK_EQ(t1[0].input_tokens, 100);
+        CHECK_EQ(t1[0].model, "m1");
+        CHECK_EQ(t1[1].timestamp_ms, ms("2026-12-03T10:00:00Z"));
+        CHECK_EQ(t1[1].input_tokens, 50);
+        CHECK_EQ(t1[1].output_tokens, 20);
+        CHECK_EQ(t1[1].model, "m2");
+    }
+    CHECK_EQ(rows_of(second, "t2").size(), 1u);
+
+    // An unchanged database is served from the cache with the same rows.
+    auto again = burndot::load_usage(options);
+    CHECK_EQ(rows_of(again, "t1").size(), 2u);
+
+    // The dates survive a cache written by another parser version: its rows are only history.
+    const auto cache = options.data_dir / "usage-cache.json";
+    std::ifstream input(cache, std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+    input.close();
+    text = std::regex_replace(text, std::regex("\"parserVersion\":[0-9]+"), "\"parserVersion\":1");
+    std::ofstream(cache, std::ios::binary) << text;
+    update_zed(db, "t1", "2026-12-04T10:00:00Z", thread_json(R"({"input_tokens":160,"output_tokens":20})",
+                                                             R"({"model":"m2"})"));
+    auto third = burndot::load_usage(options);
+    t1 = rows_of(third, "t1");
+    CHECK_EQ(t1.size(), 3u);
+    if (t1.size() == 3) {
+        CHECK_EQ(t1[0].input_tokens, 100);
+        CHECK_EQ(t1[1].input_tokens, 50);
+        CHECK_EQ(t1[2].timestamp_ms, ms("2026-12-04T10:00:00Z"));
+        CHECK_EQ(t1[2].input_tokens, 10);
+    }
+
+    // Totals that go down (a thread reset or replaced) are taken whole, on the thread's last update.
+    update_zed(db, "t1", "2026-12-05T10:00:00Z", thread_json(R"({"input_tokens":30})", nullptr));
+    auto fourth = burndot::load_usage(options);
+    t1 = rows_of(fourth, "t1");
+    CHECK_EQ(t1.size(), 1u);
+    if (t1.size() == 1) {
+        CHECK_EQ(t1[0].timestamp_ms, ms("2026-12-05T10:00:00Z"));
+        CHECK_EQ(t1[0].input_tokens, 30);
+    }
+
+    // Without a cache there is no earlier scan: the whole thread is on its last update.
+    options.use_cache = false;
+    update_zed(db, "t1", "2026-12-06T10:00:00Z", thread_json(R"({"input_tokens":40})", nullptr));
+    CHECK_EQ(rows_of(burndot::load_usage(options), "t1").size(), 1u);
     std::filesystem::remove_all(home);
 }

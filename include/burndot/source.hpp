@@ -54,6 +54,13 @@ static_assert(kSourceCount <= kMaxSourceCount, "the ballSources mask and the con
 // DeepSeek: the dated peak/off-peak table, never a cost from the log.
 enum class SourceCost { Logged, Table, DeepSeek };
 
+// How a source that stores only running totals per conversation, with no time per request, dates the growth
+// a later read finds (#319; date_by_scans in scan.hpp). None: every row keeps the time its parser gives it.
+// AtRowTime: the growth is dated at the row's own time, the conversation's last update (Zed, Forge).
+// AtFileTime: the row's time is the session's start, so the growth is dated when the database last changed
+// (Goose).
+enum class ScanDating { None, AtRowTime, AtFileTime };
+
 struct LogFile;
 struct ParseResult;
 struct UsageRecord;
@@ -105,6 +112,7 @@ struct SourceSpec {
     // Set for a source read from SQLite; parse is then unused, unless the source has both kinds of file
     // (OpenClaw): then only its .sqlite files are read as databases.
     SqliteTable sqlite{};
+    ScanDating dating = ScanDating::None;
 };
 
 std::span<const SourceSpec> source_registry();
