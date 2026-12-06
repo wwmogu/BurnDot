@@ -218,17 +218,18 @@ TEST(only_report_settings_rescan) {
     look.theme = "dark";
     look.skin = "pixel";
     look.ball_face = "todayTokens";
-    look.ball_sources = 1;
     look.opacity_percent = 40;
     look.always_on_top = false;
     CHECK(!burndot::settings_need_rescan(base, look));
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < 6; ++i) {
         auto changed = base;
         if (i == 0) changed.cost_mode = "calculate";
         if (i == 1) changed.timezone = "UTC";
         if (i == 2) changed.start_of_week = "sunday";
         if (i == 3) changed.language = "zh";
         if (i == 4) changed.exclude_cn_holidays = true;
+        // A source turned on must be read, and one turned off is no longer read (#247).
+        if (i == 5) changed.ball_sources = 1;
         CHECK(burndot::settings_need_rescan(base, changed));
     }
 }

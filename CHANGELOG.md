@@ -4,6 +4,10 @@ All notable changes are listed here, newest first. Costs are estimates.
 
 ## Unreleased
 
+Changed:
+
+- Windows: a source turned off in Settings → Sources is no longer read at all, not only left off the ball and card. Its row says "Off, not read", and turning it on scans it. Sources added from now on start off; the six existing sources keep their setting (#247).
+
 Added:
 
 - Codex weekly limit: open the Codex row in the card to see how much of the weekly limit is used and how long until it resets, read from Codex's own logs. It is as fresh as your last Codex run, so the line says how old it is, and says the limit has reset once the reset time has passed. The text output prints the same line and the JSON summary has `codexWeeklyLimit` (#230).

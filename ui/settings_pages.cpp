@@ -355,7 +355,7 @@ void SettingsWindow::build_sources(int& y) {
     rescan.text = label("rescan");
     page.controls.push_back(rescan);
     y += kStep;
-    // Each source: its name (opens its details), how its last scan went, and whether the ball counts it.
+    // Each source: its name (opens its details), how its last scan went, and whether it is read at all.
     kit::Caption column{{kRight - 160, y, 160, 20}, label("onBall"), true};
     column.right = true;  // over the toggles, which sit at the right edge
     page.captions.push_back(column);
@@ -377,11 +377,13 @@ void SettingsWindow::build_sources(int& y) {
         page.controls.push_back(name);
         const auto health = warnings ? burndot::source_health(*scan, *warnings, spec.id)
                                      : burndot::source_health(*scan, {}, spec.id);
-        std::wstring state = label(burndot::source_health_key(health));
-        if (health == burndot::SourceHealth::Ok || health == burndot::SourceHealth::Partial)
+        const bool read = (settings->ball_sources & spec.mask_bit) != 0;
+        std::wstring state = label(read ? burndot::source_health_key(health) : "sourceOff");
+        if (read && (health == burndot::SourceHealth::Ok || health == burndot::SourceHealth::Partial))
             state += L" \u00b7 " + widen(burndot::tr_count(settings->language, "filesCount", row.files));
         kit::Caption word{{kLeft + 184, y, kRight - 72 - kLeft - 184, kRow}, state};
-        word.role = health == burndot::SourceHealth::Ok        ? Role::Success
+        word.role = !read                                      ? Role::InkMuted
+                    : health == burndot::SourceHealth::Ok      ? Role::Success
                     : health == burndot::SourceHealth::Failed  ? Role::Error
                     : health == burndot::SourceHealth::Partial ? Role::Warning
                                                                : Role::InkMuted;
@@ -391,7 +393,7 @@ void SettingsWindow::build_sources(int& y) {
         on.id = kSourceBase + slot;
         on.rect = {kRight - 64, y, 64, kRow};
         on.name = label(spec.label_key) + L", " + label("showOnBall");
-        on.value = (settings->ball_sources & spec.mask_bit) != 0 ? 1 : 0;
+        on.value = read ? 1 : 0;
         page.controls.push_back(on);
         y += kRow;
         const int inner = kLeft + 24, width = kRight - inner;
