@@ -85,7 +85,7 @@ Read https://raw.githubusercontent.com/wwmogu/BurnDot/main/AGENTS.md and help me
 
 **卡片：** 今天、本周、本月标签（更多：昨天、近 7 天、近 30 天、今年、全部、自定义范围）。来源行上方的“令牌占比”条和每行的百分比显示各来源所占的令牌份额。点击某个来源可展开输入、输出、缓存、主要模型，以及费用是代理记录的还是按价格表估算的；这一时段没有用量的来源归入“未使用 (N)”，点开即可列出。默认使用代理记录的费用，没有记录的才按价格表计算；“设置 → 价格 → 始终按价格表重新计算费用”则全部按价格表计算（命令行仍可用 `--mode auto|calculate|display`）。底部的“来源”打开设置的来源页，显示每个来源上次扫描的情况，也可以逐个关闭来源（关闭的来源完全不读取；0.6 之后新增的来源默认关闭）；原始诊断文本见 `--diagnose` 和“报告问题”。
 
-**Claude 周限额：** Claude 的日志里没有周限额，但 Claude Code 会把它交给状态栏命令。想在 Claude 这一行看到它（文本和 JSON 输出里是 `claudeWeeklyLimit`），先选好数据文件夹，再在 `~/.claude/settings.json` 里加上：
+**Claude 周限额：** Claude 的日志里没有周限额。最简单的办法是打开“设置 → 来源 → Claude 实时周限额”（默认关闭，见下方隐私说明）：窗口程序向你自己的 Claude Code 询问，你的状态栏保持不变。也可以让 Claude Code 把它交给状态栏命令：想在 Claude 这一行看到它（文本和 JSON 输出里是 `claudeWeeklyLimit`），先选好数据文件夹，再在 `~/.claude/settings.json` 里加上：
 
 ```json
 { "statusLine": { "type": "command", "command": "burndot-cli --statusline" } }
@@ -114,8 +114,9 @@ burndot-cli --data-dir C:\path\to\folder --update-prices
 - **没有遥测、没有统计、没有匿名 ID。** 用量不会上传。
 - **默认离线。** 价格表已嵌入程序（LiteLLM 公开价格表的子集，MIT）。
 - **唯一的网络请求**只在你主动要求时发生：`--update-prices`，或“设置 → 更新价格”。它通过 HTTPS 从 `raw.githubusercontent.com` 下载公开价格表（默认地址 `https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json`，也可用 `--price-url` 指定其他 `https` 地址）。该服务器以及网络路径上的设备能看到你的 IP 地址，以及有一个 BurnDot 客户端取了这个文件；不会发送任何用量信息。下载上限 32 MB，且会先检查是否含可用价格再替换 `prices.json`。
-- **本地文件：** 你选择数据文件夹或便携模式之前不会写任何东西。之后会在该文件夹写 `usage-cache.json`、`settings.json`、`prices.json`，设置了 Claude 状态栏、Antigravity 周额度或 Codex 实时周限额时还有 `account-limits.json`，并在程序旁写一个 `burndot-home.txt` 指针文件。不会退回写到 AppData 或 `~/.config`。在 AppData 的 Roaming 和 Local 文件夹里，BurnDot 只读上面为你打开的来源列出的用量文件，以只读方式打开。删除文件夹和指针文件即可清除全部。
+- **本地文件：** 你选择数据文件夹或便携模式之前不会写任何东西。之后会在该文件夹写 `usage-cache.json`、`settings.json`、`prices.json`，设置了 Claude 状态栏、Claude 实时周限额、Antigravity 周额度或 Codex 实时周限额时还有 `account-limits.json`，并在程序旁写一个 `burndot-home.txt` 指针文件。不会退回写到 AppData 或 `~/.config`。在 AppData 的 Roaming 和 Local 文件夹里，BurnDot 只读上面为你打开的来源列出的用量文件，以只读方式打开。删除文件夹和指针文件即可清除全部。
 - **Antigravity 周额度（默认关闭）：** 在“设置 → 来源”打开后，窗口程序每 15 分钟以及你点刷新时运行官方的 `agy usage --json` 命令（需要 agy 1.5.22 或更新，且在 `PATH` 里）。联网的是 agy 自己，用它自己的登录，和你平时用它一样；BurnDot 不读 agy 的 token、密钥环或任何文件，自己也不联网。每周百分比和重置时间存到 `account-limits.json`。如果 agy 要求登录、版本太旧，或回复里出现了一次模型对话，BurnDot 会停止询问，直到你把这项关掉再打开。
+- **Claude 实时周限额（默认关闭）：** 在“设置 → 来源”打开后，窗口程序每 15 分钟以及你点刷新时，在数据文件夹里启动你自己的 Claude Code（在 `PATH` 里的 `claude`），用打印模式加 `--no-session-persistence --strict-mcp-config --setting-sources project`。BurnDot 只发送两个控制请求 `initialize` 和 `get_usage`，从不发提示词，所以没有模型对话，也不计费；收到回复后 Claude Code 立刻结束。联网的是 Claude Code 自己，用它自己的登录；BurnDot 不读它的凭据或任何文件，不写对话记录，也不动你的状态栏和 hooks。Claude Code 把 `get_usage` 标为实验性，以后的版本可能会改。如果找不到 Claude、没有套餐限额（未登录或用 API key）、它拒绝请求，或回复里出现了模型对话，BurnDot 会停止询问，直到你把这项关掉再打开。
 - **Codex 实时周限额（默认关闭）：** Codex 的周限额平时取自它自己的日志，所以只有你在本机用过 Codex 才会变。在“设置 → 来源”打开后，窗口程序每 15 分钟以及你点刷新时向官方的 `codex app-server`（在 `PATH` 里）询问账号限额，Codex Cloud 的用量也就能显示出来。联网的是 Codex 自己，用它自己的登录；BurnDot 只发送 `initialize` 和 `account/rateLimits/read`，不读 `auth.json` 等任何 Codex 文件，收到回复后立刻结束 app-server。如果找不到 Codex 或它拒绝（未登录或用 API key），BurnDot 会停止询问，直到你把这项关掉再打开。
 - **皮肤只是数据：** 本地皮肤是你放在数据文件夹 `skins` 中的 JSON 文件，只含颜色和尺寸。BurnDot 只读取它，不跟随那里的符号链接和目录联接，不会下载皮肤，也不会往该文件夹写任何东西。
 - **只读日志，不修改。** 不跟随日志文件夹内部的符号链接和目录联接（日志文件夹本身是链接时，例如链接过去的 `~/.claude`，仍会读取）。看起来像凭据的文件（`auth.json`、cookie、token、密钥）不会被打开，Codex 的 `config.toml` 也不读取。

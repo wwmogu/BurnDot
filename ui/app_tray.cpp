@@ -30,6 +30,7 @@ void show_menu(HWND hwnd, bool tray) {
     if (command == 1) {
         probe_agy(true);
         probe_codex(true);
+        probe_claude(true);
         start_refresh();
     }
     else if (command == 2)

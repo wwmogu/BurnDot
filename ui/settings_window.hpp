@@ -33,6 +33,7 @@ public:
         void (*report)();            // opens Report a problem
         std::wstring (*agy_status)();  // how the last Antigravity quota run went; empty for none
         std::wstring (*codex_status)();  // how the last Codex limit run went; empty for none
+        std::wstring (*claude_status)();  // how the last Claude limit run went; empty for none
     };
     enum class Tab { General, Ball, Sources, Pricing, About };
     HWND hwnd{};

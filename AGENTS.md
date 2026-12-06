@@ -39,9 +39,10 @@ A change that breaks one is rejected. A check only reports after the fact.
 
 1. No telemetry, no background network: only `src/price_update.cpp`, on a user action, one HTTPS GET.
    Checked by `scripts/check_privacy.py` and `tests/test_privacy.cpp`. The one exception the user opts into:
-   with "Antigravity weekly quota" or "Codex live weekly limit" on, the window runs the official `agy` or
-   `codex app-server` (`ui/agy_probe.cpp`, `ui/codex_probe.cpp`), which go online with their own login;
-   BurnDot never reads their tokens or files.
+   with "Antigravity weekly quota", "Codex live weekly limit" or "Claude live weekly limit" on, the window runs
+   the official `agy`, `codex app-server` or the user's own `claude` (`ui/agy_probe.cpp`, `ui/codex_probe.cpp`,
+   `ui/claude_probe.cpp`), which go online with their own login; BurnDot never reads their tokens or files and
+   never sends `claude` a prompt.
 2. Nothing is written until the user picks a data folder, and then only there (plus `burndot-home.txt`
    beside the program). Checked by the unit tests.
 3. Logs are read-only: no symlinks or reparse points, no credential-like files (`blocked_name` in

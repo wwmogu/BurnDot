@@ -157,6 +157,7 @@ set(CORE_SOURCES
   src/account_limits.cpp
   src/agy_usage.cpp
   src/codex_rpc.cpp
+  src/claude_usage.cpp
   src/skin_file.cpp
   src/i18n.cpp
   third_party/yyjson/yyjson.c
@@ -271,7 +272,7 @@ if(BURNDOT_WITH_NET AND WIN32)
     ui/settings_window.cpp ui/settings_pages.cpp ui/details_window.cpp ui/details_view.cpp ui/report_window.cpp
     ui/dialog_paint.cpp ui/action_strip.cpp
     ui/dpi.cpp ui/surface.cpp ui/panel_paint.cpp ui/source_row.cpp ui/access.cpp ui/pixel_text.cpp
-    ui/control_kit.cpp ui/agy_probe.cpp ui/hidden_process.cpp ui/codex_probe.cpp
+    ui/control_kit.cpp ui/agy_probe.cpp ui/hidden_process.cpp ui/codex_probe.cpp ui/claude_probe.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/burndot.rc
     ${CMAKE_CURRENT_BINARY_DIR}/burndot_version.rc)
   add_executable(burndot-cli cli/cli.cpp cli/win_main.cpp ${CMAKE_CURRENT_BINARY_DIR}/burndot_version.rc)
@@ -347,6 +348,7 @@ set(TEST_SOURCES
   tests/test_account_limits.cpp
   tests/test_agy_usage.cpp
   tests/test_codex_rpc.cpp
+  tests/test_claude_usage.cpp
   tests/test_report.cpp
   tests/test_scrub_canary.cpp
   tests/test_geometry.cpp

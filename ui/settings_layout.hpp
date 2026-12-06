@@ -40,6 +40,7 @@ inline constexpr int kRescan = 21;
 inline constexpr int kReport = 22;
 inline constexpr int kAgyQuota = 23;
 inline constexpr int kCodexQuota = 24;
+inline constexpr int kClaudeQuota = 25;
 inline constexpr int kHeader = 60;
 inline constexpr int kVendorBase = 70;  // the Pricing page's section headers
 inline constexpr int kZoneBox = 100;  // the native time zone box

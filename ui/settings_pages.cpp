@@ -460,6 +460,26 @@ void SettingsWindow::build_sources(int& y) {
             y += 22;
         }
     }
+    y += 8;
+    kit::Control claude;
+    claude.kind = KitKind::Toggle;
+    claude.id = kClaudeQuota;
+    claude.rect = {kLeft, y, kRight - kLeft, kRow};
+    claude.text = label("claudeQuota");
+    claude.value = settings->claude_quota ? 1 : 0;
+    page.controls.push_back(claude);
+    y += kRow + 4;
+    page.captions.push_back({{kLeft, y, kRight - kLeft, 20}, label("claudeQuotaHint"), true});
+    y += 22;
+    page.captions.push_back({{kLeft, y, kRight - kLeft, 20}, label("claudeQuotaHint2"), true});
+    y += 22;
+    if (settings->claude_quota && host.claude_status) {
+        const std::wstring note = host.claude_status();
+        if (!note.empty()) {
+            page.captions.push_back({{kLeft, y, kRight - kLeft, 20}, note, true});
+            y += 22;
+        }
+    }
     y += 12;
 }
 
@@ -674,6 +694,7 @@ const kit::Page& SettingsWindow::preview(int page_index, const burndot::Settings
     host.scan_age = nullptr;
     host.agy_status = nullptr;
     host.codex_status = nullptr;
+    host.claude_status = nullptr;
     active_dir = dir;
     tab = static_cast<Tab>(std::clamp(page_index, 0, 4));
     status = dir.empty() ? label("sessionOnly") : std::wstring();
