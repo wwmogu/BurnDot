@@ -28,7 +28,8 @@ Today  2026-12-02
   Mux  1,080 tokens   est. $0.0026
   Zed  2,790 tokens   est. $0.0040
   Forge  2,720 tokens   est. $0.0123
-  Total  38,985 tokens   est. $0.0664  acme-unpriced, kimi-for-coding, glm-4.6
+  Mistral Vibe  1,700 tokens   est. $0.0000  devstral-2
+  Total  40,685 tokens   est. $0.0664  acme-unpriced, kimi-for-coding, glm-4.6, devstral-2
 
 This week  2026-11-30
   Claude  1,380 tokens   est. $0.0050
@@ -56,7 +57,8 @@ This week  2026-11-30
   Mux  1,080 tokens   est. $0.0026
   Zed  2,790 tokens   est. $0.0040
   Forge  2,720 tokens   est. $0.0123
-  Total  43,800 tokens   est. $0.0735  acme-unpriced, kimi-for-coding, glm-4.6
+  Mistral Vibe  1,700 tokens   est. $0.0000  devstral-2
+  Total  45,500 tokens   est. $0.0735  acme-unpriced, kimi-for-coding, glm-4.6, devstral-2
 
 This month  2026-12
   Claude  1,380 tokens   est. $0.0050
@@ -84,11 +86,12 @@ This month  2026-12
   Mux  1,080 tokens   est. $0.0026
   Zed  2,790 tokens   est. $0.0040
   Forge  2,720 tokens   est. $0.0123
-  Total  42,825 tokens   est. $0.0729  acme-unpriced, kimi-for-coding, glm-4.6
+  Mistral Vibe  1,700 tokens   est. $0.0000  devstral-2
+  Total  44,525 tokens   est. $0.0729  acme-unpriced, kimi-for-coding, glm-4.6, devstral-2
 
-All included  44,390 tokens   est. $0.2235
+All included  46,090 tokens   est. $0.2235
 
-Unpriced models: acme-unpriced, glm-4.6, kimi-for-coding
+Unpriced models: acme-unpriced, devstral-2, glm-4.6, kimi-for-coding
 Pi: auto and display use the cost stored in the log. Calculate uses the model table when the model is known, otherwise the logged cost.
 DeepSeek Harness cost is an estimate from the 2026-12-01 price table and may differ from your bill. Cache writes are priced as cache misses.
 <HOME>/.pi/agent/sessions/acme/alice.jsonl: Line 3: Torn last line was skipped

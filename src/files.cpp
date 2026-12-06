@@ -45,6 +45,7 @@ namespace {
 
 // Largest log BurnDot holds in memory: a plain log on disk, or a .jsonl.zst log after decompression.
 constexpr std::uintmax_t kMaxLogBytes = 512ull * 1024ull * 1024ull;
+constexpr std::uintmax_t kMaxCompanionBytes = 16ull * 1024ull * 1024ull;
 
 std::string lower_copy(std::string text) {
     for (char& c : text) {
@@ -1666,6 +1667,93 @@ void discover_forge_logs(SourceDiscovery& d) {
     }
 }
 
+// Mistral Vibe keeps its sessions in <VIBE_HOME>/logs/session (VIBE_HOME is ~/.vibe unless set). A Vibe 2 session
+// is a folder with meta.json; a Vibe 3 session is unified/<id>/, and only the checkpoint.json of its latest
+// generation is listed (the parser reads the model from that session's meta.json). Messages, chunks, journals and
+// Vibe's config are never listed. A root is a Vibe home or a session folder (a save_dir set in Vibe's config).
+namespace {
+
+void list_vibe_file(SourceDiscovery& d, const std::filesystem::path& path, const std::string& session_id,
+                    const std::filesystem::path& companion = {}) {
+    std::error_code error;
+    if (std::filesystem::symlink_status(path, error).type() != std::filesystem::file_type::regular) return;
+    LogFile file;
+    file.path = path;
+    file.source = Source::MistralVibe;
+    file.session_id = session_id;
+    add_file_stat(file, path);
+    // The session's meta.json names the model: a change to it must miss the cache, but the usage stays dated
+    // by the checkpoint.
+    if (!companion.empty() &&
+        std::filesystem::symlink_status(companion, error).type() == std::filesystem::file_type::regular) {
+        LogFile side;
+        add_file_stat(side, companion);
+        file.companion = companion;
+        file.size += side.size;
+        file.mtime_ns = std::max(file.mtime_ns, side.mtime_ns);
+    }
+    d.result.files.push_back(std::move(file));
+}
+
+bool generation_name(const std::string& name) {
+    return name.size() == 16 && std::all_of(name.begin(), name.end(), [](char c) { return c >= '0' && c <= '9'; });
+}
+
+void list_vibe_unified(SourceDiscovery& d, const std::filesystem::path& unified) {
+    std::error_code error;
+    const auto options = std::filesystem::directory_options::skip_permission_denied;
+    for (std::filesystem::directory_iterator it(unified, options, error), end; !error && it != end; it.increment(error)) {
+        tick_walk(d.tick);
+        const std::filesystem::path session = it->path();
+        if (!plain_directory(session) || !plain_directory(session / "generations")) continue;
+        std::string latest;
+        std::error_code inner;
+        for (std::filesystem::directory_iterator gen(session / "generations", options, inner), stop;
+             !inner && gen != stop; gen.increment(inner)) {
+            const std::string name = path_to_utf8(gen->path().filename());
+            if (generation_name(name) && name > latest && plain_directory(gen->path())) latest = name;
+        }
+        if (!latest.empty())
+            list_vibe_file(d, session / "generations" / latest / "checkpoint.json",
+                           path_to_utf8(session.filename()), session / "meta.json");
+    }
+}
+
+}  // namespace
+
+void discover_vibe_logs(SourceDiscovery& d) {
+    std::vector<std::filesystem::path> roots = d.options.roots_of(Source::MistralVibe);
+    const std::string& env = d.options.env_of(Source::MistralVibe, 0);
+    if (roots.empty() && !blank_text(env)) {
+        for (const auto& part : split_list(env)) {
+            const std::string trimmed = trim_copy(part);
+            if (!blank_text(trimmed)) roots.push_back(expand_user(trimmed, d.options.home));
+        }
+    }
+    if (roots.empty() && blank_text(env) && !d.options.home.empty()) roots.push_back(d.options.home / ".vibe");
+    const auto options = std::filesystem::directory_options::skip_permission_denied;
+    for (const auto& root : roots) {
+        const int before = static_cast<int>(d.result.files.size());
+        tick_walk(d.tick);
+        const std::filesystem::path sessions =
+            plain_directory(root / "logs" / "session") ? root / "logs" / "session" : root;
+        if (plain_directory(sessions)) {
+            std::error_code error;
+            for (std::filesystem::directory_iterator it(sessions, options, error), end; !error && it != end;
+                 it.increment(error)) {
+                tick_walk(d.tick);
+                const std::filesystem::path folder = it->path();
+                if (!plain_directory(folder)) continue;
+                if (folder.filename() == "unified")
+                    list_vibe_unified(d, folder);
+                else
+                    list_vibe_file(d, folder / "meta.json", path_to_utf8(folder.filename()));
+            }
+        }
+        d.searched(root, before);
+    }
+}
+
 SourceDiscoverFn discover_function(Source source) {
     switch (source) {
         case Source::Claude:
@@ -1718,6 +1806,8 @@ SourceDiscoverFn discover_function(Source source) {
             return discover_zed_logs;
         case Source::Forge:
             return discover_forge_logs;
+        case Source::MistralVibe:
+            return discover_vibe_logs;
     }
     return nullptr;
 }
@@ -2067,7 +2157,19 @@ ParseResult parse_log_file(const LogFile& file, std::uintmax_t offset) {
         }
         bytes = decoded.text;
     }
-    ParseResult parsed = source_spec(file.source).parse(bytes, file, shown);
+    // A side file that cannot be read leaves companion_text empty; the parser then does without it.
+    LogFile with_side;
+    const LogFile* parsed_file = &file;
+    if (!file.companion.empty()) {
+        with_side = file;
+        std::string side_error;
+        bool side_rejected = false;
+        with_side.companion_text = read_file_bytes(file.companion, 0, side_rejected, side_error);
+        if (!side_error.empty() || with_side.companion_text.size() > kMaxCompanionBytes)
+            with_side.companion_text.clear();
+        parsed_file = &with_side;
+    }
+    ParseResult parsed = source_spec(file.source).parse(bytes, *parsed_file, shown);
     if (!result.warnings.empty()) {
         parsed.warnings.insert(parsed.warnings.begin(), result.warnings.begin(), result.warnings.end());
     }

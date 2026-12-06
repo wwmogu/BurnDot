@@ -26,6 +26,7 @@ struct DiscoverOptions {
     // Mux: comma-separated like those; XUM_ROOT (env0) wins, then MUX_ROOT (env1).
     // Zed: comma-separated like those; the data dir (env0) wins, then the XDG data home (env1) plus "/zed".
     // Forge: comma-separated like those (env0).
+    // Mistral Vibe: comma-separated like those (env0).
     std::string env[kSourceCount][3];
     // Windows' roaming application data folder, or empty. read_source_env fills it. Cline, Goose and Devin
     // look for their Windows default folders under it when their own variable is unset.
@@ -65,6 +66,11 @@ struct LogFile {
     std::uintmax_t size = 0;
     std::int64_t mtime_ns = 0;
     std::int64_t mtime_unix_ms = 0;
+    // A small side file the parser also needs (Mistral Vibe 3: the session's meta.json, for the model). Discovery
+    // folds its size and mtime into size and mtime_ns, so the cache sees it change, but not into mtime_unix_ms;
+    // parse_log_file reads it, the same way it reads the log, into companion_text. Empty when there is none.
+    std::filesystem::path companion;
+    std::string companion_text;
 };
 
 struct SearchedDir {
@@ -136,5 +142,6 @@ void discover_devin_logs(SourceDiscovery& discovery);
 void discover_mux_logs(SourceDiscovery& discovery);
 void discover_zed_logs(SourceDiscovery& discovery);
 void discover_forge_logs(SourceDiscovery& discovery);
+void discover_vibe_logs(SourceDiscovery& discovery);
 
 }  // namespace burndot

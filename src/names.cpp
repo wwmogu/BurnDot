@@ -156,6 +156,12 @@ const SourceSpec kSources[] = {
      nullptr,
      [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_forge(std::move(records)); },
      false, false, SqliteTable{nullptr, {}, "", nullptr, read_forge_database}},
+    {Source::MistralVibe, "vibe", "vibe", 33554432, SourceCost::Table, "VIBE_HOME", "", "",
+     [](std::string_view text, const LogFile& file, std::string path) {
+         return parse_vibe_session(text, file, std::move(path));
+     },
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_vibe(std::move(records)); }, false,
+     false},
 };
 
 std::span<const SourceSpec> source_registry() { return kSources; }
