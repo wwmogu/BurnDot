@@ -27,6 +27,8 @@ struct HiddenRunOptions {
     unsigned timeout_ms = 30000;
     // Extra variables, each NAME=value, set over the current environment.
     std::vector<std::wstring> environment;
+    // The working folder; empty keeps BurnDot's own.
+    std::wstring directory;
     // Optional: called with stdout so far; true ends the run as complete.
     std::function<bool(std::string_view)> done;
     // Optional: true ends the run (the app is quitting).

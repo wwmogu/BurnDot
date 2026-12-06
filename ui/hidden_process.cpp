@@ -143,7 +143,8 @@ HiddenRun run_hidden(const HiddenRunOptions& options) {
     if (!CreateProcessW(application.c_str(), command.data(), nullptr, nullptr, TRUE,
                         CREATE_NO_WINDOW | CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT |
                             EXTENDED_STARTUPINFO_PRESENT,
-                        environment.data(), nullptr, &startup.StartupInfo, &process))
+                        environment.data(), options.directory.empty() ? nullptr : options.directory.c_str(),
+                        &startup.StartupInfo, &process))
         return result;
     Handle process_handle(process.hProcess), thread_handle(process.hThread);
     if (!AssignProcessToJobObject(job.h, process.hProcess)) {

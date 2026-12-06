@@ -302,6 +302,7 @@ void activate_panel(HWND hwnd, int hit) {
     if (hit == 2) {
         probe_agy(true);
         probe_codex(true);
+        probe_claude(true);
         start_refresh();
     }
     else if (hit == 3)

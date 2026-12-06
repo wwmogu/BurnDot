@@ -60,6 +60,7 @@ constexpr UINT kMsgLoaded = WM_APP + 1;
 constexpr UINT kMsgTray = WM_APP + 2;
 constexpr UINT kMsgAgyDone = WM_APP + 3;
 constexpr UINT kMsgCodexDone = WM_APP + 4;
+constexpr UINT kMsgClaudeDone = WM_APP + 5;
 constexpr int kBallDip = ui::theme::ball_dip;
 constexpr int kPanelW = 400;
 constexpr int kPanelH = 660;
@@ -290,6 +291,13 @@ bool handle_codex_message(UINT message, WPARAM wparam);
 void codex_setting_changed(bool on);
 void stop_codex_probe();
 std::wstring codex_status_text();
+
+// claude_probe.cpp: Claude's weekly limit from the user's own Claude Code (get_usage, #322), the same way.
+void probe_claude(bool manual);
+bool handle_claude_message(UINT message, WPARAM wparam);
+void claude_setting_changed(bool on);
+void stop_claude_probe();
+std::wstring claude_status_text();
 
 // app_dialogs.cpp
 void layout_dialog(ScrollDialog& dialog);

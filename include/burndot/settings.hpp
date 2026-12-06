@@ -70,6 +70,9 @@ struct Settings {
     // Ask the official `codex app-server` for Codex's weekly limit (#235). Off unless the user turns it on:
     // it starts Codex, which goes online with its own login. Saved as "codexQuota".
     bool codex_quota = false;
+    // Ask the user's own Claude Code (get_usage) for Claude's weekly limit (#322). Off unless the user turns it
+    // on: it starts Claude Code, which goes online with its own login. Saved as "claudeQuota".
+    bool claude_quota = false;
 };
 
 // Whether going from `before` to `after` changes what a scan reads or reports (the sources turned on, cost
