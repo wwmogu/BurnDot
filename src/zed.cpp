@@ -5,11 +5,12 @@
 //   {"input_tokens":1200,"output_tokens":300,"cache_creation_input_tokens":200,"cache_read_input_tokens":4000}
 // with zero counts left out, and model names the thread's model, {"provider":"anthropic","model":"..."}. Input
 // excludes both cache counts, for every provider. A sub-agent is a thread of its own with its own totals.
-// Zed keeps no time per request, so a thread's whole usage is dated when it was last updated. The data has to be
-// decompressed and parsed whole, but only those two fields are read; messages are never kept. The database is
-// opened read-only.
+// Zed keeps no time per request, so a thread's totals are dated when it was last updated; load_usage then splits
+// them by what earlier scans saw (ScanDating::AtRowTime, date_by_scans). The data has to be decompressed and parsed
+// whole, but only those two fields are read; messages are never kept. The database is opened read-only.
 #include "burndot/parse.hpp"
 #include "burndot/record.hpp"
+#include "burndot/scan.hpp"
 #include "burndot/source.hpp"
 #include "burndot/sqlite_value.hpp"
 #include "burndot/time.hpp"
@@ -149,32 +150,19 @@ ParseResult read_zed_database(SqliteSource& db, const LogFile& file, std::string
     if (tally.bad_data > 0)
         result.warnings.push_back(
             {path, std::to_string(tally.bad_data) + " thread(s) could not be decoded, skipped", WarningKind::Skipped});
+    // The file each row came from tells copies of one database apart (keep_one_copy).
+    for (auto& record : result.records) record.source_path = path;
     return result;
 }
 
-// A thread is one row, but the same database can be reached from two roots (a data folder given twice, or
-// through the variable and the default). The copy updated last wins, then the one with more tokens.
+// The same database can be reached from two roots (a data folder given twice, or through the variable and the
+// default). A thread can be several rows, its totals and the growth later reads found (date_by_scans), so the
+// rows of one copy are kept: the copy updated last, then the one with more tokens.
 std::vector<UsageRecord> dedup_zed(std::vector<UsageRecord> records) {
-    std::unordered_map<std::string, std::size_t> index;
-    std::vector<UsageRecord> kept;
-    kept.reserve(records.size());
-    for (auto& record : records) {
-        if (record.source != Source::Zed || record.dedup_key.empty()) {
-            kept.push_back(std::move(record));
-            continue;
-        }
-        auto found = index.find(record.dedup_key);
-        if (found == index.end()) {
-            index.emplace(record.dedup_key, kept.size());
-            kept.push_back(std::move(record));
-            continue;
-        }
-        UsageRecord& prior = kept[found->second];
-        if (record.timestamp_ms > prior.timestamp_ms ||
-            (record.timestamp_ms == prior.timestamp_ms && billable(record).value_or(0) > billable(prior).value_or(0)))
-            prior = std::move(record);
-    }
-    return kept;
+    return keep_one_copy(std::move(records), Source::Zed, [](const CopyTotals& candidate, const CopyTotals& kept) {
+        return candidate.latest_ms > kept.latest_ms ||
+               (candidate.latest_ms == kept.latest_ms && candidate.tokens > kept.tokens);
+    });
 }
 
 }  // namespace burndot

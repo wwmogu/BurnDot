@@ -6,12 +6,14 @@
 //   also cache_read_tokens and cache_write_tokens, plain and accumulated_*.
 // The accumulated counts are read when present, the plain ones otherwise, each with its own cache counts.
 // Goose's input_tokens is the whole prompt, cache reads and writes included, so the cache counts are taken
-// out of input. Older databases have no cache counts: their input is priced as fresh input. A total above
-// input + output is counted as unexplained tokens (in the total, not priced). A whole session is one row,
-// dated when it started. The project is the last part of the working folder. Messages, names, recipes and
-// anything else in the database are never read.
+// out of input. Older databases have no cache counts: their input is priced as fresh input. A total above input +
+// output is counted as unexplained tokens (in the total, not priced). A whole session is one row, dated when it
+// started; load_usage dates what a later scan finds added when the database last changed (ScanDating::AtFileTime,
+// date_by_scans). The project is the last part of the working folder. Messages, names, recipes and anything else in the
+// database are never read.
 #include "burndot/parse.hpp"
 #include "burndot/record.hpp"
+#include "burndot/scan.hpp"
 #include "burndot/source.hpp"
 #include "burndot/sqlite_value.hpp"
 #include "burndot/time.hpp"
@@ -157,32 +159,18 @@ ParseResult parse_goose_sessions(const std::vector<std::vector<SqliteValue>>& ro
         result.warnings.push_back(
             {path, std::to_string(over_input) + " session(s) log more cached tokens than input; counted as reported",
              WarningKind::Info});
+    // The file each row came from tells copies of one database apart (keep_one_copy).
+    for (auto& record : result.records) record.source_path = path;
     return result;
 }
 
-// The same sessions.db can be reached through two configured roots. Each session counts once; the copy
-// with more tokens wins, since its totals were read later.
+// The same sessions.db can be reached through two configured roots. Each session counts once; the copy with more
+// tokens wins, since its totals were read later. A session can be several rows (date_by_scans), so all the rows
+// of that copy are kept.
 std::vector<UsageRecord> dedup_goose(std::vector<UsageRecord> records) {
-    std::unordered_map<std::string, std::size_t> index;
-    std::vector<UsageRecord> kept;
-    kept.reserve(records.size());
-    for (auto& record : records) {
-        if (record.source != Source::Goose || record.dedup_key.empty()) {
-            kept.push_back(std::move(record));
-            continue;
-        }
-        auto found = index.find(record.dedup_key);
-        if (found == index.end()) {
-            index.emplace(record.dedup_key, kept.size());
-            kept.push_back(std::move(record));
-            continue;
-        }
-        UsageRecord& prior = kept[found->second];
-        const std::int64_t mine = billable(record).value_or(0) + record.unexplained_tokens;
-        const std::int64_t theirs = billable(prior).value_or(0) + prior.unexplained_tokens;
-        if (mine > theirs) prior = std::move(record);
-    }
-    return kept;
+    return keep_one_copy(std::move(records), Source::Goose, [](const CopyTotals& candidate, const CopyTotals& kept) {
+        return candidate.tokens > kept.tokens;
+    });
 }
 
 }  // namespace burndot

@@ -116,7 +116,8 @@ const SourceSpec kSources[] = {
      SqliteTable{"sessions", goose_columns(), "",
                  [](const std::vector<std::vector<SqliteValue>>& rows, const LogFile& file, std::string path) {
                      return parse_goose_sessions(rows, std::move(path), file.mtime_unix_ms);
-                 }}},
+                 }},
+     ScanDating::AtFileTime},
     {Source::OpenCode, "opencode", "opencode", 65536, SourceCost::Logged, "OPENCODE_DATA_DIR", "XDG_DATA_HOME", "",
      nullptr,
      [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_opencode(std::move(records)); }, false,
@@ -151,11 +152,11 @@ const SourceSpec kSources[] = {
     {Source::Zed, "zed", "zed", 8388608, SourceCost::Table, "ZED_DATA_DIR", "XDG_DATA_HOME", "",
      nullptr,
      [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_zed(std::move(records)); }, false,
-     false, SqliteTable{nullptr, {}, "", nullptr, read_zed_database}},
+     false, SqliteTable{nullptr, {}, "", nullptr, read_zed_database}, ScanDating::AtRowTime},
     {Source::Forge, "forge", "forge", 16777216, SourceCost::Logged, "FORGE_CONFIG", "", "",
      nullptr,
      [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_forge(std::move(records)); },
-     false, false, SqliteTable{nullptr, {}, "", nullptr, read_forge_database}},
+     false, false, SqliteTable{nullptr, {}, "", nullptr, read_forge_database}, ScanDating::AtRowTime},
     {Source::MistralVibe, "vibe", "vibe", 33554432, SourceCost::Table, "VIBE_HOME", "", "",
      [](std::string_view text, const LogFile& file, std::string path) {
          return parse_vibe_session(text, file, std::move(path));
