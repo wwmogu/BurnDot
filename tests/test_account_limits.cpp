@@ -11,8 +11,11 @@
 
 #include "fixture_files.hpp"
 
+#include <atomic>
 #include <filesystem>
 #include <string>
+#include <thread>
+#include <vector>
 
 namespace {
 
@@ -108,6 +111,57 @@ TEST(save_weekly_limit_rewrites_a_changed_or_stale_value) {
     CHECK(burndot::save_weekly_limit(root, burndot::Source::Claude, later, error));
     CHECK_NEAR(burndot::read_account_limits(root).weekly[claude]->used_percent, 25, 1e-9);
     CHECK_EQ(burndot::read_account_limits(root).weekly[claude]->observed_ms, kNow + burndot::kLimitRefreshMs + 60000);
+    std::filesystem::remove_all(root);
+}
+
+TEST(save_weekly_limit_from_concurrent_writers_keeps_every_source) {
+    // #328: writers for different sources at the same time (status lines, the window's probes) each read,
+    // change their own source and write the whole file. Without the lock a later write drops another
+    // source's new value; with it every round ends with all four values.
+    const auto root = std::filesystem::temp_directory_path() / "burndot-account-concurrent";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root);
+    const burndot::Source sources[] = {burndot::Source::Claude, burndot::Source::Codex, burndot::Source::Antigravity,
+                                       burndot::Source::Grok};
+    constexpr int kRounds = 20;
+    int lost = 0;
+    int failed_writes = 0;
+    for (int round = 1; round <= kRounds; ++round) {
+        std::atomic<int> ready{0};
+        std::atomic<int> failed{0};
+        std::vector<std::thread> writers;
+        for (const auto source : sources) {
+            writers.emplace_back([&, source] {
+                burndot::LimitSnapshot limit;
+                limit.observed_ms = kNow + round;
+                limit.used_percent = round;
+                limit.resets_at_ms = kNow + 86400000LL;
+                ready.fetch_add(1);
+                while (ready.load() < 4) std::this_thread::yield();
+                std::string error;
+                if (!burndot::save_weekly_limit(root, source, limit, error)) failed.fetch_add(1);
+            });
+        }
+        for (auto& writer : writers) writer.join();
+        failed_writes += failed.load();
+        const auto saved = burndot::read_account_limits(root);
+        for (const auto source : sources) {
+            const auto& slot = saved.weekly[burndot::source_index(source)];
+            if (!slot || slot->used_percent != round) ++lost;
+        }
+    }
+    CHECK_EQ(failed_writes, 0);
+    CHECK_EQ(lost, 0);
+    std::filesystem::remove_all(root);
+}
+
+TEST(read_account_limits_creates_no_lock_file_without_limits) {
+    // A data folder that never had a limit stays as it was: reading does not create the lock file.
+    const auto root = std::filesystem::temp_directory_path() / "burndot-account-nolock";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root);
+    CHECK(!burndot::read_account_limits(root).weekly[claude].has_value());
+    CHECK(std::filesystem::is_empty(root));
     std::filesystem::remove_all(root);
 }
 

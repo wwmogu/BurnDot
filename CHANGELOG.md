@@ -16,6 +16,7 @@ Added:
 Fixed:
 
 - Two programs saving the same BurnDot file at once (for example the weekly limits, written by every Claude Code status line and by the window) no longer clash over one temporary file, which on Windows could print "Could not create the temporary file" (#237).
+- Weekly limits saved at the same moment by different tools (a Claude Code status line and the window's Codex or Antigravity check) no longer drop each other: they take turns through an empty `account-limits.json.lock` file in the data folder. On Windows, saving no longer fails while the window is reading the limits (#328).
 
 ## 0.7.0 - 2026-12-06
 

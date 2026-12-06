@@ -19,6 +19,7 @@
 #include <initializer_list>
 #include <sstream>
 #include <system_error>
+#include <thread>
 
 #include <stdio.h>
 
@@ -37,6 +38,7 @@
 #else
 #include <dirent.h>
 #include <fcntl.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -2260,6 +2262,39 @@ bool write_file_atomic(const std::filesystem::path& file, std::string_view data,
     ::unlink(legacy_temp.c_str());
 #endif
     return true;
+}
+
+bool with_file_lock(const std::filesystem::path& lock_file, const std::function<bool()>& body) {
+    // Try without blocking and retry, so a holder that hangs delays a writer by at most kWait instead
+    // of forever. The lock is an OS file lock, not the file's existence: it ends with its handle.
+    constexpr auto kWait = std::chrono::seconds(2);
+    constexpr auto kRetry = std::chrono::milliseconds(5);
+    const auto deadline = std::chrono::steady_clock::now() + kWait;
+#if defined(_WIN32)
+    HANDLE handle = CreateFileW(win_api_path(lock_file).c_str(), GENERIC_READ | GENERIC_WRITE,
+                                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_ALWAYS,
+                                FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) return body();
+    OVERLAPPED range{};
+    bool locked = false;
+    while (!(locked = LockFileEx(handle, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &range) != 0) &&
+           std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(kRetry);
+    const bool result = body();
+    if (locked) UnlockFileEx(handle, 0, 1, 0, &range);
+    CloseHandle(handle);
+    return result;
+#else
+    const int fd = ::open(lock_file.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0666);
+    if (fd < 0) return body();
+    // flock, not fcntl locks: an flock belongs to this open file, so two threads of one process that
+    // each open the lock file also take turns.
+    while (::flock(fd, LOCK_EX | LOCK_NB) != 0 && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(kRetry);
+    const bool result = body();
+    ::close(fd);  // closing the last descriptor releases the lock
+    return result;
+#endif
 }
 
 }  // namespace burndot
