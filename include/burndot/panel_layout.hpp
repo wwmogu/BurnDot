@@ -23,15 +23,15 @@ enum class PanelHit : int {
     RangeWeek = 11,
     RangeMonth = 12,
     RangeMore = 16,
-    RowBase = 20,   // RowBase + the source's index in PanelModel::rows
     Details = 30,
     NoticeBase = 31,
     ShowFolders = 33,
     Inactive = 34,  // the "Inactive (N)" row; shows or hides the inactive sources
-    BarBase = 40
+    BarBase = 40,   // BarBase + the bar's index; the chart has 14 bars
+    RowBase = 100,  // RowBase + the source's index in PanelModel::rows, up to kMaxSourceCount rows
 };
-static_assert(static_cast<int>(PanelHit::RowBase) + kSourceCount <= static_cast<int>(PanelHit::Details),
-              "row ids must not reach the next hit id");
+static_assert(static_cast<int>(PanelHit::BarBase) + 60 <= static_cast<int>(PanelHit::RowBase),
+              "bar ids must not reach the row ids");
 
 struct DipRect {
     int x = 0;

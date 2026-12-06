@@ -134,7 +134,7 @@ ui::AccessItem describe_control(int id) {
     }
     const int row = id - static_cast<int>(burndot::PanelHit::RowBase);
     if (row >= 0 && static_cast<std::size_t>(row) < g.panel_model.rows.size() &&
-        id < static_cast<int>(burndot::PanelHit::Details)) {
+        id < static_cast<int>(burndot::PanelHit::RowBase) + burndot::kMaxSourceCount) {
         const auto& model_row = g.panel_model.rows[static_cast<std::size_t>(row)];
         item.name = trw(model_row.label_key);
         if (model_row.show_numbers) {
@@ -319,8 +319,8 @@ void activate_panel(HWND hwnd, int hit) {
     } else if (hit == static_cast<int>(Hit::Inactive)) {
         g.inactive_open = !g.inactive_open;
         place_panel_window();
-    } else if (hit >= 20 && hit < 20 + burndot::kSourceCount) {
-        const int row = hit - 19;
+    } else if (hit >= static_cast<int>(Hit::RowBase) && hit < static_cast<int>(Hit::RowBase) + burndot::kSourceCount) {
+        const int row = hit - static_cast<int>(Hit::RowBase) + 1;
         g.expanded = g.expanded == row ? 0 : row;
         place_panel_window();
     } else if (hit == 30 || hit == 31 || hit == 32 || hit == 33) {

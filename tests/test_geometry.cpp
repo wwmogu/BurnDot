@@ -15,6 +15,11 @@
 #include <string>
 #include <vector>
 
+namespace {
+// The card's first source row id.
+constexpr int kRow = static_cast<int>(burndot::PanelHit::RowBase);
+}  // namespace
+
 TEST(clamp_keeps_a_dialog_inside_the_work_area) {
     const burndot::WorkArea work{0, 40, 1280, 800};
     const auto centered = burndot::center_in_work(work, 460, 390);
@@ -256,7 +261,7 @@ TEST(the_panel_layout_fits_and_does_not_overlap) {
         row.tokens = 1000 * (i + 1);
         model.rows.push_back(row);
     }
-    const int expected[] = {2, 3, 4, 10, 11, 12, 16, 20, 21, 22, 23, 24, 25, 30};
+    const int expected[] = {2, 3, 4, 10, 11, 12, 16, kRow, kRow + 1, kRow + 2, kRow + 3, kRow + 4, kRow + 5, 30};
     for (int avail = 420; avail <= 700; avail += 20) {
         for (int expanded : {-1, 0, 4}) {
             const auto layout = burndot::layout_panel(model, expanded, avail);
@@ -341,21 +346,21 @@ TEST(inactive_sources_fold_into_one_row_that_opens) {
     CHECK_EQ(closed.inactive_count, 3);
     CHECK(!closed.inactive_open);
     CHECK_EQ(closed.row_order.size(), 3u);
-    CHECK_EQ(closed.row_order[0], 20);
-    CHECK_EQ(closed.row_order[1], 23);
+    CHECK_EQ(closed.row_order[0], kRow);
+    CHECK_EQ(closed.row_order[1], kRow + 3);
     CHECK_EQ(closed.row_order[2], inactive);
     CHECK_EQ(closed.rows[1].h, 0);
     CHECK_EQ(closed.rows[2].h, 0);
     CHECK_EQ(closed.rows[4].h, 0);
     CHECK_EQ(closed.inactive.h, closed.row_height);
     CHECK_EQ(closed.inactive.y, closed.rows[3].bottom());
-    CHECK(focus_index(closed, 22) < 0);
-    CHECK(focus_index(closed, 23) < focus_index(closed, inactive));
+    CHECK(focus_index(closed, kRow + 2) < 0);
+    CHECK(focus_index(closed, kRow + 3) < focus_index(closed, inactive));
     CHECK(focus_index(closed, inactive) < focus_index(closed, static_cast<int>(burndot::PanelHit::Details)));
 
     const auto open = burndot::layout_panel(model, -1, 900, true);
     CHECK(open.inactive_open);
-    const std::vector<int> order{20, 23, inactive, 21, 22, 24};
+    const std::vector<int> order{kRow, kRow + 3, inactive, kRow + 1, kRow + 2, kRow + 4};
     CHECK(open.row_order == order);
     CHECK_EQ(open.rows[1].y, open.inactive.bottom());
     CHECK_EQ(open.rows[4].y, open.rows[2].bottom());
@@ -402,13 +407,13 @@ TEST(scrolling_rows_include_the_inactive_row_in_order) {
     for (const int id : layout.row_order) {
         const auto& rect = id == static_cast<int>(burndot::PanelHit::Inactive)
                                ? layout.inactive
-                               : layout.rows[static_cast<std::size_t>(id - 20)];
+                               : layout.rows[static_cast<std::size_t>(id - kRow)];
         CHECK_EQ(rect.y, y);
         y = rect.bottom();
     }
     CHECK_EQ(y, layout.row_content_height);
     for (const auto& box : layout.focus) {
-        CHECK(box.id < 20 || box.id >= 30);
+        CHECK(box.id < kRow || box.id >= kRow + burndot::kSourceCount);
         CHECK(box.id != static_cast<int>(burndot::PanelHit::Inactive));
     }
 }
@@ -523,7 +528,9 @@ TEST(hover_and_focus_rings_of_neighbours_never_overlap) {
             layout.periods.x);
         // Rows: the ring clears the colour dot at the row's left edge by kRingAir.
         for (const auto& box : layout.focus) {
-            if (box.id < static_cast<int>(PanelHit::RowBase) || box.id >= static_cast<int>(PanelHit::Details)) continue;
+            if (box.id < static_cast<int>(PanelHit::RowBase) ||
+                box.id >= static_cast<int>(PanelHit::RowBase) + burndot::kSourceCount)
+                continue;
             CHECK_EQ(burndot::control_ring(layout, box.id, box.rect).x + burndot::kRingAir, box.rect.x);
         }
     }

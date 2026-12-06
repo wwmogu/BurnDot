@@ -14,6 +14,10 @@ namespace burndot {
 enum class Source { Claude = 0, Codex = 1, Grok = 2, Pi = 3, Dsh = 4, Antigravity = 5 };
 inline constexpr int kSourceCount = 6;
 inline constexpr int kAllSourceMask = (1 << kSourceCount) - 1;
+// settings.json keeps the sources on the ball as bits of one int, and the window's control ids leave room
+// for this many sources.
+inline constexpr int kMaxSourceCount = 31;
+static_assert(kSourceCount <= kMaxSourceCount, "the ballSources mask and the control ids hold 31 sources");
 
 // Logged: auto and display use a cost recorded in the log. Table: the price snapshot.
 // DeepSeek: the dated peak/off-peak table, never a cost from the log.
