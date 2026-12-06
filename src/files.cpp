@@ -10,6 +10,7 @@
 #include "zstd.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cerrno>
@@ -2184,9 +2185,22 @@ ParseResult parse_log_file(const LogFile& file, std::uintmax_t offset) {
 
 bool write_file_atomic(const std::filesystem::path& file, std::string_view data, std::string& error) {
     // Write a sibling temp file, flush it to disk, then rename it over the target. A crash or power
-    // loss leaves either the old file or the new one, never a truncated mix.
+    // loss leaves either the old file or the new one, never a truncated mix. Several writers can
+    // replace the same file at once (each Claude Code session's status line and the window all write
+    // account-limits.json), so each write gets its own temp name: process id plus a per-process
+    // counter. Writers then never share a temp file, and the last rename wins with a whole file.
+    static std::atomic<std::uint64_t> temp_counter{0};
+#if defined(_WIN32)
+    const unsigned long process_id = GetCurrentProcessId();
+#else
+    const unsigned long process_id = static_cast<unsigned long>(::getpid());
+#endif
     std::filesystem::path temp = file;
-    temp += ".tmp";
+    temp += "." + std::to_string(process_id) + "." + std::to_string(temp_counter.fetch_add(1)) + ".tmp";
+    // Versions before #237 always used file + ".tmp"; a crash could leave one behind. Remove it after a
+    // successful write so the data folder does not keep it forever.
+    std::filesystem::path legacy_temp = file;
+    legacy_temp += ".tmp";
 #if defined(_WIN32)
     const std::wstring temp_api = win_api_path(temp);
     HANDLE handle =
@@ -2216,6 +2230,7 @@ bool write_file_atomic(const std::filesystem::path& file, std::string_view data,
         error = "Could not replace the file";
         return false;
     }
+    DeleteFileW(win_api_path(legacy_temp).c_str());
 #else
     const int fd = ::open(temp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
     if (fd < 0) {
@@ -2242,6 +2257,7 @@ bool write_file_atomic(const std::filesystem::path& file, std::string_view data,
         error = "Could not replace the file";
         return false;
     }
+    ::unlink(legacy_temp.c_str());
 #endif
     return true;
 }
