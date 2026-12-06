@@ -136,6 +136,16 @@ std::int64_t filetime_unix_ns(const FILETIME& stamp) {
 }
 #endif
 
+// Qwen Code names a chat <session id>.jsonl, the id 32 to 36 hex digits and dashes. Its other files in
+// chats/ (a session's .ledger.jsonl, .runtime.json) are not chats.
+bool qwen_chat_name(const std::string& lower) {
+    if (!ends_with(lower, ".jsonl")) return false;
+    const std::size_t stem = lower.size() - 6;
+    if (stem < 32 || stem > 36) return false;
+    return std::all_of(lower.begin(), lower.begin() + static_cast<std::ptrdiff_t>(stem),
+                       [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || c == '-'; });
+}
+
 bool wanted_log(Source source, const std::string& filename) {
     const std::string lower = lower_copy(filename);
     const bool zst = ends_with(lower, ".jsonl.zst");
@@ -143,6 +153,7 @@ bool wanted_log(Source source, const std::string& filename) {
     if (source == Source::Grok) return lower == "updates.jsonl";
     if (source == Source::Gemini) return ends_with(lower, ".jsonl") || ends_with(lower, ".json");
     if (source == Source::Copilot) return lower == "events.jsonl";
+    if (source == Source::Qwen) return qwen_chat_name(lower);
     if (source == Source::Codex) return jsonl;
     return ends_with(lower, ".jsonl") && !zst;
 }
@@ -187,6 +198,7 @@ int consider_file(const std::filesystem::path& path, Source source, std::uintmax
     if (source == Source::Claude) file.project = project;
     if (source == Source::Grok || source == Source::Copilot)
         file.session_id = path_to_utf8(path.parent_path().filename());
+    if (source == Source::Qwen) file.session_id = path_to_utf8(path.stem());
     out.push_back(std::move(file));
     return 0;
 }
@@ -975,6 +987,64 @@ void discover_copilot_logs(SourceDiscovery& d) {
     }
 }
 
+// Qwen Code keeps each project's chats in <root>/projects/<project>/chats/, archived ones in chats/archive/.
+// Only chat files there are listed: not the project's other files, nor settings or sign-in files in the
+// Qwen home.
+void discover_qwen_logs(SourceDiscovery& d) {
+    std::vector<std::filesystem::path> roots = d.options.roots_of(Source::Qwen);
+    // The runtime dir holds the chats when set; otherwise the Qwen home does.
+    std::string env;
+    for (int i = 0; i < 2 && blank_text(env); ++i) env = d.options.env_of(Source::Qwen, i);
+    if (roots.empty() && !blank_text(env)) {
+        for (const auto& part : split_list(env)) {
+            const std::string trimmed = trim_copy(part);
+            if (!blank_text(trimmed)) roots.push_back(expand_user(trimmed, d.options.home));
+        }
+    }
+    if (roots.empty() && !d.options.home.empty() && blank_text(env)) roots.push_back(d.options.home / ".qwen");
+    const int slot = static_cast<int>(Source::Qwen);
+    const auto walk_chats = [&](const std::filesystem::path& chats, const std::string& project) {
+        const std::size_t first = d.result.files.size();
+        d.result.not_opened[slot] += walk_files(chats, Source::Qwen, d.result.files, d.result.warnings, d.tick);
+        // Only chats/<id>.jsonl and chats/archive/<id>.jsonl.
+        const auto stray = std::remove_if(d.result.files.begin() + static_cast<std::ptrdiff_t>(first),
+                                          d.result.files.end(), [&](const LogFile& file) {
+                                              const auto folder = file.path.parent_path();
+                                              return folder != chats &&
+                                                     !(folder.parent_path() == chats && folder.filename() == "archive");
+                                          });
+        d.result.files.erase(stray, d.result.files.end());
+        for (std::size_t i = first; i < d.result.files.size(); ++i) d.result.files[i].project = project;
+    };
+    for (const auto& root : roots) {
+        const int before = static_cast<int>(d.result.files.size());
+        // A root is the Qwen home, its projects folder, or a single project folder.
+        if (plain_directory(root / "chats")) {
+            walk_chats(root / "chats", path_to_utf8(root.filename()));
+        } else {
+            const auto projects = plain_directory(root / "projects") ? root / "projects" : root;
+            if (plain_directory(projects)) {
+                std::error_code error;
+                const auto options = std::filesystem::directory_options::skip_permission_denied;
+                for (std::filesystem::directory_iterator it(projects, options, error), end; it != end;
+                     it.increment(error)) {
+                    tick_walk(d.tick);
+                    if (error) {
+                        d.result.warnings.push_back(
+                            {path_to_utf8(projects), "Could not list a Qwen Code folder", WarningKind::Info});
+                        error.clear();
+                        continue;
+                    }
+                    const auto chats = it->path() / "chats";
+                    if (!plain_directory(it->path()) || !plain_directory(chats)) continue;
+                    walk_chats(chats, path_to_utf8(it->path().filename()));
+                }
+            }
+        }
+        d.searched(root, before);
+    }
+}
+
 SourceDiscoverFn discover_function(Source source) {
     switch (source) {
         case Source::Claude:
@@ -993,6 +1063,8 @@ SourceDiscoverFn discover_function(Source source) {
             return discover_gemini_logs;
         case Source::Copilot:
             return discover_copilot_logs;
+        case Source::Qwen:
+            return discover_qwen_logs;
     }
     return nullptr;
 }

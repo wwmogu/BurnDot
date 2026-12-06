@@ -143,6 +143,7 @@ short form, no names.
 | `source.antigravity` | Google Antigravity | `#A9C46C` | `#56702A` |
 | `source.gemini` | Gemini CLI | `#8FA8F0` | `#3D5BB5` |
 | `source.copilot` | Copilot CLI | `#C98AE6` | `#8B3DAE` |
+| `source.qwen` | Qwen Code | `#D9D26A` | `#6B6510` |
 
 The source colours are written inside a `source` object: `"source": { "claude": "#DB9875" }`.
 

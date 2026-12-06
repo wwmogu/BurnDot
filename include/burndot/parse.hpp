@@ -42,6 +42,10 @@ ParseResult parse_gemini_chat(std::string_view text, std::string project, std::s
 // One Copilot CLI session's events.jsonl. session_id is the session folder's name.
 ParseResult parse_copilot_events(std::string_view text, std::string session_id, std::string path,
                                  std::int64_t fallback_ms);
+// One Qwen Code chat. project is the chat's project folder; session_id (the file name) is used when a record
+// has none.
+ParseResult parse_qwen_chat(std::string_view text, std::string project, std::string session_id, std::string path,
+                            std::int64_t fallback_ms);
 std::vector<UsageRecord> dedup_pi(std::vector<UsageRecord> records);
 // Same dedup key: keep the copy with more billable tokens, then more output tokens.
 std::vector<UsageRecord> dedup_dsh(std::vector<UsageRecord> records);
@@ -51,6 +55,8 @@ std::vector<UsageRecord> dedup_antigravity(std::vector<UsageRecord> records);
 std::vector<UsageRecord> dedup_gemini(std::vector<UsageRecord> records);
 // Key: a receipt's accounting id (source session + sequence), or session + event (+ model), across files.
 std::vector<UsageRecord> dedup_copilot(std::vector<UsageRecord> records);
+// Key: the record's uuid (a branched chat's copy keeps it), across files. Keeps the copy with more tokens.
+std::vector<UsageRecord> dedup_qwen(std::vector<UsageRecord> records);
 
 struct ZstdResult {
     std::string text;

@@ -33,6 +33,7 @@ body:
         - Antigravity
         - Gemini CLI
         - Copilot CLI
+        - Qwen Code
         - Not source specific
   - type: textarea
     id: what
