@@ -24,7 +24,8 @@ Today  2026-12-02
   ZCode  960 tokens   est. $0.0000  glm-4.6
   OpenClaw  550 tokens   est. $0.0020
   oh-my-pi  0 tokens   est. $0.0000
-  Total  31,345 tokens   est. $0.0453  acme-unpriced, kimi-for-coding, glm-4.6
+  Devin  1,050 tokens   est. $0.0022
+  Total  32,395 tokens   est. $0.0475  acme-unpriced, kimi-for-coding, glm-4.6
 
 This week  2026-11-30
   Claude  1,380 tokens   est. $0.0050
@@ -48,7 +49,8 @@ This week  2026-11-30
   ZCode  960 tokens   est. $0.0000  glm-4.6
   OpenClaw  550 tokens   est. $0.0020
   oh-my-pi  890 tokens   est. $0.0042
-  Total  36,160 tokens   est. $0.0524  acme-unpriced, kimi-for-coding, glm-4.6
+  Devin  1,050 tokens   est. $0.0022
+  Total  37,210 tokens   est. $0.0546  acme-unpriced, kimi-for-coding, glm-4.6
 
 This month  2026-12
   Claude  1,380 tokens   est. $0.0050
@@ -72,9 +74,10 @@ This month  2026-12
   ZCode  960 tokens   est. $0.0000  glm-4.6
   OpenClaw  550 tokens   est. $0.0020
   oh-my-pi  890 tokens   est. $0.0042
-  Total  35,185 tokens   est. $0.0518  acme-unpriced, kimi-for-coding, glm-4.6
+  Devin  1,050 tokens   est. $0.0022
+  Total  36,235 tokens   est. $0.0540  acme-unpriced, kimi-for-coding, glm-4.6
 
-All included  36,750 tokens   est. $0.2024
+All included  37,800 tokens   est. $0.2046
 
 Unpriced models: acme-unpriced, glm-4.6, kimi-for-coding
 Pi: auto and display use the cost stored in the log. Calculate uses the model table when the model is known, otherwise the logged cost.

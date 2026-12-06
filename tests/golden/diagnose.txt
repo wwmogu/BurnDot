@@ -204,6 +204,15 @@ oh-my-pi
   Searched <HOME>/.omp/agent/sessions  exists  files 1
   status ok
 
+Devin
+  files 1  not opened 0  recent 1  older 0  bytes 16384
+  discover <time> ms  parse <time> ms
+  rows 1  tokens 1050
+  latest 2026-12-02T20:00:00.000Z
+  Searched <HOME>/.local/share/devin  exists  files 1
+  Searched <HOME>/AppData/Roaming/devin  (missing)  files 0
+  status ok
+
 Unpriced models
   acme-unpriced
   glm-4.6

@@ -139,6 +139,9 @@ const SourceSpec kSources[] = {
      },
      [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_omp(std::move(records)); }, false,
      false},
+    {Source::Devin, "devin", "devin", 2097152, SourceCost::Table, "DEVIN_DATA_DIR", "XDG_DATA_HOME", "", nullptr,
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_devin(std::move(records)); }, false,
+     false, SqliteTable{nullptr, {}, "", nullptr, read_devin_database}},
 };
 
 std::span<const SourceSpec> source_registry() { return kSources; }

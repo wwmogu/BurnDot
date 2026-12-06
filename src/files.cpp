@@ -1538,6 +1538,35 @@ void discover_omp_logs(SourceDiscovery& d) {
     }
 }
 
+// Devin CLI keeps every session in <data>/cli/sessions.db, where <data> is DEVIN_DATA_DIR, otherwise
+// XDG_DATA_HOME/devin or ~/.local/share/devin, and on Windows devin under the roaming application data folder.
+// Only that file is listed, never the rest of Devin's folder (settings, sign-in, transcripts, logs).
+void discover_devin_logs(SourceDiscovery& d) {
+    std::vector<std::filesystem::path> roots = d.options.roots_of(Source::Devin);
+    const std::string& env = d.options.env_of(Source::Devin, 0);
+    const std::string& data_home = d.options.env_of(Source::Devin, 1);
+    if (roots.empty() && !blank_text(env)) {
+        for (const auto& part : split_list(env)) {
+            const std::string trimmed = trim_copy(part);
+            if (!blank_text(trimmed)) roots.push_back(expand_user(trimmed, d.options.home));
+        }
+    }
+    if (roots.empty() && blank_text(env)) {
+        if (!blank_text(data_home))
+            roots.push_back(expand_user(trim_copy(data_home), d.options.home) / "devin");
+        else if (!d.options.home.empty())
+            roots.push_back(d.options.home / ".local" / "share" / "devin");
+        if (!d.options.roaming.empty()) roots.push_back(d.options.roaming / "devin");
+    }
+    for (const auto& root : roots) {
+        const int before = static_cast<int>(d.result.files.size());
+        tick_walk(d.tick);
+        if (plain_directory(root) && plain_directory(root / "cli"))
+            list_database(d, root / "cli" / "sessions.db", Source::Devin);
+        d.searched(root, before);
+    }
+}
+
 SourceDiscoverFn discover_function(Source source) {
     switch (source) {
         case Source::Claude:
@@ -1582,6 +1611,8 @@ SourceDiscoverFn discover_function(Source source) {
             return discover_openclaw_logs;
         case Source::Omp:
             return discover_omp_logs;
+        case Source::Devin:
+            return discover_devin_logs;
     }
     return nullptr;
 }

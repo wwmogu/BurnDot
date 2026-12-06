@@ -82,6 +82,8 @@ ParseResult read_openclaw_database(SqliteSource& db, const LogFile& file, std::s
 // oh-my-pi (omp), a Pi fork: assistant messages and model_usage entries of a session transcript. project is
 // the folder name, replaced by the last folder of the header's cwd when it has one.
 ParseResult parse_omp_jsonl(std::string_view text, std::string project, std::string path, std::int64_t fallback_ms);
+// Devin CLI's cli/sessions.db: the usage of each assistant node in message_nodes, with the session's folder.
+ParseResult read_devin_database(SqliteSource& db, const LogFile& file, std::string path);
 std::vector<UsageRecord> dedup_pi(std::vector<UsageRecord> records);
 // Same dedup key: keep the copy with more billable tokens, then more output tokens.
 std::vector<UsageRecord> dedup_dsh(std::vector<UsageRecord> records);
@@ -121,6 +123,8 @@ std::vector<UsageRecord> dedup_zcode(std::vector<UsageRecord> records);
 std::vector<UsageRecord> dedup_openclaw(std::vector<UsageRecord> records);
 // A fork or branch copies its parent's entries with the same id and timestamp: one row each, the costed one.
 std::vector<UsageRecord> dedup_omp(std::vector<UsageRecord> records);
+// Key: the request id (a retry is a sibling node with the same id), across configured roots. Keeps the first copy.
+std::vector<UsageRecord> dedup_devin(std::vector<UsageRecord> records);
 
 struct ZstdResult {
     std::string text;

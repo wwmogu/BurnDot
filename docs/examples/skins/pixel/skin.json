@@ -36,7 +36,8 @@
       "kilo": "#F2A65A",
       "zcode": "#7FA0FF",
       "openclaw": "#FF8A70",
-      "omp": "#8870EA"
+      "omp": "#8870EA",
+      "devin": "#B47800"
     }
   },
   "light": {
@@ -73,7 +74,8 @@
       "kilo": "#8A4A10",
       "zcode": "#2A4BB0",
       "openclaw": "#B03A20",
-      "omp": "#3216A0"
+      "omp": "#3216A0",
+      "devin": "#B9730F"
     }
   },
   "metrics": { "cardRadius": 2, "controlRadius": 0, "ballRimWidth": 2 },

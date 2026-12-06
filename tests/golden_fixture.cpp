@@ -5,6 +5,7 @@
 
 #include "sqlite3.h"
 
+#include <string>
 #include <string_view>
 
 // Each source has one distinct turn. Dates straddle the November/December boundary
@@ -242,6 +243,26 @@ static void write_golden_fixture(const std::filesystem::path& home) {
                      R"({"type":"model_usage","id":"o2","timestamp":"2026-12-01T13:00:02.000Z","model":"gpt-5-mini",)"
                      R"("usage":{"input":40,"output":10,"cacheRead":0,"cacheWrite":0,"totalTokens":50}})"
                      "\n");
+
+    // Devin also starts off in the window: one request, stored twice as Devin stores a retry.
+    std::filesystem::create_directories(home / ".local/share/devin/cli");
+    sqlite3* devin = nullptr;
+    sqlite3_open(burndot::path_to_utf8(home / ".local/share/devin/cli/sessions.db").c_str(), &devin);
+    const std::string devin_node =
+        R"('{"role":"assistant","metadata":{"request_id":"req_alice","generation_model":"claude-sonnet-4-5",)"
+        R"("created_at":"2026-12-02T20:00:00.000Z","metrics":{"input_tokens":300,"output_tokens":50,)"
+        R"("cache_read_tokens":600,"cache_creation_tokens":100}}}')";
+    const std::string devin_sql =
+        "CREATE TABLE sessions (id TEXT PRIMARY KEY, working_directory TEXT, model TEXT, created_at INTEGER,"
+        " last_activity_at INTEGER, hidden INTEGER NOT NULL DEFAULT 0);"
+        "CREATE TABLE message_nodes (row_id INTEGER PRIMARY KEY, session_id TEXT, node_id INTEGER,"
+        " parent_node_id INTEGER, chat_message TEXT, created_at INTEGER);"
+        "INSERT INTO sessions VALUES ('ses_alice', '/home/alice/acme', 'claude-sonnet-4-5', 1796238000, 1796241600, 0);"
+        "INSERT INTO message_nodes (session_id, node_id, parent_node_id, chat_message, created_at) VALUES"
+        " ('ses_alice', 1, NULL, " +
+        devin_node + ", 1796241600), ('ses_alice', 2, NULL, " + devin_node + ", 1796241600);";
+    sqlite3_exec(devin, devin_sql.c_str(), nullptr, nullptr, nullptr);
+    sqlite3_close(devin);
 }
 
 int main(int argc, char** argv) {

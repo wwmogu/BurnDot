@@ -314,10 +314,13 @@ TEST(the_no_usage_line_has_its_own_space_above_the_rows) {
         row.status = burndot::SourceStatus::Ok;
         model.rows.push_back(row);
     }
-    const auto plain = burndot::layout_panel(model, -1, 900);
+    // Room for every source at full height, so both cards use the same layout level.
+    const int avail = 2000;
+    const auto plain = burndot::layout_panel(model, -1, avail);
     CHECK_EQ(plain.no_usage.h, 0);
     model.show_no_usage = true;
-    const auto quiet = burndot::layout_panel(model, -1, 900);
+    const auto quiet = burndot::layout_panel(model, -1, avail);
+    CHECK(quiet.compact == plain.compact);
     CHECK(quiet.no_usage.h > 0);
     CHECK(quiet.no_usage.inside(quiet.width, quiet.height));
     CHECK(quiet.no_usage.bottom() + 8 <= quiet.rows[0].y);

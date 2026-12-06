@@ -100,7 +100,7 @@ TEST(source_env_is_read_by_the_registry_names) {
 
 TEST(source_registry_keeps_the_022_mask_bits) {
     const auto registry = burndot::source_registry();
-    CHECK_EQ(registry.size(), 21u);
+    CHECK_EQ(registry.size(), 22u);
     int mask = 0;
     for (const auto& spec : registry) {
         CHECK_EQ(spec.mask_bit, 1 << static_cast<int>(spec.id));
@@ -832,6 +832,10 @@ TEST(antigravity_prices_claude_models_without_their_thinking_level) {
         CHECK(quote.found);
         CHECK_NEAR(quote.usd, base.usd, 1e-9);
     }
+    // Devin names its models the same way.
+    record.source = burndot::Source::Devin;
+    record.model = "claude-opus-5-5-medium";
+    CHECK(table.cost_for(record, "standard").found);
     // Other sources keep their exact names: a Claude Code row is not renamed.
     record.source = burndot::Source::Claude;
     record.model = "claude-opus-5-5-medium";
