@@ -23,4 +23,6 @@ discover kimi
 discover kimi files 1 not_opened 0
 discover amp
 discover amp files 1 not_opened 0
-parsing 13/13
+discover droid
+discover droid files 1 not_opened 0
+parsing 14/14

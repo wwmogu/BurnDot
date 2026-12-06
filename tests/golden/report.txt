@@ -15,7 +15,8 @@ Today  2026-12-02
   Qwen Code  750 tokens   est. $0.0003
   Kimi  1,608 tokens   est. $0.0000  kimi-for-coding
   Amp  11,812 tokens   est. $0.0147
-  Total  19,295 tokens   est. $0.0257  acme-unpriced, kimi-for-coding
+  Droid  3,950 tokens   est. $0.0056
+  Total  23,245 tokens   est. $0.0312  acme-unpriced, kimi-for-coding
 
 This week  2026-11-30
   Claude  1,380 tokens   est. $0.0050
@@ -30,7 +31,8 @@ This week  2026-11-30
   Qwen Code  750 tokens   est. $0.0003
   Kimi  1,608 tokens   est. $0.0000  kimi-for-coding
   Amp  11,812 tokens   est. $0.0147
-  Total  23,220 tokens   est. $0.0286  acme-unpriced, kimi-for-coding
+  Droid  3,950 tokens   est. $0.0056
+  Total  27,170 tokens   est. $0.0341  acme-unpriced, kimi-for-coding
 
 This month  2026-12
   Claude  1,380 tokens   est. $0.0050
@@ -45,9 +47,10 @@ This month  2026-12
   Qwen Code  750 tokens   est. $0.0003
   Kimi  1,608 tokens   est. $0.0000  kimi-for-coding
   Amp  11,812 tokens   est. $0.0147
-  Total  22,245 tokens   est. $0.0279  acme-unpriced, kimi-for-coding
+  Droid  3,950 tokens   est. $0.0056
+  Total  26,195 tokens   est. $0.0335  acme-unpriced, kimi-for-coding
 
-All included  23,810 tokens   est. $0.1786
+All included  27,760 tokens   est. $0.1841
 
 Unpriced models: acme-unpriced, kimi-for-coding
 Pi: auto and display use the cost stored in the log. Calculate uses the model table when the model is known, otherwise the logged cost.

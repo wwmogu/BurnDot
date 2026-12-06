@@ -27,7 +27,8 @@
       "hermes": "#D8B36A",
       "qwen": "#7FC77A",
       "kimi": "#EE6F84",
-      "amp": "#DB7BDB"
+      "amp": "#DB7BDB",
+      "droid": "#DCD35A"
     }
   },
   "light": {
@@ -55,7 +56,8 @@
       "hermes": "#7A5A12",
       "qwen": "#2F7A3A",
       "kimi": "#A82A45",
-      "amp": "#962E96"
+      "amp": "#962E96",
+      "droid": "#6B6413"
     }
   },
   "metrics": { "cardRadius": 2, "controlRadius": 0, "ballRimWidth": 2 },

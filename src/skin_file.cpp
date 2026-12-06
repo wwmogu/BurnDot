@@ -20,7 +20,7 @@ constexpr std::array<const char*, kSkinRoleCount> kRoleKeys = {
     "surface",      "surfaceRaised", "border",    "ink",        "inkMuted",           "accent",
     "focus",        "chartBar",      "success",   "warning",    "error",              "source.claude",
     "source.codex", "source.grok",   "source.pi", "source.dsh", "source.antigravity", "source.gemini",
-    "source.copilot", "source.hermes", "source.qwen", "source.kimi", "source.amp", "ballRim",
+    "source.copilot", "source.hermes", "source.qwen", "source.kimi", "source.amp", "source.droid", "ballRim",
 };
 
 // Contrast rules on the resolved palettes, measured against the built-in BITE and Pixel skins:
@@ -59,6 +59,7 @@ constexpr SkinContrastRule kRules[] = {
     {SkinRole::SourceQwen, SkinRole::Surface, 0, 3.0, true, true},
     {SkinRole::SourceKimi, SkinRole::Surface, 0, 3.0, true, true},
     {SkinRole::SourceAmp, SkinRole::Surface, 0, 3.0, true, true},
+    {SkinRole::SourceDroid, SkinRole::Surface, 0, 3.0, true, true},
     {SkinRole::BallRim, SkinRole::Surface, 0, 3.0, false, true},
     {SkinRole::BallRim, std::nullopt, 0xFFFFFF, 3.0, false, true},
 };
@@ -513,6 +514,7 @@ Skin skin_format_v1_defaults() {
     dark.set(SkinRole::SourceQwen, 0x7FC77A);
     dark.set(SkinRole::SourceKimi, 0xEE6F84);
     dark.set(SkinRole::SourceAmp, 0xDB7BDB);
+    dark.set(SkinRole::SourceDroid, 0xDCD35A);
     dark.set(SkinRole::BallRim, 0x42464A);
     auto& light = skin.light;
     light.set(SkinRole::Surface, 0xF8F8F7);
@@ -538,6 +540,7 @@ Skin skin_format_v1_defaults() {
     light.set(SkinRole::SourceQwen, 0x2F7A3A);
     light.set(SkinRole::SourceKimi, 0xA82A45);
     light.set(SkinRole::SourceAmp, 0x962E96);
+    light.set(SkinRole::SourceDroid, 0x6B6413);
     light.set(SkinRole::BallRim, 0x8A8D90);
     skin.metrics = {8, 4, 1};
     skin.mark = SkinMark{};

@@ -37,6 +37,7 @@ body:
         - Qwen Code
         - Kimi
         - Amp
+        - Droid
         - Not source specific
   - type: textarea
     id: what

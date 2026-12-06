@@ -105,6 +105,14 @@ Amp
   Searched <HOME>/.local/share/amp  exists  files 1
   status ok
 
+Droid
+  files 1  not opened 0  recent 1  older 0  bytes 226
+  discover <time> ms  parse <time> ms
+  rows 1  tokens 3950
+  latest 2026-12-02T13:00:00.000Z
+  Searched <HOME>/.factory/sessions  exists  files 1
+  status ok
+
 Unpriced models
   acme-unpriced
   kimi-for-coding

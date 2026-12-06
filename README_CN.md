@@ -34,12 +34,13 @@ BurnDot 读取各类编程 Agent 已经写在你本机上的使用日志，显�
 | Qwen Code（默认关闭） | `QWEN_RUNTIME_DIR`，其次 `QWEN_HOME`（可用逗号分隔多个），否则 `~/.qwen`（只读 `projects/*/chats/<会话>.jsonl` 和 `chats/archive/`） |
 | Kimi CLI 和 Kimi Code（默认关闭） | `KIMI_SHARE_DIR`（可用逗号分隔多个），否则 `~/.kimi` 和 `~/.kimi-code`（只读 `sessions/*/*/wire.jsonl` 及子代理的 `agents/*/wire.jsonl`） |
 | Amp（默认关闭） | `AMP_DATA_DIR`（可用逗号分隔多个），否则 `~/.local/share/amp`（只读 `threads/T-*.json`） |
+| Factory Droid（默认关闭） | `DROID_SESSIONS_DIR`（可用逗号分隔多个），否则 `~/.factory/sessions`（只读 `*.settings.json`） |
 
 标着“默认关闭”的来源，窗口程序只有在你于“设置 → 来源”里打开后才读取；`burndot-cli` 会读取所有来源，除非你用对应的目录参数指定只读其中几个。
 
 Windows 上 `~` 指 `USERPROFILE`，Linux 上指 `HOME`。费用是估算值，可能与账单不同。没有已知价格的模型会按名字标出，不会当作免费。
 
-> BurnDot 是独立项目，与 Anthropic、OpenAI、xAI、DeepSeek、Google 以及它所读取日志的其他工具作者没有隶属、认可或赞助关系。Claude、Claude Code、Codex、Grok、Grok Build、Pi、DeepSeek、Antigravity、Gemini、GitHub Copilot、Hermes、Qwen、Kimi、Amp 等名称归各自所有者，此处仅用于说明可读取哪些日志。
+> BurnDot 是独立项目，与 Anthropic、OpenAI、xAI、DeepSeek、Google 以及它所读取日志的其他工具作者没有隶属、认可或赞助关系。Claude、Claude Code、Codex、Grok、Grok Build、Pi、DeepSeek、Antigravity、Gemini、GitHub Copilot、Hermes、Qwen、Kimi、Amp、Droid 等名称归各自所有者，此处仅用于说明可读取哪些日志。
 
 ## 让 AI 助手带你上手
 
@@ -149,6 +150,7 @@ cmake --build build
 - Qwen Code：只读每个项目 `chats/` 和 `chats/archive/` 里的对话文件（`<会话 id>.jsonl`），并且其中只读回复的令牌数，从不读你的提示词、回复正文、提示词账本，也不读 Qwen Code 的设置和登录文件。提示令牌数包含缓存部分，会拆成缓存读取。思考令牌只算一次输出：服务商已把它算进回复数时不再加，总数显示它另算时才加上。只有总数的记录计入令牌数，但不计费用。`/branch` 复制的对话、归档过程中同时出现在 `chats/` 和 `chats/archive/` 的对话都只计一次。价格快照里 Qwen 模型很少，多数会标为无价格，直到 `--update-prices` 拿到它们的价格。
 - Kimi：只读每个会话的 `wire.jsonl`，并且其中只读用量行（Kimi Code 的 `usage.record`、Kimi CLI 的 `StatusUpdate` 令牌数），从不读你的提示词、回复、会话的 `context.jsonl`，也不读可能含 API 密钥的 Kimi 配置文件。Kimi Code 每次模型请求（对话步骤、提示预测、压缩）写一条记录，写在发起请求的代理自己的文件里，所以每条只计一次。Kimi CLI 的用量行不写模型名，而配置文件不读，所以这部分令牌记在 "unknown" 下、不计费用；同一步骤重复上报只计一次。价格快照里没有 Kimi 模型，会标为无价格，直到 `--update-prices` 拿到它们的价格。
 - Amp：只读 Amp `threads/` 文件夹里的对话文件（`T-*.json`），并且其中只读令牌数，从不读你的提示词、回复，也不读 Amp 的设置和 `secrets.json`。旧版 Amp 写的对话带用量账本，每次模型调用一条；BurnDot 只读这一份，缓存数取自它指向的那条消息。新版在每条回复上记令牌数。只有总数的记录会计入，但不计费用。Amp 按额度计费，所以费用是同样的令牌按该模型 API 价格算出的金额。对话文件会随对话增长被整体重写，扫描时碰上写到一半的文件会跳过，下次扫描再读。
+- Droid：只读每个会话的 `<id>.settings.json`，并且其中只读模型、提供方锁定时间和令牌总数，从不读会话的 `.jsonl`（你的提示词和回复），也不读 Factory 的设置和登录文件。Droid 每个会话只记一份累计总数，所以整个会话的用量记在它开始的时间（提供方锁定时间；缺失时用文件最后修改时间）。思考令牌在输出数之外另记，按输出价计费。Droid 没记下模型的会话记在 "unknown" 下、不计费用。同一会话出现在两个文件夹里只计一次，取最新的那份。Droid 按套餐计费，所以费用是同样的令牌按该模型 API 价格算出的金额。
 - Antigravity：只读纯文本对话记录，不读会话数据库，也不读旧版本加密的 `.pb` 文件。记录里没有缓存写入数，输出令牌已包含思考令牌（两者都按输出价计费，所以费用不受影响）。带思考档位的模型名（如 `gemini-3.8-flash-high`、`claude-opus-5-5-medium`）按基础模型定价。旧版 `agy` 写的记录不带令牌数，这些步骤不计入。Antigravity 多为订阅制，所以费用是同样的令牌按 Gemini API 价格计算的数。
 - 未验证：读屏软件、各种 DPI 缩放、多显示器混合 DPI、Windows 10、ARM64 等，详见英文 README。
 

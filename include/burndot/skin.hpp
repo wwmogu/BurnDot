@@ -21,7 +21,7 @@ namespace burndot {
 
 // Semantic colour roles. The skin design names them surface, surfaceRaised, border, ink, inkMuted,
 // accent, focus, chartBar, success, warning, error,
-// source.{claude,codex,grok,pi,dsh,antigravity,gemini,copilot,hermes,qwen,kimi,amp} and ballRim.
+// source.{claude,codex,grok,pi,dsh,antigravity,gemini,copilot,hermes,qwen,kimi,amp,droid} and ballRim.
 enum class SkinRole : std::uint8_t {
     Surface,        // card, dialog and ball background; text on a selected control
     SurfaceRaised,  // native edit, list and static fields
@@ -46,10 +46,11 @@ enum class SkinRole : std::uint8_t {
     SourceQwen,
     SourceKimi,
     SourceAmp,
+    SourceDroid,
     BallRim,  // the hairline around the ball, which must stand out from the desktop behind it
 };
 inline constexpr std::size_t kSkinRoleCount = static_cast<std::size_t>(SkinRole::BallRim) + 1;
-static_assert(kSourceCount == 12, "add a Source* role for each new source");
+static_assert(kSourceCount == 13, "add a Source* role for each new source");
 
 inline constexpr SkinRole source_role(Source source) {
     return static_cast<SkinRole>(static_cast<int>(SkinRole::SourceClaude) + static_cast<int>(source));
@@ -217,6 +218,7 @@ inline constexpr Skin builtin_skin() {
     dark.set(SkinRole::SourceQwen, 0x7FC77A);
     dark.set(SkinRole::SourceKimi, 0xEE6F84);
     dark.set(SkinRole::SourceAmp, 0xDB7BDB);
+    dark.set(SkinRole::SourceDroid, 0xDCD35A);
     dark.set(SkinRole::BallRim, 0x42464A);
     auto& light = skin.light;
     light.set(SkinRole::Surface, 0xF8F8F7);
@@ -242,6 +244,7 @@ inline constexpr Skin builtin_skin() {
     light.set(SkinRole::SourceQwen, 0x2F7A3A);
     light.set(SkinRole::SourceKimi, 0xA82A45);
     light.set(SkinRole::SourceAmp, 0x962E96);
+    light.set(SkinRole::SourceDroid, 0x6B6413);
     // Darker than Border: the ball sits on the desktop, often white or light grey, not on the surface.
     light.set(SkinRole::BallRim, 0x8A8D90);
     skin.metrics = {8, 4, 1};
@@ -287,6 +290,7 @@ inline constexpr Skin pixel_skin() {
     dark.set(SkinRole::SourceQwen, 0x7FC77A);
     dark.set(SkinRole::SourceKimi, 0xEE6F84);
     dark.set(SkinRole::SourceAmp, 0xDB7BDB);
+    dark.set(SkinRole::SourceDroid, 0xDCD35A);
     // Lighter than Border: a rim in the border colour vanished on grey desktops.
     dark.set(SkinRole::BallRim, 0x9AA0AE);
     auto& light = skin.light;
@@ -313,6 +317,7 @@ inline constexpr Skin pixel_skin() {
     light.set(SkinRole::SourceQwen, 0x2F7A3A);
     light.set(SkinRole::SourceKimi, 0xA82A45);
     light.set(SkinRole::SourceAmp, 0x962E96);
+    light.set(SkinRole::SourceDroid, 0x6B6413);
     light.set(SkinRole::BallRim, 0x8C8778);
     skin.metrics = {2, 0, 2};
     return skin;
@@ -371,6 +376,7 @@ inline constexpr HighContrastColor high_contrast_color(SkinRole role) {
         case SkinRole::SourceQwen:
         case SkinRole::SourceKimi:
         case SkinRole::SourceAmp:
+        case SkinRole::SourceDroid:
             return H::Highlight;
         default:
             return H::None;

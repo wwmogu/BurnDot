@@ -139,6 +139,15 @@ static void write_golden_fixture(const std::filesystem::path& home) {
                      R"("cacheCreationInputTokens":2000,"cacheReadInputTokens":9000}},)"
                      R"({"role":"assistant","messageId":2,"timestamp":"2026-12-02T12:01:00Z",)"
                      R"("usage":{"model":"claude-sonnet-4-5","totalTokens":500}}]})");
+
+    // Factory Droid also starts off in the window. One session's running totals, with thinking on top of the
+    // output; the conversation beside it is never read.
+    test::write_file(home / ".factory/sessions/-home-alice-acme/alice.settings.json",
+                     R"({"model":"claude-sonnet-4-5","providerLock":"anthropic",)"
+                     R"("providerLockTimestamp":"2026-12-02T13:00:00.000Z",)"
+                     R"("tokenUsage":{"inputTokens":800,"outputTokens":120,"cacheCreationTokens":0,)"
+                     R"("cacheReadTokens":3000,"thinkingTokens":30}})");
+    test::write_file(home / ".factory/sessions/-home-alice-acme/alice.jsonl", "{\"type\":\"session_start\"}\n");
 }
 
 int main(int argc, char** argv) {

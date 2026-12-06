@@ -92,6 +92,12 @@ const SourceSpec kSources[] = {
      },
      [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_amp(std::move(records)); }, false,
      false},
+    {Source::Droid, "droid", "droid", 4096, SourceCost::Table, "DROID_SESSIONS_DIR", "", "",
+     [](std::string_view text, const LogFile& file, std::string path) {
+         return parse_droid_settings(text, file.session_id, file.project, std::move(path), file.mtime_unix_ms);
+     },
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_droid(std::move(records)); }, false,
+     false},
 };
 
 std::span<const SourceSpec> source_registry() { return kSources; }
