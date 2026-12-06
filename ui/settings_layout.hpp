@@ -40,15 +40,15 @@ inline constexpr int kRescan = 21;
 inline constexpr int kReport = 22;
 inline constexpr int kAgyQuota = 23;
 inline constexpr int kCodexQuota = 24;
-inline constexpr int kSourceBase = 30;      // "Show on ball", one per source, in Source order
-inline constexpr int kSourceOpenBase = 40;  // the source's expander, one per source
 inline constexpr int kHeader = 60;
 inline constexpr int kVendorBase = 70;  // the Pricing page's section headers
 inline constexpr int kZoneBox = 100;  // the native time zone box
 inline constexpr int kOpenSkins = 101;
-inline constexpr int kSkinTileBase = 1000;  // one tile per skin in the Skin list, in list order
-static_assert(kSourceBase + burndot::kSourceCount <= kSourceOpenBase, "source ids overlap");
-static_assert(kSourceOpenBase + burndot::kSourceCount <= kHeader, "source ids overlap the header id");
+inline constexpr int kSourceBase = 200;      // "Show on ball", one per source, in Source order
+inline constexpr int kSourceOpenBase = 240;  // the source's expander, one per source
+inline constexpr int kSkinTileBase = 1000;   // one tile per skin in the Skin list, in list order
+static_assert(kSourceBase + burndot::kMaxSourceCount <= kSourceOpenBase, "source ids overlap");
+static_assert(kSourceOpenBase + burndot::kMaxSourceCount <= kSkinTileBase, "source ids overlap the skin tiles");
 
 inline std::wstring fill(std::wstring text, std::wstring_view key, const std::wstring& value) {
     const auto at = text.find(key);
