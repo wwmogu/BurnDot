@@ -40,8 +40,7 @@ std::map<std::string, std::string> snapshot(const std::filesystem::path& dir) {
 struct Writer {
     sqlite3* db = nullptr;
     Writer(const std::filesystem::path& path, bool wal) {
-        sqlite3_open_v2(burndot::path_to_utf8(path).c_str(), &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE,
-                        nullptr);
+        sqlite3_open_v2(burndot::path_to_utf8(path).c_str(), &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr);
         if (wal) run("PRAGMA journal_mode=WAL");
         run("CREATE TABLE usage(id TEXT PRIMARY KEY, model TEXT, input INTEGER, cost REAL, note BLOB)");
         run("INSERT INTO usage VALUES('m1','gpt-5',100,0.5,NULL)");
@@ -57,12 +56,13 @@ struct Writer {
 std::int64_t count_rows(SqliteReader& reader) {
     std::int64_t count = -1;
     std::string error;
-    CHECK(reader.query("SELECT count(*) FROM usage", {},
-                       [&](const std::vector<SqliteValue>& row) {
-                           count = row[0].integer;
-                           return true;
-                       },
-                       error));
+    CHECK(reader.query(
+        "SELECT count(*) FROM usage", {},
+        [&](const std::vector<SqliteValue>& row) {
+            count = row[0].integer;
+            return true;
+        },
+        error));
     return count;
 }
 
@@ -134,9 +134,9 @@ TEST(sqlite_reader_refuses_every_write) {
     auto reader = SqliteReader::open(db, error);
     CHECK(reader.has_value());
     const auto ignore = [](const std::vector<SqliteValue>&) { return true; };
-    for (const char* sql : {"INSERT INTO usage VALUES('x','y',1,1,NULL)", "DELETE FROM usage",
-                            "CREATE TABLE other(a)", "PRAGMA journal_mode=WAL", "VACUUM",
-                            "ATTACH DATABASE 'other.db' AS other", "SELECT 1; DELETE FROM usage"}) {
+    for (const char* sql :
+         {"INSERT INTO usage VALUES('x','y',1,1,NULL)", "DELETE FROM usage", "CREATE TABLE other(a)",
+          "PRAGMA journal_mode=WAL", "VACUUM", "ATTACH DATABASE 'other.db' AS other", "SELECT 1; DELETE FROM usage"}) {
         error.clear();
         CHECK(!reader->query(sql, {}, ignore, error));
         CHECK(!error.empty());
@@ -158,13 +158,14 @@ TEST(sqlite_reader_returns_typed_values_and_binds_parameters) {
     CHECK(reader.has_value());
 
     std::vector<std::vector<SqliteValue>> rows;
-    CHECK(reader->query("SELECT id, model, input, cost, note FROM usage WHERE input > ? AND model <> ? ORDER BY id",
-                        {SqliteValue::of(std::int64_t{150}), SqliteValue::of(std::string("gpt-5"))},
-                        [&](const std::vector<SqliteValue>& row) {
-                            rows.push_back(row);
-                            return true;
-                        },
-                        error));
+    CHECK(reader->query(
+        "SELECT id, model, input, cost, note FROM usage WHERE input > ? AND model <> ? ORDER BY id",
+        {SqliteValue::of(std::int64_t{150}), SqliteValue::of(std::string("gpt-5"))},
+        [&](const std::vector<SqliteValue>& row) {
+            rows.push_back(row);
+            return true;
+        },
+        error));
     CHECK_EQ(rows.size(), 1u);
     CHECK(rows[0][0].type == SqliteValue::Type::Text);
     CHECK_EQ(rows[0][1].text, std::string("claude-x"));
@@ -172,16 +173,19 @@ TEST(sqlite_reader_returns_typed_values_and_binds_parameters) {
     CHECK_EQ(rows[0][2].integer, 250);
     CHECK(rows[0][3].type == SqliteValue::Type::Real);
     CHECK_NEAR(rows[0][3].real, 1.25, 1e-12);
-    CHECK_EQ(rows[0][4].text, std::string("\0\xFF" "A", 3));
+    CHECK_EQ(rows[0][4].text, std::string("\0\xFF"
+                                          "A",
+                                          3));
 
     // A row callback that returns false stops the query early.
     int seen = 0;
-    CHECK(reader->query("SELECT id FROM usage", {},
-                        [&](const std::vector<SqliteValue>&) {
-                            ++seen;
-                            return false;
-                        },
-                        error));
+    CHECK(reader->query(
+        "SELECT id FROM usage", {},
+        [&](const std::vector<SqliteValue>&) {
+            ++seen;
+            return false;
+        },
+        error));
     CHECK_EQ(seen, 1);
 
     const auto names = reader->columns("usage", error);

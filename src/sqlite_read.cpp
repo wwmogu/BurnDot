@@ -184,12 +184,13 @@ std::optional<SqliteReader> SqliteReader::open(const std::filesystem::path& path
 
 std::vector<std::string> SqliteReader::columns(std::string_view table, std::string& error) {
     std::vector<std::string> names;
-    query("SELECT name FROM pragma_table_info(?) ORDER BY cid", {SqliteValue::of(std::string(table))},
-          [&names](const std::vector<SqliteValue>& row) {
-              names.push_back(row.empty() ? std::string() : row[0].text);
-              return true;
-          },
-          error);
+    query(
+        "SELECT name FROM pragma_table_info(?) ORDER BY cid", {SqliteValue::of(std::string(table))},
+        [&names](const std::vector<SqliteValue>& row) {
+            names.push_back(row.empty() ? std::string() : row[0].text);
+            return true;
+        },
+        error);
     return names;
 }
 
