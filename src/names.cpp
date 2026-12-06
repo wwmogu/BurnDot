@@ -62,6 +62,12 @@ const SourceSpec kSources[] = {
      },
      [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_gemini(std::move(records)); }, false,
      false},
+    {Source::Copilot, "copilot", "copilot", 128, SourceCost::Table, "COPILOT_HOME", "", "",
+     [](std::string_view text, const LogFile& file, std::string path) {
+         return parse_copilot_events(text, file.session_id, std::move(path), file.mtime_unix_ms);
+     },
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_copilot(std::move(records)); }, false,
+     false},
 };
 
 std::span<const SourceSpec> source_registry() { return kSources; }

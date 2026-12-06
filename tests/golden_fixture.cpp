@@ -71,6 +71,19 @@ static void write_golden_fixture(const std::filesystem::path& home) {
                      R"({"id":"m1","timestamp":"2026-12-02T09:00:05Z","type":"gemini","model":"gemini-2.5-flash",)"
                      R"("tokens":{"input":900,"output":60,"cached":600,"thoughts":20,"tool":0,"total":980}})"
                      "\n");
+
+    // Copilot CLI also starts off in the window. One receipt; the shutdown totals beside it are not counted
+    // again, and the prompt line is never read.
+    test::write_file(home / ".copilot/session-state/alice/events.jsonl",
+                     R"({"type":"user.message","id":"e1","timestamp":"2026-12-02T10:00:00Z","data":{"content":"x"}})"
+                     "\n"
+                     R"({"type":"session.usage_record","id":"e2","timestamp":"2026-12-02T10:00:04Z","data":{"usage":)"
+                     R"({"model":"claude-sonnet-4.5","inputTokens":1500,"outputTokens":100,"cacheReadTokens":1000,)"
+                     R"("cacheWriteTokens":0,"reasoningTokens":10,"accounting":{"sourceSessionId":"alice","sequence":1}}}})"
+                     "\n"
+                     R"({"type":"session.shutdown","id":"e3","timestamp":"2026-12-02T10:05:00Z","data":{"modelMetrics":)"
+                     R"({"claude-sonnet-4.5":{"usage":{"inputTokens":1500,"outputTokens":100}}}}})"
+                     "\n");
 }
 
 int main(int argc, char** argv) {

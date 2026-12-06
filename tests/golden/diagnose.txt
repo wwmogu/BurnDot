@@ -64,6 +64,14 @@ Gemini CLI
   Searched <HOME>/.gemini/tmp  exists  files 1
   status ok
 
+Copilot CLI
+  files 1  not opened 0  recent 1  older 0  bytes 542
+  discover <time> ms  parse <time> ms
+  rows 1  tokens 1600
+  latest 2026-12-02T10:00:04.000Z
+  Searched <HOME>/.copilot  exists  files 1
+  status ok
+
 Unpriced models
   acme-unpriced
 

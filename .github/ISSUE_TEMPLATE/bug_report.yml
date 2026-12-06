@@ -32,6 +32,7 @@ body:
         - DeepSeek Harness
         - Antigravity
         - Gemini CLI
+        - Copilot CLI
         - Not source specific
   - type: textarea
     id: what

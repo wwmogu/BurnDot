@@ -13,4 +13,6 @@ discover antigravity
 discover antigravity files 1 not_opened 0
 discover gemini
 discover gemini files 1 not_opened 0
-parsing 7/7
+discover copilot
+discover copilot files 1 not_opened 0
+parsing 8/8
