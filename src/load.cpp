@@ -31,7 +31,8 @@ constexpr int kCacheSchema = 1;
 // 7: earlier caches could store a log whose read failed as a read file with no rows.
 // 8: cached warnings carry their kind ({"message", "kind"}) instead of a bare message.
 // 9: Codex files carry their latest weekly-limit snapshot ("weekly").
-constexpr int kParserVersion = 9;
+// 10: a Qwen Code record with only a total keeps it as unexplained tokens, not input.
+constexpr int kParserVersion = 10;
 
 constexpr std::pair<WarningKind, const char*> kWarningKindNames[] = {
     {WarningKind::Skipped, "skipped"}, {WarningKind::Partial, "partial"}, {WarningKind::Failed, "failed"},

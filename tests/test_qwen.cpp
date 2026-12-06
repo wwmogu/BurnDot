@@ -56,7 +56,7 @@ TEST(qwen_splits_cache_and_counts_thinking_once) {
                     R"("thoughtsTokenCount":50,"totalTokenCount":1250})") +
         // No candidates count: the rest of the total is the reply.
         reply("u3", R"({"promptTokenCount":100,"totalTokenCount":160,"thoughtsTokenCount":10})") +
-        // Only a total: counted at the input rate.
+        // Only a total: counted, not priced.
         reply("u4", R"({"totalTokenCount":321})") +
         // Nothing spent.
         reply("u5", R"({"promptTokenCount":0,"candidatesTokenCount":0,"totalTokenCount":0})") +
@@ -89,8 +89,9 @@ TEST(qwen_splits_cache_and_counts_thinking_once) {
     CHECK_EQ(no_candidates.reasoning_tokens, 10);
 
     const auto& total_only = parsed.records[3];
-    CHECK_EQ(total_only.input_tokens, 321);
+    CHECK_EQ(total_only.input_tokens, 0);
     CHECK_EQ(total_only.output_tokens, 0);
+    CHECK_EQ(total_only.unexplained_tokens, 321);
 }
 
 TEST(qwen_counts_a_tool_prompt_in_the_total_as_input) {
