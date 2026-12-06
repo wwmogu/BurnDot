@@ -44,12 +44,13 @@ BurnDot 读取各类编程 Agent 已经写在你本机上的使用日志，显�
 | OpenClaw（默认关闭） | `OPENCLAW_DIR`（可用逗号分隔多个），否则 `~/.openclaw`、`~/.clawdbot`、`~/.moltbot` 和 `~/.moldbot`（只读 `agents/*/sessions/` 与 `sessions/` 下的会话记录，以及 `agents/*/agent/openclaw-agent.sqlite`，只读方式打开） |
 | oh-my-pi（默认关闭） | `PI_CONFIG_DIR`（home 下的文件夹名，代替 `.omp`），否则 `~/.omp`：`agent/sessions/` 和每个配置档的 `profiles/*/agent/sessions/`；设了 `XDG_DATA_HOME` 时还有 `$XDG_DATA_HOME/omp/sessions/` 及其配置档（只读 `.jsonl` 会话记录，包括子代理的） |
 | Devin（默认关闭） | `DEVIN_DATA_DIR`（可用逗号分隔多个），否则 `XDG_DATA_HOME/devin` 或 `~/.local/share/devin`，Windows 上还有 `%APPDATA%\devin`（只读 `cli/sessions.db`，只读方式打开） |
+| Mux（Xum）（默认关闭） | `XUM_ROOT`，其次 `MUX_ROOT`（可用逗号分隔多个），否则 `~/.xum`、`~/.mux` 和 `~/.cmux`（只读 `sessions/*/chat.jsonl`、`chat-archive.jsonl` 和 `headless-usage.jsonl`，以及已归档子代理的同名文件） |
 
 标着“默认关闭”的来源，窗口程序只有在你于“设置 → 来源”里打开后才读取；`burndot-cli` 会读取所有来源，除非你用对应的目录参数指定只读其中几个。
 
 Windows 上 `~` 指 `USERPROFILE`，Linux 上指 `HOME`。费用是估算值，可能与账单不同。没有已知价格的模型会按名字标出，不会当作免费。
 
-> BurnDot 是独立项目，与 Anthropic、OpenAI、xAI、DeepSeek、Google 以及它所读取日志的其他工具作者没有隶属、认可或赞助关系。Claude、Claude Code、Codex、Grok、Grok Build、Pi、DeepSeek、Antigravity、Gemini、GitHub Copilot、Hermes、Qwen、Kimi、Amp、Droid、Codebuff、Cline、Roo Code、Goose、OpenCode、Kilo、ZCode、OpenClaw、oh-my-pi、Devin 等名称归各自所有者，此处仅用于说明可读取哪些日志。
+> BurnDot 是独立项目，与 Anthropic、OpenAI、xAI、DeepSeek、Google 以及它所读取日志的其他工具作者没有隶属、认可或赞助关系。Claude、Claude Code、Codex、Grok、Grok Build、Pi、DeepSeek、Antigravity、Gemini、GitHub Copilot、Hermes、Qwen、Kimi、Amp、Droid、Codebuff、Cline、Roo Code、Goose、OpenCode、Kilo、ZCode、OpenClaw、oh-my-pi、Devin、Mux 等名称归各自所有者，此处仅用于说明可读取哪些日志。
 
 ## 让 AI 助手带你上手
 
@@ -169,6 +170,7 @@ cmake --build build
 - OpenClaw（原名 Clawdbot、Moltbot）：只读每个代理 `sessions/` 文件夹里的会话记录（包括 OpenClaw 保留的 `.deleted` 和 `.reset` 副本），以及 OpenClaw 2026.9 起每个代理的 `openclaw-agent.sqlite`；其中只读助手消息的令牌数、费用、模型、提供方、时间和模型切换。数据库以只读方式打开，这些字段由 SQLite 在查询里从每个事件中取出，所以消息正文不会进入 BurnDot。从不读 OpenClaw 的配置、凭据和代理工作区。被 `openclaw doctor --fix` 复制进数据库的记录行只算一次，以数据库里的为准。
 - oh-my-pi（omp）：只读会话记录，并且其中只读助手消息和旁路模型调用（`model_usage`）的令牌数、费用、模型和时间，以及会话头里的工作目录（项目显示为最后一级目录名）。没有用量字段的行在解析前就跳过，所以提示词、回复和工具输出不会被解码。从不打开 omp 的设置、登录信息和 blob 存储。子代理的用量从它自己的会话记录计入，不会再从父会话的 task 结果里重复计入。分叉、分支和 `/tan` 克隆会复制父会话的调用，每次调用只算一次，并保留记录的费用。提供方侧的编排（orchestration）令牌计入输入、输出和缓存读取。
 - Devin：BurnDot 以只读方式打开 Devin CLI 的 `cli/sessions.db`，对每个助手步骤只读请求编号、模型、时间和令牌数，以及会话的工作目录（项目显示为最后一级目录名）。这些字段由 SQLite 在查询里从每个步骤中取出，所以你的提示、回复、工具调用和思考内容都不会进入 BurnDot；它从不写数据库，也不在旁边创建文件。Devin 常把同一个步骤并排存两份（请求编号和令牌数都相同），所以每个请求只算一次；它为保持缓存发出的请求是真实请求，照样计入。`transcripts` 文件夹不读：它是同一批步骤的导出。Devin 不记录费用，所以按价格表计算。带思考档位的模型名（如 `claude-opus-5-5-medium`）和 Antigravity 一样按基础模型定价；Devin 自己的 SWE 模型不在价格表里，会标为未定价。
+- Mux（coder/mux，现名 Xum）：只读每个工作区的 `chat.jsonl`、`chat-archive.jsonl` 和 `headless-usage.jsonl`，以及 Mux 复制到 `subagent-transcripts/` 下的已结束子代理的同名文件；其中只读每条回复的令牌数、模型和时间、它的工具自己发起的模型调用，以及后台调用（标题、状态行、记忆），从不读你的提示词、回复、工具输出，也不读 Mux 的 `config.json`、密钥和其他文件。输入包含缓存读取和写入，会拆成三部分（Mux 在 2026 年 2 月改用 AI SDK 6 之前写下的 Anthropic 记录，缓存不在输入里，按原样读取）；输出包含推理，按输出价计费。复制到分叉、轮转进归档、或复制进子代理归档记录的调用都只计一次。Mux 记录了提供方（`anthropic:claude-sonnet-4-5`），费用按该模型的 API 价格算，不管提供方实际收多少。
 - Antigravity：只读纯文本对话记录，不读会话数据库，也不读旧版本加密的 `.pb` 文件。记录里没有缓存写入数，输出令牌已包含思考令牌（两者都按输出价计费，所以费用不受影响）。带思考档位的模型名（如 `gemini-3.8-flash-high`、`claude-opus-5-5-medium`）按基础模型定价。旧版 `agy` 写的记录不带令牌数，这些步骤不计入。Antigravity 多为订阅制，所以费用是同样的令牌按 Gemini API 价格计算的数。
 - 未验证：读屏软件、各种 DPI 缩放、多显示器混合 DPI、Windows 10、ARM64 等，详见英文 README。
 

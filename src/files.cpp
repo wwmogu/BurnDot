@@ -171,6 +171,8 @@ bool wanted_log(Source source, const std::string& filename) {
     if (source == Source::Codebuff) return lower == "chat-messages.json";
     if (source == Source::Cline) return lower == "ui_messages.json" || ends_with(lower, ".messages.json");
     if (source == Source::OpenClaw) return openclaw_transcript_name(lower);
+    if (source == Source::Mux)
+        return lower == "chat.jsonl" || lower == "chat-archive.jsonl" || lower == "headless-usage.jsonl";
     if (source == Source::Codex) return jsonl;
     return ends_with(lower, ".jsonl") && !zst;
 }
@@ -1567,6 +1569,50 @@ void discover_devin_logs(SourceDiscovery& d) {
     }
 }
 
+// Mux (renamed Xum) keeps each workspace in <root>/sessions/<workspace>/, and a finished sub-agent's copy in
+// <workspace>/subagent-transcripts/<task>/. Only chat.jsonl, chat-archive.jsonl and headless-usage.jsonl are
+// listed there: never the root's config, secrets or plugins. The folder holding a file is its session.
+void discover_mux_logs(SourceDiscovery& d) {
+    std::vector<std::filesystem::path> roots = d.options.roots_of(Source::Mux);
+    // XUM_ROOT wins, then MUX_ROOT, as in Mux itself.
+    std::string env = d.options.env_of(Source::Mux, 0);
+    if (blank_text(env)) env = d.options.env_of(Source::Mux, 1);
+    if (roots.empty() && !blank_text(env)) {
+        for (const auto& part : split_list(env)) {
+            const std::string trimmed = trim_copy(part);
+            if (!blank_text(trimmed)) roots.push_back(expand_user(trimmed, d.options.home));
+        }
+    }
+    if (roots.empty() && !d.options.home.empty() && blank_text(env)) {
+        for (const char* name : {".xum", ".mux", ".cmux"}) roots.push_back(d.options.home / name);
+    }
+    const int slot = static_cast<int>(Source::Mux);
+    for (const auto& root : roots) {
+        const int before = static_cast<int>(d.result.files.size());
+        // A root is a Mux home or its sessions folder.
+        const std::filesystem::path sessions = plain_directory(root / "sessions") ? root / "sessions" : root;
+        if (plain_directory(sessions)) {
+            const std::size_t first = d.result.files.size();
+            d.result.not_opened[slot] += walk_files(sessions, Source::Mux, d.result.files, d.result.warnings, d.tick);
+            std::size_t kept = first;
+            for (std::size_t i = first; i < d.result.files.size(); ++i) {
+                LogFile& file = d.result.files[i];
+                const std::filesystem::path folder = file.path.parent_path();
+                // <workspace>/<file> or <workspace>/subagent-transcripts/<task>/<file>, at any depth of sub-agents.
+                const bool workspace = folder.parent_path() == sessions;
+                const bool subagent = folder.parent_path().filename() == "subagent-transcripts";
+                if (!workspace && !subagent) continue;
+                file.session_id = path_to_utf8(folder.filename());
+                file.project.clear();
+                if (kept != i) d.result.files[kept] = std::move(file);
+                ++kept;
+            }
+            d.result.files.resize(kept);
+        }
+        d.searched(root, before);
+    }
+}
+
 SourceDiscoverFn discover_function(Source source) {
     switch (source) {
         case Source::Claude:
@@ -1613,6 +1659,8 @@ SourceDiscoverFn discover_function(Source source) {
             return discover_omp_logs;
         case Source::Devin:
             return discover_devin_logs;
+        case Source::Mux:
+            return discover_mux_logs;
     }
     return nullptr;
 }

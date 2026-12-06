@@ -84,6 +84,9 @@ ParseResult read_openclaw_database(SqliteSource& db, const LogFile& file, std::s
 ParseResult parse_omp_jsonl(std::string_view text, std::string project, std::string path, std::int64_t fallback_ms);
 // Devin CLI's cli/sessions.db: the usage of each assistant node in message_nodes, with the session's folder.
 ParseResult read_devin_database(SqliteSource& db, const LogFile& file, std::string path);
+// One Mux (Xum) chat.jsonl, chat-archive.jsonl or headless-usage.jsonl. session_id is the folder holding it.
+ParseResult parse_mux_jsonl(std::string_view text, std::string session_id, std::string path,
+                            std::int64_t fallback_ms);
 std::vector<UsageRecord> dedup_pi(std::vector<UsageRecord> records);
 // Same dedup key: keep the copy with more billable tokens, then more output tokens.
 std::vector<UsageRecord> dedup_dsh(std::vector<UsageRecord> records);
@@ -125,6 +128,8 @@ std::vector<UsageRecord> dedup_openclaw(std::vector<UsageRecord> records);
 std::vector<UsageRecord> dedup_omp(std::vector<UsageRecord> records);
 // Key: the request id (a retry is a sibling node with the same id), across configured roots. Keeps the first copy.
 std::vector<UsageRecord> dedup_devin(std::vector<UsageRecord> records);
+// Key: the message id, and the call's time, model and counts for a copy with a new id, across folders and roots.
+std::vector<UsageRecord> dedup_mux(std::vector<UsageRecord> records);
 
 struct ZstdResult {
     std::string text;

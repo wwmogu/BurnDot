@@ -43,5 +43,7 @@ discover omp
 discover omp files 1 not_opened 0
 discover devin
 discover devin files 1 not_opened 0
-parsing 16/23
-parsing 23/23
+discover mux
+discover mux files 1 not_opened 0
+parsing 16/24
+parsing 24/24
