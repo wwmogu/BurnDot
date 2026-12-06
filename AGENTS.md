@@ -38,7 +38,9 @@ updates, card screenshots): [CONTRIBUTING.md](CONTRIBUTING.md#build-and-test).
 A change that breaks one is rejected. A check only reports after the fact.
 
 1. No telemetry, no background network: only `src/price_update.cpp`, on a user action, one HTTPS GET.
-   Checked by `scripts/check_privacy.py` and `tests/test_privacy.cpp`.
+   Checked by `scripts/check_privacy.py` and `tests/test_privacy.cpp`. The one exception the user opts into:
+   with "Antigravity weekly quota" on, the window runs the official `agy` (`ui/agy_probe.cpp`), which goes
+   online with its own login; BurnDot never reads agy's token or files.
 2. Nothing is written until the user picks a data folder, and then only there (plus `burndot-home.txt`
    beside the program). Checked by the unit tests.
 3. Logs are read-only: no symlinks or reparse points, no credential-like files (`blocked_name` in

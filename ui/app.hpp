@@ -56,6 +56,7 @@ namespace app {
 
 constexpr UINT kMsgLoaded = WM_APP + 1;
 constexpr UINT kMsgTray = WM_APP + 2;
+constexpr UINT kMsgAgyDone = WM_APP + 3;
 constexpr int kBallDip = ui::theme::ball_dip;
 constexpr int kPanelW = 400;
 constexpr int kPanelH = 660;
@@ -264,6 +265,17 @@ void activate_panel(HWND hwnd, int hit);
 // app_refresh.cpp
 void apply_snapshot();
 void start_refresh();
+
+// agy_probe.cpp: Antigravity's account quota through the official agy (#234), when the setting is on.
+// manual: the user asked for a refresh, so it may run sooner than the 15-minute rhythm.
+void probe_agy(bool manual);
+// Handles the probe's completion message on the ball window; false for any other message.
+bool handle_agy_message(UINT message, WPARAM wparam);
+// The setting was turned on or off: clears a stop and, when on, runs it now.
+void agy_setting_changed(bool on);
+// Ends a running agy and waits for the probe thread; on quit.
+void stop_agy_probe();
+std::wstring agy_status_text();
 
 // app_dialogs.cpp
 void layout_dialog(ScrollDialog& dialog);

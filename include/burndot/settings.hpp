@@ -62,6 +62,9 @@ struct Settings {
     // A built-in skin id (see skin_id in skin.hpp) or "local:<id>" for a skin in <data folder>/skins
     // (see normalize_skin_setting). A missing key or any other value loads as bite.
     std::string skin = "bite";
+    // Run the official `agy usage --json` for Antigravity's weekly quota (#234). Off unless the user
+    // turns it on: it starts agy, which goes online with its own login. Saved as "antigravityQuota".
+    bool antigravity_quota = false;
 };
 
 // Whether going from `before` to `after` changes what a scan reports (cost mode, time zone, week start,
