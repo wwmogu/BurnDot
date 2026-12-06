@@ -82,8 +82,11 @@ TEST(zcode_reads_completed_usage_rows_and_never_writes_beside_the_database) {
         "('u3','ses_1',1795136403000,'glm-4.6','zai','running',500,0,0,0,500,NULL,NULL),"
         // More cache than input: bounded by input.
         "('u4','ses_1',1795136404000,'glm-4.6',NULL,'completed',100,10,50,200,NULL,NULL,NULL),"
-        // No start time: reported.
+        // No start time: dated by the database file. No model: "unknown".
         "('u5','ses_1',NULL,'glm-4.6',NULL,'completed',5,5,0,0,NULL,NULL,NULL),"
+        "('u7','ses_1',1795136407000,'',NULL,'completed',3,3,0,0,NULL,NULL,NULL),"
+        // No session: reported.
+        "('u8',NULL,1795136408000,'glm-4.6',NULL,'completed',4,4,0,0,NULL,NULL,NULL),"
         // A fractional count: reported.
         "('u6','ses_1',1795136406000,'glm-4.6',NULL,'completed',1.5,5,0,0,NULL,NULL,NULL);";
     make_zcode(folder / "db.sqlite", sql.c_str());
@@ -91,9 +94,9 @@ TEST(zcode_reads_completed_usage_rows_and_never_writes_beside_the_database) {
     std::vector<burndot::Warning> warnings;
     auto rows = read_all(burndot::discover_logs(zcode_only(home)), warnings);
     CHECK(snapshot(folder) == before);
-    CHECK_EQ(rows.size(), 2u);
+    CHECK_EQ(rows.size(), 4u);
     CHECK_EQ(warnings.size(), 2u);
-    if (rows.size() == 2) {
+    if (rows.size() == 4) {
         const auto& first = rows[0];
         CHECK(first.source == burndot::Source::ZCode);
         CHECK_EQ(first.dedup_key, "zcode:u1");
@@ -111,6 +114,10 @@ TEST(zcode_reads_completed_usage_rows_and_never_writes_beside_the_database) {
         CHECK_EQ(rows[1].cache_read_tokens, 100);
         CHECK_EQ(rows[1].cache_creation_tokens, 0);
         CHECK_EQ(rows[1].input_tokens, 0);
+        CHECK_EQ(rows[2].dedup_key, "zcode:u5");
+        CHECK_EQ(rows[2].timestamp_ms, burndot::discover_logs(zcode_only(home)).files[0].mtime_unix_ms);
+        CHECK_EQ(rows[3].dedup_key, "zcode:u7");
+        CHECK_EQ(rows[3].model, "unknown");
     }
     std::filesystem::remove_all(home);
 }

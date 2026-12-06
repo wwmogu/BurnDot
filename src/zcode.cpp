@@ -3,7 +3,8 @@
 // cache_read_input_tokens, cache_creation_input_tokens, computed_total_tokens), and a session table with each
 // session's working directory. Only completed rows are counted. input_tokens includes both cache slices, so
 // they are taken out of input (each bounded by what input leaves). A computed total above the parts is
-// counted as unexplained tokens. ZCode records no cost, so the price table is used. Only those columns and the
+// counted as unexplained tokens. A row without a model or start time is counted as "unknown" at the
+// database's time. ZCode records no cost, so the price table is used. Only those columns and the
 // session's directory are read, never prompts, content or raw usage.
 #include "burndot/parse.hpp"
 #include "burndot/record.hpp"
@@ -53,7 +54,7 @@ struct Tally {
     int bad_identity = 0;
 };
 
-void add_row(const std::vector<SqliteValue>& row, ParseResult& result, Tally& tally) {
+void add_row(const std::vector<SqliteValue>& row, std::int64_t fallback_ms, ParseResult& result, Tally& tally) {
     if (row.size() != kColumns) return;
     std::int64_t counts[5] = {};
     for (int i = 0; i < 5; ++i) {
@@ -80,13 +81,16 @@ void add_row(const std::vector<SqliteValue>& row, ParseResult& result, Tally& ta
     if (sum == 0 && record.unexplained_tokens == 0) return;
     const std::string id = sqlite_text(row[Id]);
     record.session_id = sqlite_text(row[Session]);
-    record.model = sqlite_text(row[Model]);
-    const auto started = sqlite_count(row[Started]);
-    if (id.empty() || record.session_id.empty() || record.model.empty() || !started || !*started || **started <= 0) {
+    if (id.empty() || record.session_id.empty()) {
         ++tally.bad_identity;
         return;
     }
-    record.timestamp_ms = **started;
+    // A row without a model or a start time is still counted: as "unknown", at the database's time.
+    record.model = sqlite_text(row[Model]);
+    if (record.model.empty()) record.model = "unknown";
+    record.timestamp_ms = fallback_ms;
+    if (const auto started = sqlite_count(row[Started]); started && *started && **started > 0)
+        record.timestamp_ms = **started;
     record.route_provider = sqlite_text(row[Provider]);
     record.project = last_folder(sqlite_text(row[Dir]));
     record.dedup_key = "zcode:" + id;
@@ -96,7 +100,7 @@ void add_row(const std::vector<SqliteValue>& row, ParseResult& result, Tally& ta
 
 }  // namespace
 
-ParseResult read_zcode_database(SqliteSource& db, const LogFile&, std::string path) {
+ParseResult read_zcode_database(SqliteSource& db, const LogFile& file, std::string path) {
     ParseResult result;
     std::string missing;
     std::string error;
@@ -110,7 +114,7 @@ ParseResult read_zcode_database(SqliteSource& db, const LogFile&, std::string pa
     if (!db.query(
             sql,
             [&](const std::vector<SqliteValue>& row) {
-                add_row(row, result, tally);
+                add_row(row, file.mtime_unix_ms, result, tally);
                 return true;
             },
             error)) {
@@ -123,10 +127,9 @@ ParseResult read_zcode_database(SqliteSource& db, const LogFile&, std::string pa
             {path, std::to_string(tally.bad_count) + " usage row(s) have an unsupported token count, skipped",
              WarningKind::Skipped});
     if (tally.bad_identity > 0)
-        result.warnings.push_back(
-            {path,
-             std::to_string(tally.bad_identity) + " usage row(s) have no id, session, model or start time, skipped",
-             WarningKind::Skipped});
+        result.warnings.push_back({path,
+                                   std::to_string(tally.bad_identity) + " usage row(s) have no id or session, skipped",
+                                   WarningKind::Skipped});
     return result;
 }
 
