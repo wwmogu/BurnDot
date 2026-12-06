@@ -146,6 +146,7 @@ short form, no names.
 | `source.hermes` | Hermes Agent | `#D8B36A` | `#7A5A12` |
 | `source.qwen` | Qwen Code | `#7FC77A` | `#2F7A3A` |
 | `source.kimi` | Kimi | `#EE6F84` | `#A82A45` |
+| `source.amp` | Amp | `#DB7BDB` | `#962E96` |
 
 The source colours are written inside a `source` object: `"source": { "claude": "#DB9875" }`.
 

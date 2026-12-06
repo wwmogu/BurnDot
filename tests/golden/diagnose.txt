@@ -97,6 +97,14 @@ Kimi
   Searched <HOME>/.kimi-code  exists  files 1
   status ok
 
+Amp
+  files 1  not opened 0  recent 1  older 0  bytes 411
+  discover <time> ms  parse <time> ms
+  rows 2  tokens 11812
+  latest 2026-12-02T12:01:00.000Z
+  Searched <HOME>/.local/share/amp  exists  files 1
+  status ok
+
 Unpriced models
   acme-unpriced
   kimi-for-coding

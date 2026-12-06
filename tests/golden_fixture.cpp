@@ -129,6 +129,16 @@ static void write_golden_fixture(const std::filesystem::path& home) {
                      R"("usage":{"inputOther":60,"output":8,"inputCacheRead":0,"inputCacheCreation":0},)"
                      R"("time":1796212801000})"
                      "\n");
+
+    // Amp also starts off in the window. One reply with cache counts, and one with only a total, which counts
+    // but has no price.
+    test::write_file(home / ".local/share/amp/threads/T-alice.json",
+                     R"({"id":"T-alice","messages":[{"role":"user","messageId":0,"content":"synthetic"},)"
+                     R"({"role":"assistant","messageId":1,"timestamp":"2026-12-02T12:00:00Z",)"
+                     R"("usage":{"model":"claude-sonnet-4-5","inputTokens":12,"outputTokens":300,)"
+                     R"("cacheCreationInputTokens":2000,"cacheReadInputTokens":9000}},)"
+                     R"({"role":"assistant","messageId":2,"timestamp":"2026-12-02T12:01:00Z",)"
+                     R"("usage":{"model":"claude-sonnet-4-5","totalTokens":500}}]})");
 }
 
 int main(int argc, char** argv) {

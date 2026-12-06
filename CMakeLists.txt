@@ -125,6 +125,7 @@ set(CORE_SOURCES
   src/hermes.cpp
   src/qwen.cpp
   src/kimi.cpp
+  src/amp.cpp
   src/pricing.cpp
   src/report_aggregation.cpp
   src/analysis.cpp
@@ -311,6 +312,7 @@ set(TEST_SOURCES
   tests/test_hermes.cpp
   tests/test_qwen.cpp
   tests/test_kimi.cpp
+  tests/test_amp.cpp
   tests/test_codex_grok.cpp
   tests/test_codex_stream.cpp
   tests/test_codex_limit.cpp

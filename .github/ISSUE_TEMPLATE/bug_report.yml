@@ -36,6 +36,7 @@ body:
         - Hermes Agent
         - Qwen Code
         - Kimi
+        - Amp
         - Not source specific
   - type: textarea
     id: what
