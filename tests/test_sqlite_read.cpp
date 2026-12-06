@@ -124,26 +124,58 @@ TEST(sqlite_open_wal_database_shows_rows_still_in_the_wal) {
     writer.close();
 }
 
-TEST(sqlite_reader_refuses_every_write) {
-    const auto dir = scratch("sqlite-no-write");
+namespace {
+
+void refuses_every_write(bool wal) {
+    const auto dir = scratch(wal ? "sqlite-no-write-wal" : "sqlite-no-write");
     const auto db = dir / "usage.db";
-    Writer(db, false).close();
+    Writer(db, wal).close();
     const auto before = snapshot(dir);
 
     std::string error;
     auto reader = SqliteReader::open(db, error);
     CHECK(reader.has_value());
+    CHECK(reader->mode() == (wal ? SqliteOpenMode::Snapshot : SqliteOpenMode::Shared));
     const auto ignore = [](const std::vector<SqliteValue>&) { return true; };
-    for (const char* sql :
-         {"INSERT INTO usage VALUES('x','y',1,1,NULL)", "DELETE FROM usage", "CREATE TABLE other(a)",
-          "PRAGMA journal_mode=WAL", "VACUUM", "ATTACH DATABASE 'other.db' AS other", "SELECT 1; DELETE FROM usage"}) {
+    for (const char* sql : {"INSERT INTO usage VALUES('x','y',1,1,NULL)",
+                            "DELETE FROM usage",
+                            "CREATE TABLE other(a)",
+                            "PRAGMA journal_mode=WAL",
+                            "VACUUM",
+                            "ATTACH DATABASE 'other.db' AS other",
+                            "SELECT 1; DELETE FROM usage",
+                            "PRAGMA query_only=0",
+                            "PRAGMA writable_schema=1",
+                            "BEGIN",
+                            "SAVEPOINT s",
+                            "REINDEX",
+                            "PRAGMA optimize",
+                            "PRAGMA temp_store_directory='.'",
+                            " /* c */ -- d\n pragma query_only=0",
+                            "VACUUM INTO 'copy.db'",
+                            "BEGIN IMMEDIATE",
+                            "ANALYZE",
+                            "PRAGMA wal_checkpoint",
+                            "WITH t AS (SELECT 1) DELETE FROM usage"}) {
         error.clear();
         CHECK(!reader->query(sql, {}, ignore, error));
         CHECK(!error.empty());
     }
+    // Queries pass, also after comments and as WITH.
+    error.clear();
+    CHECK(reader->query(" -- note\n /* x */ with t(n) AS (SELECT count(*) FROM usage) SELECT n FROM t", {}, ignore,
+                        error));
+    CHECK(reader->query("select 1", {}, ignore, error));
     CHECK_EQ(count_rows(*reader), 1);
     reader.reset();
     CHECK(snapshot(dir) == before);
+}
+
+}  // namespace
+
+TEST(sqlite_reader_refuses_every_write) {
+    refuses_every_write(false);  // shared
+    refuses_every_write(true);   // snapshot
 }
 
 TEST(sqlite_reader_returns_typed_values_and_binds_parameters) {

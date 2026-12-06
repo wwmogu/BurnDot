@@ -93,6 +93,34 @@ SqliteValue column(sqlite3_stmt* statement, int index) {
     return value;
 }
 
+// True when the statement's first keyword, after whitespace and comments, is SELECT or WITH. Pragmas,
+// BEGIN and SAVEPOINT pass sqlite3_stmt_readonly but can switch off query_only or hold a lock past one
+// query, so only queries are let through.
+bool starts_with_query(std::string_view sql) {
+    std::size_t i = 0;
+    while (i < sql.size()) {
+        const char c = sql[i];
+        if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v') {
+            ++i;
+        } else if (sql.substr(i, 2) == "--") {
+            const auto end = sql.find('\n', i);
+            i = end == std::string_view::npos ? sql.size() : end + 1;
+        } else if (sql.substr(i, 2) == "/*") {
+            const auto end = sql.find("*/", i + 2);
+            if (end == std::string_view::npos) return false;
+            i = end + 2;
+        } else {
+            break;
+        }
+    }
+    std::size_t end = i;
+    while (end < sql.size() && ((sql[end] >= 'A' && sql[end] <= 'Z') || (sql[end] >= 'a' && sql[end] <= 'z'))) ++end;
+    std::string word(sql.substr(i, end - i));
+    for (char& c : word)
+        if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+    return word == "SELECT" || word == "WITH";
+}
+
 struct Statement {
     sqlite3_stmt* handle = nullptr;
     ~Statement() { sqlite3_finalize(handle); }
@@ -212,7 +240,7 @@ bool SqliteReader::query(std::string_view sql, const std::vector<SqliteValue>& p
             }
         }
     }
-    if (!sqlite3_stmt_readonly(statement.handle)) {
+    if (!starts_with_query(sql) || !sqlite3_stmt_readonly(statement.handle)) {
         error = "statement would write";
         return false;
     }
