@@ -34,6 +34,7 @@ body:
         - Gemini CLI
         - Copilot CLI
         - Hermes Agent
+        - Qwen Code
         - Not source specific
   - type: textarea
     id: what

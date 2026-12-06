@@ -80,6 +80,14 @@ Hermes
   Searched <HOME>/.hermes  exists  files 1
   status ok
 
+Qwen Code
+  files 2  not opened 0  recent 2  older 0  bytes 653
+  discover <time> ms  parse <time> ms
+  rows 1  tokens 750
+  latest 2026-12-02T11:00:05.000Z
+  Searched <HOME>/.qwen  exists  files 2
+  status ok
+
 Unpriced models
   acme-unpriced
 

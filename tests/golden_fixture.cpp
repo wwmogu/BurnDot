@@ -103,6 +103,20 @@ static void write_golden_fixture(const std::filesystem::path& home) {
                  "INSERT INTO sessions VALUES ('alice','gpt-5','openai',1796212800,800,90,200,0,30,0.0021,NULL);",
                  nullptr, nullptr, nullptr);
     sqlite3_close(db);
+
+    // Qwen Code also starts off in the window. A branch of the chat copies its reply, which counts once;
+    // the user line is never counted.
+    const auto qwen = home / ".qwen/projects/-home-alice-acme/chats";
+    const std::string qwen_reply =
+        R"({"uuid":"q1","sessionId":"alice","timestamp":"2026-12-02T11:00:05Z","type":"assistant",)"
+        R"("model":"gemini-2.5-flash","usageMetadata":{"promptTokenCount":700,"candidatesTokenCount":50,)"
+        R"("cachedContentTokenCount":300,"thoughtsTokenCount":10,"totalTokenCount":750})";
+    test::write_file(qwen / "0a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d.jsonl",
+                     R"({"uuid":"q0","sessionId":"alice","timestamp":"2026-12-02T11:00:00Z","type":"user"})"
+                     "\n" +
+                         qwen_reply + "}\n");
+    test::write_file(qwen / "1a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d.jsonl",
+                     qwen_reply + R"(,"forkedFrom":{"sessionId":"alice","messageUuid":"q1"}})" "\n");
 }
 
 int main(int argc, char** argv) {

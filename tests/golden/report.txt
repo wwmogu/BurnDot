@@ -12,7 +12,8 @@ Today  2026-12-02
   Gemini CLI  980 tokens   est. $0.0003
   Copilot CLI  1,600 tokens   est. $0.0033
   Hermes  1,090 tokens   est. $0.0021
-  Total  5,125 tokens   est. $0.0107  acme-unpriced
+  Qwen Code  750 tokens   est. $0.0003
+  Total  5,875 tokens   est. $0.0109  acme-unpriced
 
 This week  2026-11-30
   Claude  1,380 tokens   est. $0.0050
@@ -24,7 +25,8 @@ This week  2026-11-30
   Gemini CLI  980 tokens   est. $0.0003
   Copilot CLI  1,600 tokens   est. $0.0033
   Hermes  1,090 tokens   est. $0.0021
-  Total  9,050 tokens   est. $0.0136  acme-unpriced
+  Qwen Code  750 tokens   est. $0.0003
+  Total  9,800 tokens   est. $0.0138  acme-unpriced
 
 This month  2026-12
   Claude  1,380 tokens   est. $0.0050
@@ -36,9 +38,10 @@ This month  2026-12
   Gemini CLI  980 tokens   est. $0.0003
   Copilot CLI  1,600 tokens   est. $0.0033
   Hermes  1,090 tokens   est. $0.0021
-  Total  8,075 tokens   est. $0.0129  acme-unpriced
+  Qwen Code  750 tokens   est. $0.0003
+  Total  8,825 tokens   est. $0.0132  acme-unpriced
 
-All included  9,640 tokens   est. $0.1636
+All included  10,390 tokens   est. $0.1638
 
 Unpriced models: acme-unpriced
 Pi: auto and display use the cost stored in the log. Calculate uses the model table when the model is known, otherwise the logged cost.

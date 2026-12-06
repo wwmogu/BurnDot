@@ -74,6 +74,12 @@ const SourceSpec kSources[] = {
                  [](const std::vector<std::vector<SqliteValue>>& rows, const LogFile& file, std::string path) {
                      return parse_hermes_sessions(rows, std::move(path), file.mtime_unix_ms);
                  }}},
+    {Source::Qwen, "qwen", "qwen", 512, SourceCost::Table, "QWEN_RUNTIME_DIR", "QWEN_HOME", "",
+     [](std::string_view text, const LogFile& file, std::string path) {
+         return parse_qwen_chat(text, file.project, file.session_id, std::move(path), file.mtime_unix_ms);
+     },
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_qwen(std::move(records)); }, false,
+     false},
 };
 
 std::span<const SourceSpec> source_registry() { return kSources; }
