@@ -29,6 +29,7 @@ void show_menu(HWND hwnd, bool tray) {
     apply_ball(burndot::dialog_closed(g.ball_state, ball_input()));
     if (command == 1) {
         probe_agy(true);
+        probe_codex(true);
         start_refresh();
     }
     else if (command == 2)

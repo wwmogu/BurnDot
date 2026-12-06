@@ -9,6 +9,7 @@ Added:
 - Codex weekly limit: open the Codex row in the card to see how much of the weekly limit is used and how long until it resets, read from Codex's own logs. It is as fresh as your last Codex run, so the line says how old it is, and says the limit has reset once the reset time has passed. The text output prints the same line and the JSON summary has `codexWeeklyLimit` (#230).
 - Claude weekly limit: set `burndot-cli --statusline` as Claude Code's status line and the Claude row shows how much of the weekly limit is used and when it resets; the status line shows it too. Saved in `account-limits.json` in the data folder; the JSON summary has `claudeWeeklyLimit`. Only while Claude Code runs on this computer (#233).
 - Antigravity weekly quota (off by default): Settings → Sources → "Antigravity weekly quota" runs the official `agy usage --json` every 15 minutes and on Refresh, and the Antigravity row shows the weekly percent and reset time. This includes Remote Agents that run in Google's cloud and leave no local log. agy uses its own login; BurnDot reads none of its files. The JSON summary has `antigravityWeeklyLimit` (#234).
+- Codex live weekly limit (off by default): Settings → Sources → "Codex live weekly limit" asks the official `codex app-server` every 15 minutes and on Refresh, so the Codex row's weekly limit also follows Codex Cloud use. The newer of this and the value from Codex's logs is shown. Codex uses its own login; BurnDot reads none of its files (#235).
 
 ## 0.6.1 - 2026-12-05
 

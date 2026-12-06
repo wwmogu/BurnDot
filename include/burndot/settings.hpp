@@ -65,6 +65,9 @@ struct Settings {
     // Run the official `agy usage --json` for Antigravity's weekly quota (#234). Off unless the user
     // turns it on: it starts agy, which goes online with its own login. Saved as "antigravityQuota".
     bool antigravity_quota = false;
+    // Ask the official `codex app-server` for Codex's weekly limit (#235). Off unless the user turns it on:
+    // it starts Codex, which goes online with its own login. Saved as "codexQuota".
+    bool codex_quota = false;
 };
 
 // Whether going from `before` to `after` changes what a scan reports (cost mode, time zone, week start,

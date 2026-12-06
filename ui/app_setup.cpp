@@ -52,8 +52,10 @@ bool persist_settings(HWND owner, const burndot::Settings& draft, const std::fil
         g.data_dir = directory;
     }
     const bool agy_toggled = draft.antigravity_quota != g.settings_data.antigravity_quota;
+    const bool codex_toggled = draft.codex_quota != g.settings_data.codex_quota;
     g.settings_data = draft;
     if (agy_toggled) agy_setting_changed(draft.antigravity_quota);
+    if (codex_toggled) codex_setting_changed(draft.codex_quota);
     rebuild_fonts();
     if (!g.data_dir.empty()) {
         std::string write_error;
@@ -168,6 +170,7 @@ void settings_closed() {
 // the open card, so that it never covers them.
 void settings_rescan() {
     probe_agy(true);
+    probe_codex(true);
     start_refresh();
 }
 
@@ -179,7 +182,7 @@ void edit_settings(std::optional<ui::SettingsWindow::Tab> start) {
     g.settings_ui.show(g.ball, anchor, monitor_for_ball(), dialog_style(), g.settings_data, g.data_dir, g.stats,
                        g.warnings,
                        {persist_settings, pick_folder, prices_changed, settings_fonts, settings_closed, settings_rescan,
-                        age_text, open_report, agy_status_text},
+                        age_text, open_report, agy_status_text, codex_status_text},
                        start);
 }
 
