@@ -35,12 +35,14 @@ KEEP_PREFIXES = (
     "anthropic.",
 )
 # First-party rows of vendors whose agents log bare model ids, kept for their own model families only
-# (Alibaba's platform also resells DeepSeek, GLM and Kimi; those rows stay out). src/pricing.cpp tries the same
+# (Alibaba's and Mistral's platforms also resell DeepSeek, GLM and Kimi; those rows stay out). src/pricing.cpp tries the same
 # prefixes for the same families.
 FIRST_PARTY = {
     "zai/": ("glm-",),
     "moonshot/": ("kimi-", "moonshot-"),
     "dashscope/": ("qwen", "qwq-"),
+    "mistral/": ("mistral-", "devstral-", "codestral-", "magistral-", "ministral-", "pixtral-", "open-mistral-",
+                 "open-mixtral-"),
 }
 # Rows and cache-hit prices the vendors publish that LiteLLM lacks, added over its rows (USD per token).
 # Read 2026-12-06 from https://docs.z.ai/guides/overview/pricing,

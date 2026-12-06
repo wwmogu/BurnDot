@@ -251,7 +251,6 @@ Mistral Vibe
 
 Unpriced models
   acme-unpriced
-  devstral-2
   kimi-for-coding
 
 Warnings 1
