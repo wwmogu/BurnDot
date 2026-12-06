@@ -8,7 +8,10 @@
 // Count names vary by provider (inputTokens, input_tokens, promptTokens, prompt_tokens; outputTokens,
 // completionTokens, ...). Anthropic-style cache counts (cacheReadInputTokens, cacheCreationInputTokens) are
 // beside the input; OpenAI-style cached tokens (promptTokensDetails.cachedTokens) are inside the prompt count
-// and are split out. A total above the parts is counted as unexplained tokens (in the total, not priced).
+// and are split out. The Vercel AI SDK's cachedInputTokens is inside inputTokens for OpenAI-style providers
+// and beside it for Anthropic: it is split out when the total says so (total = input + output), or without
+// a total when the model is not a Claude model. reasoningTokens is part of the output. A total above the
+// parts is counted as unexplained tokens (in the total, not priced).
 // Credits are not read: the cost is the model's API price. Only these fields are read; the messages' text is
 // never kept.
 #include "burndot/parse.hpp"
@@ -49,10 +52,15 @@ struct Counts {
     std::int64_t cache_creation = 0;
     std::int64_t cache_read = 0;
     std::int64_t total = 0;
+    std::int64_t reasoning = 0;
+    // The AI SDK's cachedInputTokens, placed by place_sdk_cache once the model is known.
+    std::int64_t sdk_cached = 0;
     const char* model = nullptr;
     bool bad = false;
 
-    bool any() const { return input > 0 || output > 0 || cache_creation > 0 || cache_read > 0 || total > 0; }
+    bool any() const {
+        return input > 0 || output > 0 || cache_creation > 0 || cache_read > 0 || total > 0 || sdk_cached > 0;
+    }
 };
 
 Counts read_usage(yyjson_val* usage) {
@@ -69,9 +77,11 @@ Counts read_usage(yyjson_val* usage) {
                                                 "cacheCreationTokens", "cache_creation_tokens"});
     counts.total = first_count(usage, {"totalTokens", "total_tokens", "total"});
     counts.model = jstr(usage, "model");
+    counts.reasoning = std::min(counts.output, first_count(usage, {"reasoningTokens", "reasoning_tokens"}));
     if (jobj(usage, "inputTokens") || jobj(usage, "input_tokens")) {
         counts.input = first_count(usage, {"inputTokens", "input_tokens"});
         counts.cache_read = first_count(usage, {"cacheReadInputTokens", "cache_read_input_tokens"});
+        counts.sdk_cached = first_count(usage, {"cachedInputTokens", "cached_input_tokens"});
     } else {
         // An OpenAI-style prompt count includes its cached part.
         const std::int64_t prompt = first_count(usage, {"promptTokens", "prompt_tokens"});
@@ -82,7 +92,26 @@ Counts read_usage(yyjson_val* usage) {
     return counts;
 }
 
-// The newest assistant entry in a stashed run state that has usage.
+bool claude_model(const char* model) {
+    if (!model) return false;
+    std::string lower = model;
+    for (char& c : lower) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+    return lower.find("claude") != std::string::npos || lower.find("anthropic") != std::string::npos;
+}
+
+void place_sdk_cache(Counts& counts, const char* model) {
+    if (counts.sdk_cached == 0) return;
+    std::int64_t plain = counts.input;
+    const bool sums = checked_add(plain, counts.output) && counts.total > 0 && counts.total == plain;
+    const bool inside = counts.input >= counts.sdk_cached && (counts.total > 0 ? sums : !claude_model(model));
+    if (inside) counts.input -= counts.sdk_cached;
+    if (!checked_add(counts.cache_read, counts.sdk_cached)) counts.bad = true;
+    counts.sdk_cached = 0;
+}
+
+// The newest assistant entry in a stashed run state that has usage. A message that spans several calls (a
+// tool loop) stashes only its final state here, so earlier calls in it are not seen; CodeBurn reads the same
+// entry, and ccusage the newest value of each field, which is the same entry when it has them all.
 Counts read_run_state(yyjson_val* metadata) {
     yyjson_val* history =
         jobj(jobj(jobj(jobj(metadata, "runState"), "sessionState"), "mainAgentState"), "messageHistory");
@@ -152,6 +181,9 @@ ParseResult parse_codebuff_chat(std::string_view text, std::string session_id, s
         if (!counts.bad && !counts.any()) counts = read_usage(jobj(jobj(metadata, "codebuff"), "usage"));
         if (!counts.bad && !counts.any()) counts = read_run_state(metadata);
         const std::string where = "Message " + std::to_string(index + 1) + ": ";
+        const char* model = jstr(metadata, "model");
+        if (!model || !*model) model = counts.model;
+        if (!counts.bad) place_sdk_cache(counts, model);
         if (counts.bad) {
             result.warnings.push_back({path, where + "unsupported token count", WarningKind::Skipped});
             continue;
@@ -165,21 +197,22 @@ ParseResult parse_codebuff_chat(std::string_view text, std::string session_id, s
         record.output_tokens = counts.output;
         record.cache_creation_tokens = counts.cache_creation;
         record.cache_read_tokens = counts.cache_read;
+        record.reasoning_tokens = counts.reasoning;
         const auto counted = billable(record);
         if (!counted) {
             result.warnings.push_back({path, where + "token total overflowed", WarningKind::Skipped});
             continue;
         }
         if (counts.total > *counted) record.unexplained_tokens = counts.total - *counted;
-        const char* model = jstr(metadata, "model");
-        if (!model || !*model) model = counts.model;
         record.model = model && *model ? model : "unknown";
         record.timestamp_ms = chat_started;
         if (!time_of(jobj(message, "timestamp"), record.timestamp_ms) &&
             !time_of(jobj(message, "createdAt"), record.timestamp_ms)) {
             time_of(jobj(metadata, "timestamp"), record.timestamp_ms);
         }
-        if (const char* id = jstr(message, "id"); id && *id) record.dedup_key = "codebuff:" + session_id + ":" + id;
+        // Without an id, the message's place in the chat names it.
+        const char* id = jstr(message, "id");
+        record.dedup_key = "codebuff:" + session_id + ":" + (id && *id ? std::string(id) : "#" + std::to_string(index));
         record.sequence = static_cast<std::int64_t>(result.records.size());
         result.records.push_back(std::move(record));
     }

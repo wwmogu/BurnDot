@@ -88,6 +88,35 @@ TEST(codebuff_reads_usage_from_each_place_a_message_keeps_it) {
     CHECK_EQ(stashed.timestamp_ms, stamp("2026-11-20T01:00:00Z"));
 }
 
+TEST(codebuff_places_the_ai_sdk_cached_count_by_the_total_or_the_model) {
+    const auto parsed = burndot::parse_codebuff_chat(
+        // OpenAI through the AI SDK: the total says the cached part is inside the input.
+        R"([{"id":"a1","variant":"ai","metadata":{"model":"gpt-5","usage":{"inputTokens":1000,"outputTokens":50,)"
+        R"("reasoningTokens":20,"cachedInputTokens":600,"totalTokens":1050}}},)"
+        // Anthropic through the AI SDK: the total says it is beside the input.
+        R"({"id":"a2","variant":"ai","metadata":{"model":"claude-sonnet-4-5","usage":{"inputTokens":10,)"
+        R"("outputTokens":5,"cachedInputTokens":600,"totalTokens":615}}},)"
+        // No total: a Claude model keeps it beside, any other model inside.
+        R"({"id":"a3","variant":"ai","metadata":{"model":"claude-haiku-4-5","usage":{"inputTokens":10,)"
+        R"("outputTokens":5,"cachedInputTokens":600}}},)"
+        R"({"id":"a4","variant":"ai","metadata":{"model":"gpt-5","usage":{"inputTokens":700,)"
+        R"("outputTokens":5,"cachedInputTokens":600}}}])",
+        kSession, "acme", "/home/alice/chat-messages.json", 7);
+    CHECK(parsed.warnings.empty());
+    CHECK_EQ(parsed.records.size(), 4u);
+    CHECK_EQ(parsed.records[0].input_tokens, 400);
+    CHECK_EQ(parsed.records[0].cache_read_tokens, 600);
+    CHECK_EQ(parsed.records[0].output_tokens, 50);
+    CHECK_EQ(parsed.records[0].reasoning_tokens, 20);
+    CHECK_EQ(parsed.records[0].unexplained_tokens, 0);
+    CHECK_EQ(parsed.records[1].input_tokens, 10);
+    CHECK_EQ(parsed.records[1].cache_read_tokens, 600);
+    CHECK_EQ(parsed.records[2].input_tokens, 10);
+    CHECK_EQ(parsed.records[2].cache_read_tokens, 600);
+    CHECK_EQ(parsed.records[3].input_tokens, 100);
+    CHECK_EQ(parsed.records[3].cache_read_tokens, 600);
+}
+
 TEST(codebuff_flags_bad_counts_and_skips_a_torn_chat) {
     const auto bad = burndot::parse_codebuff_chat(
         R"([{"variant":"ai","metadata":{"usage":{"inputTokens":1.5}}},{"variant":"ai","metadata":{"usage":{"inputTokens":4}}}])",
@@ -98,7 +127,8 @@ TEST(codebuff_flags_bad_counts_and_skips_a_torn_chat) {
     // No model and no time anywhere: "unknown", dated by the file.
     CHECK_EQ(bad.records[0].model, "unknown");
     CHECK_EQ(bad.records[0].timestamp_ms, 7);
-    CHECK(bad.records[0].dedup_key.empty());
+    // Without an id, its place in the chat names the message, so two roots still count it once.
+    CHECK_EQ(bad.records[0].dedup_key, "codebuff:manicode/acme/not-a-time:#1");
 
     const auto torn = burndot::parse_codebuff_chat(R"([{"variant":"ai")", kSession, "acme", "p", 7);
     CHECK(torn.records.empty());
