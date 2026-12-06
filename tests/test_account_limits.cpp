@@ -79,7 +79,7 @@ TEST(account_limits_round_trip_and_skip_bad_entries) {
     CHECK(!burndot::parse_account_limits("[]").weekly[claude]);
 }
 
-TEST(save_weekly_limit_rewrites_only_a_changed_value) {
+TEST(save_weekly_limit_rewrites_a_changed_or_stale_value) {
     const auto root = std::filesystem::temp_directory_path() / "burndot-account-limits";
     std::filesystem::remove_all(root);
     burndot::LimitSnapshot limit;
@@ -98,11 +98,16 @@ TEST(save_weekly_limit_rewrites_only_a_changed_value) {
     later.observed_ms = kNow + 60000;
     CHECK(burndot::save_weekly_limit(root, burndot::Source::Claude, later, error));
     CHECK_EQ(burndot::read_account_limits(root).weekly[claude]->observed_ms, kNow);
-    // A new percent replaces it.
+    // The same value seen 5 minutes after the saved one is written again, so "as of" stays fresh.
+    later.observed_ms = kNow + burndot::kLimitRefreshMs;
+    CHECK(burndot::save_weekly_limit(root, burndot::Source::Claude, later, error));
+    CHECK_EQ(burndot::read_account_limits(root).weekly[claude]->observed_ms, kNow + burndot::kLimitRefreshMs);
+    // A new percent replaces it at once.
+    later.observed_ms = kNow + burndot::kLimitRefreshMs + 60000;
     later.used_percent = 25;
     CHECK(burndot::save_weekly_limit(root, burndot::Source::Claude, later, error));
     CHECK_NEAR(burndot::read_account_limits(root).weekly[claude]->used_percent, 25, 1e-9);
-    CHECK_EQ(burndot::read_account_limits(root).weekly[claude]->observed_ms, kNow + 60000);
+    CHECK_EQ(burndot::read_account_limits(root).weekly[claude]->observed_ms, kNow + burndot::kLimitRefreshMs + 60000);
     std::filesystem::remove_all(root);
 }
 

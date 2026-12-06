@@ -23,6 +23,7 @@ burndot-home.txt
 /prices.json
 /prices.json.tmp
 /prices.json.bak
+/account-limits.json
 
 # Local list of personal strings for the privacy gate (never commit it)
 .privacy-denylist
