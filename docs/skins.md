@@ -170,6 +170,12 @@ Every key left out takes the value in the tables above: BITE as it was when form
 These defaults are frozen. A later change to the built-in BITE skin does not change what an existing
 skin file means.
 
+Source colours for sources added after format 1 (`source.gemini` and later) have a default too. A
+skin file written before a source existed could not choose its colour, so when the file leaves such a
+colour out and the default fails the source contrast rule below on the file's `surface`, that colour
+becomes the file's `inkMuted` instead, and the skin still loads. A colour the file sets is checked as
+usual.
+
 ### Contrast rules
 
 After defaults are filled in, both palettes are checked. A skin that fails one rule is rejected as a
