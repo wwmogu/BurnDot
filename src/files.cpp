@@ -157,6 +157,7 @@ bool wanted_log(Source source, const std::string& filename) {
     if (source == Source::Qwen) return qwen_chat_name(lower);
     if (source == Source::Kimi) return lower == "wire.jsonl";
     if (source == Source::Amp) return lower.size() > 7 && lower.starts_with("t-") && ends_with(lower, ".json");
+    if (source == Source::Droid) return lower.size() > 14 && ends_with(lower, ".settings.json");
     if (source == Source::Codex) return jsonl;
     return ends_with(lower, ".jsonl") && !zst;
 }
@@ -1160,6 +1161,40 @@ void discover_amp_logs(SourceDiscovery& d) {
     }
 }
 
+// Factory Droid keeps <root>/<folder>/<id>.jsonl (the conversation) and <id>.settings.json with the session's
+// token totals. Only the settings files are listed. The folder is the project.
+void discover_droid_logs(SourceDiscovery& d) {
+    std::vector<std::filesystem::path> roots = d.options.roots_of(Source::Droid);
+    const std::string& env = d.options.env_of(Source::Droid, 0);
+    if (roots.empty() && !blank_text(env)) {
+        for (const auto& part : split_list(env)) {
+            const std::string trimmed = trim_copy(part);
+            if (!blank_text(trimmed)) roots.push_back(expand_user(trimmed, d.options.home));
+        }
+    }
+    if (roots.empty() && !d.options.home.empty() && blank_text(env)) {
+        roots.push_back(d.options.home / ".factory" / "sessions");
+    }
+    const int slot = static_cast<int>(Source::Droid);
+    for (const auto& root : roots) {
+        const int before = static_cast<int>(d.result.files.size());
+        // A root is the sessions folder or the .factory folder above it.
+        const std::filesystem::path sessions = plain_directory(root / "sessions") ? root / "sessions" : root;
+        if (plain_directory(sessions)) {
+            const std::size_t first = d.result.files.size();
+            d.result.not_opened[slot] += walk_files(sessions, Source::Droid, d.result.files, d.result.warnings, d.tick);
+            for (std::size_t i = first; i < d.result.files.size(); ++i) {
+                LogFile& file = d.result.files[i];
+                const std::string name = path_to_utf8(file.path.filename());
+                file.session_id = name.substr(0, name.size() - std::strlen(".settings.json"));
+                if (file.path.parent_path() != sessions)
+                    file.project = path_to_utf8(file.path.parent_path().filename());
+            }
+        }
+        d.searched(root, before);
+    }
+}
+
 SourceDiscoverFn discover_function(Source source) {
     switch (source) {
         case Source::Claude:
@@ -1186,6 +1221,8 @@ SourceDiscoverFn discover_function(Source source) {
             return discover_kimi_logs;
         case Source::Amp:
             return discover_amp_logs;
+        case Source::Droid:
+            return discover_droid_logs;
     }
     return nullptr;
 }

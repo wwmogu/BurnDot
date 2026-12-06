@@ -581,6 +581,8 @@ TEST(skin_source_added_after_format_one_never_rejects_an_old_skin) {
     CHECK_EQ(result.skin->skin.light[SkinRole::SourceKimi], 0xA82A45u);
     CHECK_EQ(result.skin->skin.dark[SkinRole::SourceAmp], 0x202020u);
     CHECK_EQ(result.skin->skin.light[SkinRole::SourceAmp], 0x962E96u);
+    CHECK_EQ(result.skin->skin.dark[SkinRole::SourceDroid], 0x202020u);
+    CHECK_EQ(result.skin->skin.light[SkinRole::SourceDroid], 0x6B6413u);
 
     // A Gemini colour the file sets is checked as usual.
     result = parse(skin(R"("dark":{"source":{"gemini":"#303030"}})"));
