@@ -227,8 +227,18 @@ const char* const kPaths[] = {"$.type",
                               "$.id"};
 static_assert(std::size(kPaths) == EventId - Type + 1);
 
-std::string field(const char* path) {
-    return std::string("CASE WHEN json_valid(event_json) THEN json_extract(event_json, '") + path + "') END";
+// A selected row (session_id, the kPaths fields as one JSON array, created_at) in the Column layout. A row
+// whose event_json is not JSON has Valid 0.
+std::vector<SqliteValue> columns_of(const std::vector<SqliteValue>& selected) {
+    if (selected.size() != 3) return {};
+    std::vector<SqliteValue> row(kColumns);
+    row[Session] = selected[0];
+    row[Created] = selected[2];
+    const auto fields = sqlite_json_values(selected[1], std::size(kPaths));
+    row[Valid] = SqliteValue::of(std::int64_t{fields ? 1 : 0});
+    if (fields)
+        for (std::size_t i = 0; i < fields->size(); ++i) row[Type + i] = std::move((*fields)[i]);
+    return row;
 }
 
 std::optional<std::int64_t> time_of_value(const SqliteValue& value) {
@@ -260,8 +270,7 @@ ParseResult read_openclaw_database(SqliteSource& db, const LogFile& file, std::s
         result.warnings.push_back({path, "The database has no transcript_events table", WarningKind::Skipped});
         return result;
     }
-    std::string sql = "SELECT session_id, json_valid(event_json)";
-    for (const char* json_path : kPaths) sql += ", " + field(json_path);
+    std::string sql = "SELECT session_id, " + sqlite_json_fields("event_json", kPaths);
     sql += std::string(", ") + (has("created_at") ? "created_at" : "NULL") + " FROM transcript_events";
     sql +=
         " WHERE CASE WHEN json_valid(event_json) THEN json_extract(event_json, '$.type') IN"
@@ -274,7 +283,8 @@ ParseResult read_openclaw_database(SqliteSource& db, const LogFile& file, std::s
     int bad_count = 0;
     const bool ok = db.query(
         sql,
-        [&](const std::vector<SqliteValue>& row) {
+        [&](const std::vector<SqliteValue>& selected) {
+            const std::vector<SqliteValue> row = columns_of(selected);
             if (row.size() != kColumns) return true;
             const std::string id = sqlite_text(row[Session]);
             if (id != session) {

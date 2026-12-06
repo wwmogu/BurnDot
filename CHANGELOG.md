@@ -4,6 +4,10 @@ All notable changes are listed here, newest first. Costs are estimates.
 
 ## Unreleased
 
+Changed:
+
+- OpenCode, Kilo and OpenClaw databases are read with much less work: each message's JSON is now checked once instead of once per field. A synthetic 830 MB OpenCode database took about 0.8 s to read instead of 2.8 s, and the counts are the same (#298).
+
 Added:
 
 - GLM (ZCode), Qwen (Qwen Code) and Kimi models now have a cost: list prices from Z.ai, Alibaba Cloud Model Studio (international) and Moonshot. Qwen models whose price grows with the prompt, such as `qwen3-coder-plus`, are priced per request at the band the prompt falls in. Plan aliases with no list price, such as `kimi-for-coding` and `coder-model`, are still flagged as unpriced (#301).

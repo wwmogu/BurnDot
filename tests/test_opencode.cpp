@@ -193,6 +193,73 @@ TEST(opencode_reads_both_table_generations_and_never_writes_beside_the_database)
     std::filesystem::remove_all(home);
 }
 
+// The fields of a message are read from one JSON array per row (#298); each must keep the type json_extract
+// gives it on its own: true as 1, a whole REAL as a count, text and fractions refused, an object as its text.
+TEST(opencode_reads_each_json_field_with_the_type_sqlite_gives_it) {
+    const auto home = scratch("opencode-types");
+    const auto data = home / ".local" / "share" / "opencode";
+    {
+        OpenCode oc(data / "opencode.db");
+        oc.current();
+        oc.run("INSERT INTO session_v2 VALUES ('ses_1',NULL,NULL,NULL,'/home/alice/acme','t',1795136400000,0)");
+        oc.run(
+            "INSERT INTO session_message VALUES "
+            "('m_bool','ses_1','assistant',1,1795136401000,0,'{\"model\":{\"id\":\"gpt-5\",\"providerID\":"
+            "\"openai\"},\"tokens\":{\"input\":true,\"output\":false,\"reasoning\":null,\"cache\":{\"read\":2.0,"
+            "\"write\":-3}},\"cost\":2}'),"
+            "('m_obj','ses_1','assistant',2,1795136402000,0,'{\"model\":{\"id\":{\"name\":\"x\"},\"providerID\":"
+            "\" open\\u0061i \"},\"tokens\":{\"input\":1e2,\"output\":9007199254740993}}'),"
+            // No time_created: the JSON's time.created is used.
+            "('m_time','ses_1','assistant',3,NULL,0,'{\"model\":{\"id\":\"gpt-\\u00e9\"},\"time\":{\"created\":"
+            "1795136403000},\"tokens\":{\"input\":4}}'),"
+            "('m_frac','ses_1','assistant',4,1795136404000,0,'{\"tokens\":{\"input\":1.5}}'),"
+            "('m_text','ses_1','assistant',5,1795136405000,0,'{\"tokens\":{\"input\":\"7\"}}'),"
+            "('m_big','ses_1','assistant',6,1795136406000,0,'{\"tokens\":{\"input\":18446744073709551615}}'),"
+            "('m_null','ses_1','assistant',7,1795136407000,0,NULL),"
+            "('m_bad','ses_1','assistant',8,1795136408000,0,'{\"tokens\":')");
+    }
+    std::vector<burndot::Warning> warnings;
+    const auto rows = read_all(burndot::discover_logs(opencode_only(home)), &warnings);
+    CHECK_EQ(rows.size(), 3u);
+    const auto* b = find(rows, "opencode:m_bool");
+    CHECK(b != nullptr);
+    if (b) {
+        CHECK_EQ(b->input_tokens, 1);
+        CHECK_EQ(b->output_tokens, 0);
+        CHECK_EQ(b->reasoning_tokens, 0);
+        CHECK_EQ(b->cache_read_tokens, 2);
+        CHECK_EQ(b->cache_creation_tokens, 0);
+        CHECK(b->stored_cost_usd.has_value() && *b->stored_cost_usd == 2.0);
+        CHECK_EQ(b->timestamp_ms, kT0 + 1000);
+    }
+    const auto* o = find(rows, "opencode:m_obj");
+    CHECK(o != nullptr);
+    if (o) {
+        CHECK_EQ(o->model, "{\"name\":\"x\"}");
+        CHECK_EQ(o->route_provider, "openai");
+        CHECK_EQ(o->input_tokens, 100);
+        CHECK_EQ(o->output_tokens, 9007199254740993LL);
+    }
+    const auto* t = find(rows, "opencode:m_time");
+    CHECK(t != nullptr);
+    if (t) {
+        CHECK_EQ(t->model, "gpt-\xC3\xA9");
+        CHECK_EQ(t->timestamp_ms, kT0 + 3000);
+        CHECK_EQ(t->input_tokens, 4);
+    }
+    // Two rows that are not JSON, three with a count that is not a whole number.
+    CHECK_EQ(warnings.size(), 2u);
+    bool not_json = false;
+    bool bad = false;
+    for (const auto& warning : warnings) {
+        not_json = not_json || warning.message.starts_with("2 message(s) are not valid JSON");
+        bad = bad || warning.message.starts_with("3 message(s) have an unsupported token count");
+    }
+    CHECK(not_json);
+    CHECK(bad);
+    std::filesystem::remove_all(home);
+}
+
 TEST(opencode_finds_channel_databases_and_reports_one_without_messages) {
     const auto home = scratch("opencode-dirs");
     const auto data = home / "oc-data";
