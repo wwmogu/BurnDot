@@ -124,6 +124,9 @@ const SourceSpec kSources[] = {
     {Source::Kilo, "kilo", "kilo", 131072, SourceCost::Logged, "KILO_DATA_DIR", "XDG_DATA_HOME", "", nullptr,
      [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_kilo(std::move(records)); }, false,
      false, SqliteTable{nullptr, {}, "", nullptr, read_kilo_database}},
+    {Source::ZCode, "zcode", "zcode", 262144, SourceCost::Table, "ZCODE_HOME", "", "", nullptr,
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_zcode(std::move(records)); }, false,
+     false, SqliteTable{nullptr, {}, "", nullptr, read_zcode_database}},
 };
 
 std::span<const SourceSpec> source_registry() { return kSources; }

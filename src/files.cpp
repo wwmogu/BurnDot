@@ -1377,6 +1377,28 @@ void discover_opencode_logs(SourceDiscovery& d) {
 
 void discover_kilo_logs(SourceDiscovery& d) { discover_opencode_family(d, Source::Kilo, "kilo", {"kilo", "opencode"}); }
 
+// ZCode keeps its usage ledger in <ZCODE_HOME or ~/.zcode>/cli/db/db.sqlite. Only that file is listed, never
+// the rest of ZCode's folder (settings, sign-in, sessions' content).
+void discover_zcode_logs(SourceDiscovery& d) {
+    std::vector<std::filesystem::path> roots = d.options.roots_of(Source::ZCode);
+    const std::string& env = d.options.env_of(Source::ZCode, 0);
+    if (roots.empty() && !blank_text(env)) {
+        for (const auto& part : split_list(env)) {
+            const std::string trimmed = trim_copy(part);
+            if (!blank_text(trimmed)) roots.push_back(expand_user(trimmed, d.options.home));
+        }
+    }
+    if (roots.empty() && !d.options.home.empty() && blank_text(env)) roots.push_back(d.options.home / ".zcode");
+    for (const auto& root : roots) {
+        const int before = static_cast<int>(d.result.files.size());
+        tick_walk(d.tick);
+        const std::filesystem::path folder = root / "cli" / "db";
+        if (plain_directory(root) && plain_directory(root / "cli") && plain_directory(folder))
+            list_database(d, folder / "db.sqlite", Source::ZCode);
+        d.searched(root, before);
+    }
+}
+
 SourceDiscoverFn discover_function(Source source) {
     switch (source) {
         case Source::Claude:
@@ -1415,6 +1437,8 @@ SourceDiscoverFn discover_function(Source source) {
             return discover_opencode_logs;
         case Source::Kilo:
             return discover_kilo_logs;
+        case Source::ZCode:
+            return discover_zcode_logs;
     }
     return nullptr;
 }

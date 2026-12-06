@@ -166,8 +166,17 @@ Kilo
   Searched <HOME>/.local/share/kilo  exists  files 1
   status ok
 
+ZCode
+  files 1  not opened 0  recent 1  older 0  bytes 20480
+  discover <time> ms  parse <time> ms
+  rows 1  tokens 960
+  latest 2026-12-02T18:00:00.000Z
+  Searched <HOME>/.zcode  exists  files 1
+  status ok
+
 Unpriced models
   acme-unpriced
+  glm-4.6
   kimi-for-coding
 
 Warnings 1
