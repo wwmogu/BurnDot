@@ -149,6 +149,10 @@ TEST(analysis_project_labels_never_show_full_paths) {
     CHECK_EQ(project_label("c--Users-alice-work-acme", "C:\\Users\\alice"), std::string("work-acme"));
     CHECK_EQ(project_label("--home-alice-acme--", "/home/alice"), std::string("acme"));
     CHECK_EQ(project_label("-home-alice", "/home/alice"), std::string("~"));
+    CHECK_EQ(project_label("/home/alice", "/home/alice"), std::string("~"));
+    CHECK_EQ(project_label("/home/alice/", "/home/alice"), std::string("~"));
+    CHECK_EQ(project_label("c:\\users\\Alice", "C:\\Users\\alice\\"), std::string("~"));
+    CHECK_EQ(project_label("/home/alice/acme", "/home/alice/"), std::string("acme"));
     CHECK_EQ(project_label("D--src-acme", "C:\\Users\\alice"), std::string("src-acme"));
     CHECK_EQ(project_label("-home-alicex-acme", "/home/alice"), std::string("home-alicex-acme"));
     CHECK_EQ(project_label("acme", "/home/alice"), std::string("acme"));
@@ -204,4 +208,52 @@ TEST(analysis_bad_time_zone_is_an_error) {
     const auto result = burndot::build_analysis({}, prices, options, kNow, "");
     CHECK(!result.valid);
     CHECK(!result.error.empty());
+}
+
+namespace {
+constexpr std::int64_t kWeekMinutes = 7 * 24 * 60;
+burndot::LimitSnapshot limit(double used, std::int64_t observed, std::int64_t resets) {
+    burndot::LimitSnapshot out;
+    out.used_percent = used;
+    out.observed_ms = observed;
+    out.window_minutes = kWeekMinutes;
+    out.resets_at_ms = resets;
+    return out;
+}
+}  // namespace
+
+TEST(limit_forecast_projects_the_average_rate_to_the_reset) {
+    const std::int64_t start = at("2026-11-23T00:00:00Z");
+    const std::int64_t reset = start + 7 * kDay;
+    // Two days in, 20 % used: 70 % at the reset, never runs out.
+    auto slow = burndot::forecast_limit(limit(20, start + 2 * kDay, reset), start + 3 * kDay);
+    CHECK(slow.known);
+    CHECK_NEAR(slow.projected_percent, 70.0, 1e-9);
+    CHECK_EQ(slow.runs_out_ms, 0);
+    CHECK_EQ(slow.resets_at_ms, reset);
+    // Two days in, 40 %: 140 % at the reset, 100 % after five days.
+    auto fast = burndot::forecast_limit(limit(40, start + 2 * kDay, reset), start + 2 * kDay);
+    CHECK_NEAR(fast.projected_percent, 140.0, 1e-9);
+    CHECK_EQ(fast.runs_out_ms, start + 5 * kDay);
+    // Already used up: it ran out when it was logged.
+    auto spent = burndot::forecast_limit(limit(100, start + 4 * kDay, reset), start + 5 * kDay);
+    CHECK(spent.known);
+    CHECK_EQ(spent.runs_out_ms, start + 4 * kDay);
+}
+
+TEST(limit_forecast_says_nothing_when_it_cannot_know) {
+    const std::int64_t start = at("2026-11-23T00:00:00Z");
+    const std::int64_t reset = start + 7 * kDay;
+    // Too early: under half a day of the week.
+    CHECK(!burndot::forecast_limit(limit(5, start + kDay / 4, reset), start + kDay).known);
+    CHECK(burndot::forecast_limit(limit(5, start + kDay / 2, reset), start + kDay).known);
+    // The reset has passed, so the logged percent no longer holds.
+    CHECK(!burndot::forecast_limit(limit(50, start + 3 * kDay, reset), reset).known);
+    // No reset time or window length.
+    CHECK(!burndot::forecast_limit(limit(50, start + 3 * kDay, 0), start + 3 * kDay).known);
+    auto no_window = limit(50, start + 3 * kDay, reset);
+    no_window.window_minutes = 0;
+    CHECK(!burndot::forecast_limit(no_window, start + 3 * kDay).known);
+    // A snapshot logged before its window began does not fit it.
+    CHECK(!burndot::forecast_limit(limit(50, start - kDay, reset), start + kDay).known);
 }
