@@ -70,6 +70,9 @@ TEST(codex_rpc_pending_error_and_no_weekly) {
     CHECK(burndot::parse_codex_rate_limits("{\"id\":2,\"error\":{\"code\":-32600,\"message\":\"not signed in\"}}\n",
                                            kNow)
               .outcome == burndot::CodexRpcOutcome::Error);
+    // "error":null next to a result is not an error.
+    CHECK(burndot::parse_codex_rate_limits("{\"id\":2,\"error\":null,\"result\":{\"rateLimits\":{}}}\n", kNow).outcome ==
+          burndot::CodexRpcOutcome::Ok);
     const auto five_hour = burndot::parse_codex_rate_limits(
         "{\"id\":2,\"result\":{\"rateLimits\":{\"primary\":{\"usedPercent\":5,\"windowDurationMins\":300}}}}\n", kNow);
     CHECK(five_hour.outcome == burndot::CodexRpcOutcome::Ok);

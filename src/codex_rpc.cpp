@@ -46,7 +46,7 @@ CodexRpcResult parse_codex_rate_limits(std::string_view stdout_text, std::int64_
         if (!root || !yyjson_is_obj(root)) return;
         const auto id = jint_key(root, "id");
         if (!id || *id != kCodexRateLimitsId) return;
-        if (jobj(root, "error")) {
+        if (yyjson_val* error = jobj(root, "error"); error && !yyjson_is_null(error)) {
             result.outcome = CodexRpcOutcome::Error;
             return;
         }
