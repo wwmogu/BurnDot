@@ -258,14 +258,21 @@ TEST(sqlite_open_handles_unusual_characters_in_the_path) {
 
 TEST(sqlite_uri_escapes_and_keeps_windows_forms) {
     using burndot::sqlite_uri;
+#if defined(_WIN32)
+    CHECK_EQ(sqlite_uri(L"C:\\Users\\alice\\a#b?c%d.db", SqliteOpenMode::Shared),
+             std::string("file:///C:/Users/alice/a%23b%3Fc%25d.db?mode=ro"));
+    CHECK_EQ(sqlite_uri(L"C:\\Users\\alice\\s.db", SqliteOpenMode::Snapshot),
+             std::string("file:///C:/Users/alice/s.db?mode=ro&immutable=1"));
+    CHECK_EQ(sqlite_uri(L"\\\\server\\share\\s.db", SqliteOpenMode::Shared),
+             std::string("file:////server/share/s.db?mode=ro"));
+#else
     CHECK_EQ(sqlite_uri("/home/alice/a#b?c%d.db", SqliteOpenMode::Shared),
              std::string("file:///home/alice/a%23b%3Fc%25d.db?mode=ro"));
     CHECK_EQ(sqlite_uri("/home/alice/s.db", SqliteOpenMode::Snapshot),
              std::string("file:///home/alice/s.db?mode=ro&immutable=1"));
-#if defined(_WIN32)
-    CHECK_EQ(sqlite_uri(L"C:\\Users\\alice\\s.db", SqliteOpenMode::Shared),
-             std::string("file:///C:/Users/alice/s.db?mode=ro"));
-    CHECK_EQ(sqlite_uri(L"\\\\server\\share\\s.db", SqliteOpenMode::Shared),
-             std::string("file:////server/share/s.db?mode=ro"));
 #endif
+    // A relative path is made absolute first.
+    const std::string relative = sqlite_uri("usage.db", SqliteOpenMode::Shared);
+    CHECK(relative.rfind("file:///", 0) == 0);
+    CHECK(relative.find("/usage.db?mode=ro") != std::string::npos);
 }
