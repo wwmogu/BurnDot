@@ -91,6 +91,9 @@ ParseResult parse_mux_jsonl(std::string_view text, std::string session_id, std::
 ParseResult read_zed_database(SqliteSource& db, const LogFile& file, std::string path);
 // Forge's .forge.db: each message's token counts, cost and model, picked out of the conversation JSON by SQLite.
 ParseResult read_forge_database(SqliteSource& db, const LogFile& file, std::string path);
+// Mistral Vibe: a Vibe 2 session's meta.json (stats) or a Vibe 3 session's latest checkpoint.json
+// (committed_token_usage); one total per session.
+ParseResult parse_vibe_session(std::string_view text, const LogFile& file, std::string path);
 std::vector<UsageRecord> dedup_pi(std::vector<UsageRecord> records);
 // Same dedup key: keep the copy with more billable tokens, then more output tokens.
 std::vector<UsageRecord> dedup_dsh(std::vector<UsageRecord> records);
@@ -138,6 +141,8 @@ std::vector<UsageRecord> dedup_mux(std::vector<UsageRecord> records);
 std::vector<UsageRecord> dedup_zed(std::vector<UsageRecord> records);
 // Key: conversation id and message position, across roots.
 std::vector<UsageRecord> dedup_forge(std::vector<UsageRecord> records);
+// Key: the session id, across roots. Keeps the copy saved last.
+std::vector<UsageRecord> dedup_vibe(std::vector<UsageRecord> records);
 
 struct ZstdResult {
     std::string text;

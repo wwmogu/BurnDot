@@ -49,5 +49,7 @@ discover zed
 discover zed files 1 not_opened 0
 discover forge
 discover forge files 1 not_opened 0
-parsing 16/26
-parsing 26/26
+discover vibe
+discover vibe files 1 not_opened 0
+parsing 16/27
+parsing 27/27

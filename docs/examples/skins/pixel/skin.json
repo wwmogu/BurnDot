@@ -40,7 +40,8 @@
       "devin": "#B47800",
       "mux": "#F53D3D",
       "zed": "#E8E8E8",
-      "forge": "#62F53D"
+      "forge": "#62F53D",
+      "vibe": "#F53D9F"
     }
   },
   "light": {
@@ -81,7 +82,8 @@
       "devin": "#B9730F",
       "mux": "#7E0707",
       "zed": "#2B2B2B",
-      "forge": "#269B08"
+      "forge": "#269B08",
+      "vibe": "#7E0746"
     }
   },
   "metrics": { "cardRadius": 2, "controlRadius": 0, "ballRimWidth": 2 },

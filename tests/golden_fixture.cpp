@@ -306,6 +306,14 @@ static void write_golden_fixture(const std::filesystem::path& home) {
                  " '2026-12-02 08:00:00', '2026-12-02 09:30:00.250000', NULL);",
                  nullptr, nullptr, nullptr);
     sqlite3_close(forge);
+
+    // Mistral Vibe also starts off in the window: one Vibe 2 session's running totals in meta.json; the system
+    // prompt beside them is never kept.
+    test::write_file(home / ".vibe/logs/session/session_20261202_090000_alice123/meta.json",
+          "{\"session_id\":\"alice123-session\",\"start_time\":\"2026-12-02T09:00:00Z\","
+          "\"end_time\":\"2026-12-02T10:00:00Z\",\"stats\":{\"steps\":3,\"session_prompt_tokens\":1500,"
+          "\"session_completion_tokens\":200,\"session_cached_tokens\":1000},\"system_prompt\":{\"content\":"
+          "\"hello\",\"role\":\"system\"},\"config\":{\"active_model\":\"devstral-2\"}}\n");
 }
 
 int main(int argc, char** argv) {
