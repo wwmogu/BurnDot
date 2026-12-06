@@ -356,7 +356,7 @@ void SettingsWindow::build_sources(int& y) {
     page.controls.push_back(rescan);
     y += kStep;
     // Each source: its name (opens its details), how its last scan went, and whether it is read at all.
-    kit::Caption column{{kRight - 160, y, 160, 20}, label("onBall"), true};
+    kit::Caption column{{kRight - 160, y, 160, 20}, label("readSource"), true};
     column.right = true;  // over the toggles, which sit at the right edge
     page.captions.push_back(column);
     y += 22;
@@ -392,7 +392,7 @@ void SettingsWindow::build_sources(int& y) {
         on.kind = KitKind::Toggle;
         on.id = kSourceBase + slot;
         on.rect = {kRight - 64, y, 64, kRow};
-        on.name = label(spec.label_key) + L", " + label("showOnBall");
+        on.name = label(spec.label_key) + L", " + label("readSourceName");
         on.value = read ? 1 : 0;
         page.controls.push_back(on);
         y += kRow;
