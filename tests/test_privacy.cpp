@@ -4,6 +4,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <string_view>
 
 namespace {
 
@@ -18,7 +19,7 @@ std::string lower_copy(std::string text) {
 
 TEST(sources_have_no_telemetry_and_network_is_isolated) {
     const std::filesystem::path root = BURNDOT_SOURCE_DIR;
-    const char* banned[] = {"sentry",     "telemetry", "google-analytics", "mixpanel",           "amplitude",
+    const char* banned[] = {"sentry",     "telemetry", "google-analytics", "mixpanel",        "amplitude",
                             "phone-home", "appdata",   "xdg_config_home",  ".config/burndot", "api_key"};
     const char* network[] = {"curl_easy", "winhttp", "internetopen", "getaddrinfo"};
     int files = 0;
@@ -37,7 +38,15 @@ TEST(sources_have_no_telemetry_and_network_is_isolated) {
         const std::string lowered = lower_copy(text);
         ++files;
         for (const char* word : banned) {
-            CHECK(lowered.find(word) == std::string::npos);
+            std::string scanned = lowered;
+            // src/roaming.cpp may name the roaming folder's variable once, quoted (#304), as in check_privacy.py.
+            if (relative == "src/roaming.cpp" && std::string_view(word) == "appdata") {
+                const std::string literal = "\"appdata\"";
+                const auto at = scanned.find(literal);
+                if (at != std::string::npos && scanned.find(literal, at + 1) == std::string::npos)
+                    scanned.erase(at, literal.size());
+            }
+            if (scanned.find(word) != std::string::npos) throw test::Fail(relative + " contains " + word);
         }
         if (relative != "src/price_update.cpp") {
             for (const char* word : network) {

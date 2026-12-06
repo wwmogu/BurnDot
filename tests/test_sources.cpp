@@ -54,6 +54,22 @@ burndot::PriceTable prices() {
 
 }  // namespace
 
+TEST(the_roaming_folder_is_read_once_and_must_be_absolute) {
+    const auto absolute = std::filesystem::temp_directory_path() / "alice-roaming";
+    std::vector<std::string> asked;
+    auto from = [&](std::string value) {
+        return [&asked, value](const char* name) {
+            asked.push_back(name);
+            return value;
+        };
+    };
+    CHECK(burndot::roaming_folder(from(burndot::path_to_utf8(absolute))) == absolute);
+    CHECK_EQ(asked.size(), 1u);
+    CHECK(burndot::roaming_folder(from("")).empty());
+    CHECK(burndot::roaming_folder(from("  ")).empty());
+    CHECK(burndot::roaming_folder(from("relative/roaming")).empty());
+}
+
 TEST(source_env_is_read_by_the_registry_names) {
     burndot::DiscoverOptions options;
     burndot::read_source_env(options, [](const char* name) { return std::string("value of ") + name; });
@@ -67,6 +83,8 @@ TEST(source_env_is_read_by_the_registry_names) {
     CHECK_EQ(options.env_of(burndot::Source::Antigravity, 0), "value of ANTIGRAVITY_DATA_DIR");
     // A row with no second variable leaves that slot unset.
     CHECK(options.env_of(burndot::Source::Claude, 1).empty());
+    // "value of APPDATA" is relative, so no roaming folder.
+    CHECK(options.roaming.empty());
     // Every source is loaded unless a caller turns it off.
     for (const auto& spec : burndot::source_registry()) CHECK(options.loads(spec.id));
     options.set_loaded(burndot::Source::Grok, false);

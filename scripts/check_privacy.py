@@ -33,6 +33,11 @@ EXTENSIONS = {".cpp", ".hpp", ".h", ".rc", ".manifest"}
 SKIP = ("third_party/", "build", "tests/")
 
 
+# The one shipped file that may name Windows' roaming application data folder, read-only, for the Cline and
+# Goose default folders (owner decision, #304). Only its environment variable's name, quoted, once.
+ROAMING_FILE = "src/roaming.cpp"
+ROAMING_LITERAL = '"appdata"'
+
 HOOK = ".githooks/pre-commit"
 
 
@@ -46,6 +51,18 @@ def hook_mode_problem(ls_files_output):
     return None
 
 
+def banned_words(relative, text):
+    """Problems for the banned words in one shipped file. text is the file's lowercased contents."""
+    problems = []
+    for word in BANNED:
+        count = text.count(word)
+        if word == "appdata" and relative == ROAMING_FILE and text.count(ROAMING_LITERAL) == 1:
+            count -= 1
+        if count > 0:
+            problems.append(f"{relative} contains {word}")
+    return problems
+
+
 def main() -> int:
     failures = []
     scanned = 0
@@ -57,9 +74,7 @@ def main() -> int:
             continue
         text = path.read_text(encoding="utf-8", errors="replace").lower()
         scanned += 1
-        for word in BANNED:
-            if word in text:
-                failures.append(f"{relative} contains {word}")
+        failures += banned_words(relative, text)
         if relative != "src/price_update.cpp":
             for word in NETWORK:
                 if word in text:

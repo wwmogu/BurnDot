@@ -794,6 +794,7 @@ void read_source_env(DiscoverOptions& options, const std::function<std::string(c
             options.env[source_index(spec.id)][slot] = names[slot] && *names[slot] ? get(names[slot]) : std::string();
         }
     }
+    options.roaming = roaming_folder(get);
 }
 
 void discover_claude_logs(SourceDiscovery& d) {
@@ -1275,6 +1276,9 @@ void discover_cline_logs(SourceDiscovery& d) {
         for (const char* editor : {"Code", "Code - Insiders", "Cursor", "Windsurf", "VSCodium"}) {
             for (const char* extension : {"saoudrizwan.claude-dev", "rooveterinaryinc.roo-cline"}) {
                 roots.push_back(config / editor / "User" / "globalStorage" / extension);
+                // The same storage on Windows, under the roaming application data folder.
+                if (!d.options.roaming.empty())
+                    roots.push_back(d.options.roaming / editor / "User" / "globalStorage" / extension);
             }
         }
     }
@@ -1321,6 +1325,8 @@ void discover_goose_logs(SourceDiscovery& d) {
     if (roots.empty() && !d.options.home.empty() && blank_text(env)) {
         roots.push_back(d.options.home / ".local" / "share" / "goose");
         roots.push_back(d.options.home / ".local" / "share" / "Block" / "goose");
+        // Windows keeps Goose's data folder under the roaming application data folder.
+        if (!d.options.roaming.empty()) roots.push_back(d.options.roaming / "Block" / "goose" / "data");
     }
     for (const auto& root : roots) {
         const int before = static_cast<int>(d.result.files.size());
