@@ -135,6 +135,16 @@ inline bool object_counts_ok(yyjson_val* object) {
     return true;
 }
 
+// True when each named count is a supported int64 or absent. For usage objects that also carry a
+// fractional credit or cost beside the counts, which object_counts_ok would refuse.
+inline bool named_counts_ok(yyjson_val* object, std::initializer_list<const char*> keys) {
+    for (const char* key : keys) {
+        yyjson_val* value = jobj(object, key);
+        if (value && !yyjson_is_null(value) && !jint(value)) return false;
+    }
+    return true;
+}
+
 inline bool checked_add(std::int64_t& acc, std::int64_t amount) {
     if (amount > 0 && acc > std::numeric_limits<std::int64_t>::max() - amount) return false;
     if (amount < 0 && acc < std::numeric_limits<std::int64_t>::min() - amount) return false;

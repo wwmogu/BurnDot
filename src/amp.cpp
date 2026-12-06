@@ -31,6 +31,12 @@ std::optional<std::int64_t> billable(const UsageRecord& record) {
 
 std::int64_t count_of(yyjson_val* object, const char* key) { return nonneg(jint_key(object, key)); }
 
+// A message's usage also carries its credits, a fraction; only the counts must be whole.
+bool usage_counts_ok(yyjson_val* usage) {
+    return named_counts_ok(
+        usage, {"inputTokens", "outputTokens", "cacheCreationInputTokens", "cacheReadInputTokens", "totalTokens"});
+}
+
 bool is_assistant(yyjson_val* message) {
     const char* role = jstr(message, "role");
     return role && std::string_view(role) == "assistant";
@@ -112,7 +118,7 @@ ParseResult parse_amp_thread(std::string_view text, std::string fallback_thread,
                 if (!yyjson_is_obj(message) || !is_assistant(message)) continue;
                 const std::string key = id_text(jobj(message, "messageId"));
                 yyjson_val* usage = jobj(message, "usage");
-                if (key.empty() || !usage || !yyjson_is_obj(usage) || !object_counts_ok(usage)) continue;
+                if (key.empty() || !usage || !yyjson_is_obj(usage) || !usage_counts_ok(usage)) continue;
                 cache[key] = {count_of(usage, "cacheCreationInputTokens"), count_of(usage, "cacheReadInputTokens")};
             }
         }
@@ -145,7 +151,7 @@ ParseResult parse_amp_thread(std::string_view text, std::string fallback_thread,
             yyjson_val* usage = jobj(message, "usage");
             if (!usage || !yyjson_is_obj(usage)) continue;
             const std::string where = "Message " + std::to_string(index + 1) + ": ";
-            if (!object_counts_ok(usage)) {
+            if (!usage_counts_ok(usage)) {
                 reader.warn(where + "unsupported token count", WarningKind::Skipped);
                 continue;
             }
