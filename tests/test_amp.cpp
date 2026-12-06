@@ -159,3 +159,22 @@ TEST(amp_discovery_reads_only_thread_files_and_counts_a_copy_once) {
     CHECK_EQ(none.searched.size(), 1u);
     std::filesystem::remove_all(home);
 }
+
+TEST(amp_counts_a_message_whose_credits_are_a_fraction) {
+    const auto parsed = burndot::parse_amp_thread(
+        R"({"id":"T-a","messages":[{"role":"assistant","messageId":1,"model":"gpt-5",)"
+        R"("usage":{"inputTokens":10,"outputTokens":178,"cacheReadInputTokens":11372,"credits":0.75}}]})",
+        "T-a", "/home/alice/T-a.json", 7);
+    CHECK(parsed.warnings.empty());
+    CHECK_EQ(parsed.records.size(), 1u);
+    CHECK_EQ(parsed.records[0].cache_read_tokens, 11372);
+    // The ledger's cache join reads the same usage objects.
+    const auto ledger = burndot::parse_amp_thread(
+        R"({"id":"T-b","usageLedger":{"events":[{"id":"e1","model":"gpt-5","credits":1.25,)"
+        R"("tokens":{"input":5,"output":1},"toMessageId":1}]},)"
+        R"("messages":[{"role":"assistant","messageId":1,"usage":{"cacheReadInputTokens":700,"credits":0.5}}]})",
+        "T-b", "/home/alice/T-b.json", 7);
+    CHECK(ledger.warnings.empty());
+    CHECK_EQ(ledger.records.size(), 1u);
+    CHECK_EQ(ledger.records[0].cache_read_tokens, 700);
+}

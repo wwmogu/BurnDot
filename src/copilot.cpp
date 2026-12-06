@@ -125,7 +125,10 @@ public:
 private:
     std::optional<UsageRecord> make_record(yyjson_val* usage, std::string_view logged_model, std::int64_t when,
                                            const std::string& where) {
-        if (!object_counts_ok(usage)) {
+        // The usage also carries the call's premium-request cost (0.33, for example); only the counts must be
+        // whole.
+        if (!named_counts_ok(
+                usage, {"inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "reasoningTokens"})) {
             warn(where + "unsupported token count", WarningKind::Skipped);
             return std::nullopt;
         }

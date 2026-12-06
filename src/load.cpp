@@ -32,7 +32,8 @@ constexpr int kCacheSchema = 1;
 // 8: cached warnings carry their kind ({"message", "kind"}) instead of a bare message.
 // 9: Codex files carry their latest weekly-limit snapshot ("weekly").
 // 10: a Qwen Code record with only a total keeps it as unexplained tokens, not input.
-constexpr int kParserVersion = 10;
+// 11: an Amp or Copilot CLI usage object with a fractional credit or cost beside its counts is counted.
+constexpr int kParserVersion = 11;
 
 constexpr std::pair<WarningKind, const char*> kWarningKindNames[] = {
     {WarningKind::Skipped, "skipped"}, {WarningKind::Partial, "partial"}, {WarningKind::Failed, "failed"},

@@ -168,3 +168,13 @@ TEST(copilot_discovery_reads_only_session_events_and_counts_a_copied_receipt_onc
     CHECK_EQ(none.searched.size(), 1u);
     std::filesystem::remove_all(home);
 }
+
+TEST(copilot_counts_a_receipt_whose_premium_cost_is_a_fraction) {
+    // The cost beside the counts is a premium-request multiplier, not a token count.
+    const std::string text = receipt("e1", "2026-11-22T00:00:00Z", "claude-haiku-4.5",
+                                     "\"inputTokens\":300,\"outputTokens\":20,\"cost\":0.33", "s", 1);
+    const auto parsed = burndot::parse_copilot_events(text, "s", "events.jsonl", 0);
+    CHECK(parsed.warnings.empty());
+    CHECK_EQ(parsed.records.size(), 1u);
+    CHECK_EQ(parsed.records[0].input_tokens, 300);
+}
