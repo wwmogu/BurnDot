@@ -5,7 +5,7 @@
 <meta name="google-site-verification" content="50lbN5YdRMecJOaMQDSFV005PdBop-Wxi0AMwrK4D-M">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BurnDot: local token and cost tracker for AI coding agents</title>
-<meta name="description" content="BurnDot shows the tokens and estimated cost of Claude Code, Codex, Grok Build, Pi, DeepSeek Harness and Google Antigravity from the logs on your own computer. A floating ball for Windows plus a CLI. Offline, no telemetry, open source.">
+<meta name="description" content="BurnDot shows the tokens, estimated cost and weekly limits of Claude Code, Codex, Gemini CLI, Copilot CLI and 22 more AI coding agents from the logs on your own computer. A floating ball for Windows plus a CLI. Offline, no telemetry, open source.">
 <link rel="canonical" href="https://wwmogu.github.io/BurnDot/">
 <link rel="alternate" hreflang="en" href="https://wwmogu.github.io/BurnDot/">
 <link rel="alternate" hreflang="zh-Hans" href="https://wwmogu.github.io/BurnDot/zh/">
@@ -19,7 +19,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="BurnDot">
 <meta property="og:title" content="BurnDot: see what your AI coding agents burn">
-<meta property="og:description" content="Tokens and estimated cost for Claude Code, Codex, Grok Build, Pi, DeepSeek Harness and Google Antigravity, read from your local logs. Windows floating ball plus CLI. Offline, no telemetry.">
+<meta property="og:description" content="Tokens, estimated cost and weekly limits for Claude Code, Codex and 24 more AI coding agents, read from your local logs. Windows floating ball plus CLI. Offline, no telemetry.">
 <meta property="og:url" content="https://wwmogu.github.io/BurnDot/">
 <meta property="og:image" content="https://wwmogu.github.io/BurnDot/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -45,7 +45,8 @@
   "@type": "SoftwareApplication",
   "name": "BurnDot",
   "alternateName": "Burn Dot",
-  "description": "Local, offline token and estimated cost tracker for AI coding agents (Claude Code, Codex, Grok Build, Pi, DeepSeek Harness, Google Antigravity): a floating ball on Windows plus a CLI.",
+  "description": "Local, offline token and estimated cost tracker for 26 AI coding agents (Claude Code, Codex, Grok Build, Google Antigravity, Gemini CLI, GitHub Copilot CLI and more): a floating ball on Windows plus a CLI.",
+  "softwareVersion": "0.7.0",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Windows 10, Windows 11",
   "url": "https://wwmogu.github.io/BurnDot/",
@@ -64,6 +65,8 @@
     <a class="brand" href="./"><img src="assets/burndot.svg" alt="" width="26" height="26">BurnDot</a>
     <nav aria-label="Main">
       <a href="#features">Features</a>
+      <a href="#details">Details</a>
+      <a href="#sources">Sources</a>
       <a href="#privacy">Privacy</a>
       <a href="#install">Install</a>
       <a class="gh" href="https://github.com/wwmogu/BurnDot">GitHub</a>
@@ -78,7 +81,7 @@
     <div>
       <p class="eyebrow">Token and cost tracker for AI coding agents</p>
       <h1>See what your AI coding agents burn.</h1>
-      <p class="lead">BurnDot reads the usage logs that Claude Code, Codex, Grok Build, Pi, DeepSeek Harness and Google Antigravity already write on your computer, and shows your tokens and an estimated cost in a small floating ball on Windows. It runs offline and never uploads your usage.</p>
+      <p class="lead">BurnDot reads the usage logs that Claude Code, Codex, Grok Build and 23 other coding agents already write on your computer, and shows your tokens and an estimated cost in a small floating ball on Windows. It runs offline and never uploads your usage.</p>
       <div class="cta">
         <a class="btn primary" href="https://github.com/wwmogu/BurnDot/releases/latest">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
@@ -89,6 +92,7 @@
           View on GitHub
         </a>
       </div>
+      <p class="fine"><a href="https://github.com/wwmogu/BurnDot/releases/tag/v0.7.0">New in 0.7.0</a>: Details window, 20 more sources, weekly limits</p>
       <p class="fine">Free and open source (MIT) · Windows 10 or later, x64 · plus a command-line tool</p>
     </div>
     <div class="shot">
@@ -105,15 +109,15 @@
     <div class="grid">
       <div class="tile">
         <h3>A ball on the screen edge</h3>
-        <p>Shows today's estimated cost, today's tokens, or this week's cost. Drag it anywhere; near an edge it docks and tucks half out of sight.</p>
+        <p>Shows today's estimated cost, today's tokens, or this week's cost, with an arrow for how today compares with your recent days. Drag it anywhere; near an edge it docks.</p>
       </div>
       <div class="tile">
-        <h3>A card with the details</h3>
+        <h3>A card with the numbers</h3>
         <p>Today, this week, this month or a custom range, with each source's share of the tokens, input, output and cache counts, and the top models.</p>
       </div>
       <div class="tile">
-        <h3>Compared with your usual day</h3>
-        <p>A small arrow on the ball says whether today so far is above, near or below your own recent days at the same time of day.</p>
+        <h3>Weekly limits in view</h3>
+        <p>See how much of your Claude, Codex or Antigravity weekly limit is used and when it resets, taken from the agent's own logs or its official CLI.</p>
       </div>
       <div class="tile">
         <h3>Honest estimates</h3>
@@ -131,10 +135,30 @@
   </div>
 </section>
 
+<section id="details">
+  <div class="wrap split">
+    <div>
+      <p class="eyebrow">New in 0.7.0</p>
+      <h2>A Details window for the bigger picture</h2>
+      <p class="sub">Press Details on the card to look back over the last 7, 30 or 90 days, in cost or in tokens.</p>
+      <ul class="checks">
+        <li><strong>Trends.</strong> The total against the same number of days before, and a daily chart stacked by source.</li>
+        <li><strong>Models and projects.</strong> Which models and which project folders used the most. Folders are shown by name only, never the full path.</li>
+        <li><strong>Where the cost goes.</strong> Input, output and cache, with the cache hit rate and an estimate of what cache reads saved you.</li>
+        <li><strong>Weekly limit forecast.</strong> For each weekly limit, where you end up by the reset if you keep your average pace.</li>
+      </ul>
+      <p class="note">Everything is worked out from the logs BurnDot has already read. Nothing is sent anywhere.</p>
+    </div>
+    <div class="wide-shot">
+      <img src="assets/screenshot-details.png" width="640" height="560" loading="lazy" alt="The BurnDot Details window: 30 days of estimated cost, the change against the previous 30 days, and a daily bar chart stacked by source">
+    </div>
+  </div>
+</section>
+
 <section id="sources">
   <div class="wrap">
-    <h2>Works with the agents you use</h2>
-    <p class="sub">BurnDot finds each agent's logs in their default folders, or in the folders you point it to.</p>
+    <h2>Reads 26 agents, only the ones you turn on</h2>
+    <p class="sub">BurnDot finds each agent's logs in their default folders, or in the folders you point it to. These six are there from the start:</p>
     <ul class="sources">
       <li style="--c: var(--claude)">Claude Code</li>
       <li style="--c: var(--codex)">Codex</li>
@@ -143,6 +167,30 @@
       <li style="--c: var(--dsh)">DeepSeek Harness</li>
       <li style="--c: var(--agy)">Google Antigravity</li>
     </ul>
+    <p class="sub more">0.7.0 adds twenty more. Each one stays off, and is not read at all, until you turn it on in Settings → Sources:</p>
+    <ul class="sources">
+      <li class="opt">Gemini CLI</li>
+      <li class="opt">GitHub Copilot CLI</li>
+      <li class="opt">Qwen Code</li>
+      <li class="opt">Kimi</li>
+      <li class="opt">Amp</li>
+      <li class="opt">Cline / Roo Code</li>
+      <li class="opt">OpenCode</li>
+      <li class="opt">Kilo CLI</li>
+      <li class="opt">Goose</li>
+      <li class="opt">Zed</li>
+      <li class="opt">Devin</li>
+      <li class="opt">Factory Droid</li>
+      <li class="opt">Codebuff</li>
+      <li class="opt">Hermes Agent</li>
+      <li class="opt">ZCode</li>
+      <li class="opt">OpenClaw</li>
+      <li class="opt">oh-my-pi</li>
+      <li class="opt">Mux</li>
+      <li class="opt">Forge</li>
+      <li class="opt">Mistral Vibe</li>
+    </ul>
+    <p class="note">From every source BurnDot reads only the usage fields: token counts, cost, model and time. Never your prompts or the replies.</p>
   </div>
 </section>
 
@@ -152,8 +200,9 @@
       <h2>Your usage stays on your computer</h2>
       <ul class="checks">
         <li><strong>No telemetry, no analytics, no anonymous ID.</strong> Usage is never uploaded.</li>
-        <li><strong>Offline by default.</strong> The price table is built in. The only network request is a price list update, and only when you ask for it.</li>
-        <li><strong>Logs are only read.</strong> Files that look like credentials are never opened.</li>
+        <li><strong>Offline by default.</strong> The price table is built in. The only network request BurnDot makes is a price list update, and only when you ask for it.</li>
+        <li><strong>Logs are only read.</strong> Files that look like credentials are never opened, and a source you turned off is not read at all.</li>
+        <li><strong>Weekly limits without your login.</strong> The live limit options are off by default. When on, BurnDot runs the official <code>claude</code>, <code>codex</code> or <code>agy</code> command, which signs in by itself. BurnDot reads none of its credentials.</li>
         <li><strong>Writes nothing until you choose a folder.</strong> Delete that folder to remove everything.</li>
         <li><strong>Report a problem</strong> builds a scrubbed report on your machine and shows it to you. BurnDot never sends it.</li>
       </ul>
@@ -196,7 +245,7 @@
       <a href="zh/" hreflang="zh-Hans" lang="zh-Hans">简体中文</a>
     </div>
     <p>Costs are estimates and may differ from your bill. BurnDot is released under the MIT License.</p>
-    <p>BurnDot is an independent project. It is not affiliated with, endorsed by, or sponsored by Anthropic, OpenAI, xAI, DeepSeek, Google, or the authors of any other tool it reads. Claude, Claude Code, Codex, Grok, Grok Build, Pi, DeepSeek, Antigravity, Gemini, and other names are trademarks of their respective owners and are used only to say which logs BurnDot can read.</p>
+    <p>BurnDot is an independent project. It is not affiliated with, endorsed by, or sponsored by Anthropic, OpenAI, xAI, DeepSeek, Google, GitHub, or the authors of any other tool it reads. Claude, Claude Code, Codex, Grok, Grok Build, Pi, DeepSeek, Antigravity, Gemini, Copilot, and all other product names are trademarks of their respective owners and are used only to say which logs BurnDot can read.</p>
   </div>
 </footer>
 </body>

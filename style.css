@@ -135,3 +135,14 @@ footer .links { display: flex; flex-wrap: wrap; gap: 18px; margin-bottom: 16px; 
   .grid { grid-template-columns: 1fr; }
   .wrap { padding: 0 18px; }
 }
+
+/* 0.7.0: Details section and opt-in sources */
+.fine + .fine { margin-top: 6px; }
+.split .eyebrow { margin-bottom: 8px; }
+.split .sub { margin-bottom: 20px; }
+.wide-shot { align-self: center; }
+.wide-shot img { width: 100%; height: auto; display: block; border-radius: 10px; border: 1px solid var(--border); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45); }
+.sub.more { margin: 28px 0 16px; }
+.sources li.opt { color: #c9c9c6; }
+.sources li.opt::before { background: transparent; border: 1.5px solid #6d7378; }
+.sources + .note { margin: 20px 0 0; }

@@ -5,7 +5,7 @@
 <meta name="google-site-verification" content="50lbN5YdRMecJOaMQDSFV005PdBop-Wxi0AMwrK4D-M">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BurnDot：本地统计 AI 编程 Agent 的 token 用量和费用</title>
-<meta name="description" content="BurnDot 读取你电脑上 Claude Code、Codex、Grok Build、Pi、DeepSeek Harness 和 Google Antigravity 的本地日志，显示 token 用量和估算费用。Windows 悬浮球加命令行工具，离线运行，没有遥测，开源免费。">
+<meta name="description" content="BurnDot 读取你电脑上 Claude Code、Codex、Gemini CLI、Copilot CLI 等 26 种 AI 编程 Agent 的本地日志，显示 token 用量、估算费用和周额度。Windows 悬浮球加命令行工具，离线运行，没有遥测，开源免费。">
 <link rel="canonical" href="https://wwmogu.github.io/BurnDot/zh/">
 <link rel="alternate" hreflang="en" href="https://wwmogu.github.io/BurnDot/">
 <link rel="alternate" hreflang="zh-Hans" href="https://wwmogu.github.io/BurnDot/zh/">
@@ -19,7 +19,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="BurnDot">
 <meta property="og:title" content="BurnDot：看看你的 AI 编程 Agent 烧了多少">
-<meta property="og:description" content="从本地日志统计 Claude Code、Codex、Grok Build、Pi、DeepSeek Harness、Google Antigravity 的 token 用量和估算费用。Windows 悬浮球加命令行，离线、无遥测。">
+<meta property="og:description" content="从本地日志统计 Claude Code、Codex 等 26 种 AI 编程 Agent 的 token 用量、估算费用和周额度。Windows 悬浮球加命令行，离线、无遥测。">
 <meta property="og:url" content="https://wwmogu.github.io/BurnDot/zh/">
 <meta property="og:image" content="https://wwmogu.github.io/BurnDot/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -45,7 +45,8 @@
   "@type": "SoftwareApplication",
   "name": "BurnDot",
   "alternateName": "Burn Dot",
-  "description": "本地、离线的 AI 编程 Agent token 用量和估算费用统计工具（Claude Code、Codex、Grok Build、Pi、DeepSeek Harness、Google Antigravity）：Windows 悬浮球加命令行。",
+  "description": "本地、离线的 AI 编程 Agent token 用量和估算费用统计工具，支持 26 种 Agent（Claude Code、Codex、Grok Build、Google Antigravity、Gemini CLI、GitHub Copilot CLI 等）：Windows 悬浮球加命令行。",
+  "softwareVersion": "0.7.0",
   "inLanguage": "zh-Hans",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Windows 10, Windows 11",
@@ -65,6 +66,8 @@
     <a class="brand" href="./"><img src="../assets/burndot.svg" alt="" width="26" height="26">BurnDot</a>
     <nav aria-label="主导航">
       <a href="#features">功能</a>
+      <a href="#details">详情</a>
+      <a href="#sources">来源</a>
       <a href="#privacy">隐私</a>
       <a href="#install">安装</a>
       <a class="gh" href="https://github.com/wwmogu/BurnDot">GitHub</a>
@@ -79,7 +82,7 @@
     <div>
       <p class="eyebrow">AI 编程 Agent 的 token 和费用统计</p>
       <h1>看看你的 AI 编程 Agent 烧了多少。</h1>
-      <p class="lead">Claude Code、Codex、Grok Build、Pi、DeepSeek Harness 和 Google Antigravity 本来就会在你电脑上写使用日志。BurnDot 读取这些日志，在 Windows 屏幕边缘的悬浮小球里显示 token 用量和估算费用。它离线运行，不会上传你的用量。</p>
+      <p class="lead">Claude Code、Codex、Grok Build 等 26 种编程 Agent 本来就会在你电脑上写使用日志。BurnDot 读取这些日志，在 Windows 屏幕边缘的悬浮小球里显示 token 用量和估算费用。它离线运行，不会上传你的用量。</p>
       <div class="cta">
         <a class="btn primary" href="https://github.com/wwmogu/BurnDot/releases/latest">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
@@ -90,6 +93,7 @@
           在 GitHub 查看
         </a>
       </div>
+      <p class="fine"><a href="https://github.com/wwmogu/BurnDot/releases/tag/v0.7.0">0.7.0 新增</a>：详情窗口、20 个新来源、周额度</p>
       <p class="fine">免费开源（MIT）· Windows 10 及以上，x64 · 另附命令行工具</p>
     </div>
     <div class="shot">
@@ -106,15 +110,15 @@
     <div class="grid">
       <div class="tile">
         <h3>贴边的悬浮小球</h3>
-        <p>显示今天的估算费用、今天的 token，或本周费用。可以拖到任意位置，靠近屏幕边缘时会吸附并收起一半。</p>
+        <p>显示今天的估算费用、今天的 token，或本周费用，小箭头提示今天比最近几天用得多还是少。可以随意拖动，靠近屏幕边缘会自动吸附。</p>
       </div>
       <div class="tile">
         <h3>点开就是明细卡片</h3>
         <p>今天、本周、本月或自定义区间，显示每个来源的 token 占比、输入/输出/缓存数量，以及用得最多的模型。</p>
       </div>
       <div class="tile">
-        <h3>和你平时比一比</h3>
-        <p>小球上的小箭头告诉你，今天到目前为止，比你最近几天同一时刻用得多、差不多，还是更少。</p>
+        <h3>周额度一目了然</h3>
+        <p>Claude、Codex、Antigravity 的周额度用了多少、什么时候重置，数据来自 Agent 自己的日志或官方命令行。</p>
       </div>
       <div class="tile">
         <h3>如实的估算</h3>
@@ -132,10 +136,30 @@
   </div>
 </section>
 
+<section id="details">
+  <div class="wrap split">
+    <div>
+      <p class="eyebrow">0.7.0 新增</p>
+      <h2>“详情”窗口，把时间拉长了看</h2>
+      <p class="sub">在卡片上点“详情”，回看最近 7 天、30 天或 90 天，按费用或按 token 都行。</p>
+      <ul class="checks">
+        <li><strong>趋势。</strong>这段时间的总量和前一段同样天数相比是多是少，外加按来源堆叠的每日图表。</li>
+        <li><strong>模型和项目。</strong>哪些模型、哪些项目文件夹用得最多。项目只显示文件夹名，不显示完整路径。</li>
+        <li><strong>钱花在哪。</strong>输入、输出、缓存各占多少，还有缓存命中率，以及缓存读取大约帮你省了多少。</li>
+        <li><strong>周额度预测。</strong>按目前的平均速度，到重置时每个周额度会用到多少。</li>
+      </ul>
+      <p class="note">这些全部由 BurnDot 已经读过的日志在本机算出，不会发送到任何地方。</p>
+    </div>
+    <div class="wide-shot">
+      <img src="../assets/screenshot-details-zh-light.png" width="640" height="560" loading="lazy" alt="BurnDot 详情窗口：最近 30 天的估算费用、与前 30 天相比的变化，以及按来源堆叠的每日柱状图">
+    </div>
+  </div>
+</section>
+
 <section id="sources">
   <div class="wrap">
-    <h2>支持你在用的 Agent</h2>
-    <p class="sub">BurnDot 会在各 Agent 的默认目录里找日志，也可以指定其他目录。</p>
+    <h2>能读 26 种 Agent，只读你打开的</h2>
+    <p class="sub">BurnDot 会在各 Agent 的默认目录里找日志，也可以指定其他目录。下面六个一开始就有：</p>
     <ul class="sources">
       <li style="--c: var(--claude)">Claude Code</li>
       <li style="--c: var(--codex)">Codex</li>
@@ -144,6 +168,30 @@
       <li style="--c: var(--dsh)">DeepSeek Harness</li>
       <li style="--c: var(--agy)">Google Antigravity</li>
     </ul>
+    <p class="sub more">0.7.0 又加了二十个。它们默认关闭，关着的时候完全不读取，需要时在“设置 → 来源”里打开：</p>
+    <ul class="sources">
+      <li class="opt">Gemini CLI</li>
+      <li class="opt">GitHub Copilot CLI</li>
+      <li class="opt">Qwen Code</li>
+      <li class="opt">Kimi</li>
+      <li class="opt">Amp</li>
+      <li class="opt">Cline / Roo Code</li>
+      <li class="opt">OpenCode</li>
+      <li class="opt">Kilo CLI</li>
+      <li class="opt">Goose</li>
+      <li class="opt">Zed</li>
+      <li class="opt">Devin</li>
+      <li class="opt">Factory Droid</li>
+      <li class="opt">Codebuff</li>
+      <li class="opt">Hermes Agent</li>
+      <li class="opt">ZCode</li>
+      <li class="opt">OpenClaw</li>
+      <li class="opt">oh-my-pi</li>
+      <li class="opt">Mux</li>
+      <li class="opt">Forge</li>
+      <li class="opt">Mistral Vibe</li>
+    </ul>
+    <p class="note">无论哪个来源，BurnDot 都只读用量字段：token 数、费用、模型和时间，不读你的提示词和回复。</p>
   </div>
 </section>
 
@@ -153,8 +201,9 @@
       <h2>你的用量只留在你的电脑上</h2>
       <ul class="checks">
         <li><strong>没有遥测、没有统计、没有匿名 ID。</strong>用量不会上传。</li>
-        <li><strong>默认离线。</strong>价格表内置在程序里。唯一的联网请求是更新价格表，而且只在你主动要求时发生。</li>
-        <li><strong>日志只读。</strong>看起来像凭据的文件一律不打开。</li>
+        <li><strong>默认离线。</strong>价格表内置在程序里。BurnDot 自己唯一的联网请求是更新价格表，而且只在你主动要求时发生。</li>
+        <li><strong>日志只读。</strong>看起来像凭据的文件一律不打开，在设置里关掉的来源完全不读取。</li>
+        <li><strong>查周额度不碰你的登录信息。</strong>实时查询的选项默认关闭。打开后，BurnDot 运行官方的 <code>claude</code>、<code>codex</code> 或 <code>agy</code> 命令，由它们用自己的登录去查，BurnDot 不读取任何凭据。</li>
         <li><strong>你选好文件夹之前，什么都不写。</strong>删掉那个文件夹就能清除全部数据。</li>
         <li><strong>“报告问题”</strong>在你本机生成去除隐私信息的报告并展示给你看，BurnDot 从不自动发送。</li>
       </ul>
@@ -197,7 +246,7 @@
       <a href="../" hreflang="en" lang="en">English</a>
     </div>
     <p>费用为估算值，可能与账单不同。BurnDot 以 MIT 许可证发布。</p>
-    <p>BurnDot 是独立项目，与 Anthropic、OpenAI、xAI、DeepSeek、Google 以及它所读取日志的其他工具作者没有隶属、认可或赞助关系。Claude、Claude Code、Codex、Grok、Grok Build、Pi、DeepSeek、Antigravity、Gemini 等名称归各自所有者，此处仅用于说明可读取哪些日志。</p>
+    <p>BurnDot 是独立项目，与 Anthropic、OpenAI、xAI、DeepSeek、Google、GitHub 以及它所读取日志的其他工具作者没有隶属、认可或赞助关系。Claude、Claude Code、Codex、Grok、Grok Build、Pi、DeepSeek、Antigravity、Gemini、Copilot 等所有产品名称归各自所有者，此处仅用于说明可读取哪些日志。</p>
   </div>
 </footer>
 </body>
