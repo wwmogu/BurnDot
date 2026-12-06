@@ -159,6 +159,7 @@ bool wanted_log(Source source, const std::string& filename) {
     if (source == Source::Amp) return lower.size() > 7 && lower.starts_with("t-") && ends_with(lower, ".json");
     if (source == Source::Droid) return lower.size() > 14 && ends_with(lower, ".settings.json");
     if (source == Source::Codebuff) return lower == "chat-messages.json";
+    if (source == Source::Cline) return lower == "ui_messages.json" || ends_with(lower, ".messages.json");
     if (source == Source::Codex) return jsonl;
     return ends_with(lower, ".jsonl") && !zst;
 }
@@ -1241,6 +1242,57 @@ void discover_codebuff_logs(SourceDiscovery& d) {
     }
 }
 
+// Cline and Roo Code keep one folder per task: the editor extension in <editor storage>/tasks/<id>/ and older
+// Cline CLI versions in ~/.cline/data/tasks/<id>/ (ui_messages.json); the current Cline CLI in
+// ~/.cline/data/sessions/<id>/ or sessions/<id>/ (<id>.messages.json). Only those files are listed, not the
+// task's conversation history, metadata or settings.
+void discover_cline_logs(SourceDiscovery& d) {
+    std::vector<std::filesystem::path> roots = d.options.roots_of(Source::Cline);
+    const std::string& env = d.options.env_of(Source::Cline, 0);
+    if (roots.empty() && !blank_text(env)) {
+        for (const auto& part : split_list(env)) {
+            const std::string trimmed = trim_copy(part);
+            if (!blank_text(trimmed)) roots.push_back(expand_user(trimmed, d.options.home));
+        }
+    }
+    if (roots.empty() && !d.options.home.empty() && blank_text(env)) {
+        roots.push_back(d.options.home / ".cline");
+        // Each editor's extension storage, for Cline and for Roo Code.
+        const std::filesystem::path config = d.options.home / ".config";
+        for (const char* editor : {"Code", "Code - Insiders", "Cursor", "Windsurf", "VSCodium"}) {
+            for (const char* extension : {"saoudrizwan.claude-dev", "rooveterinaryinc.roo-cline"}) {
+                roots.push_back(config / editor / "User" / "globalStorage" / extension);
+            }
+        }
+    }
+    const int slot = static_cast<int>(Source::Cline);
+    for (const auto& root : roots) {
+        const int before = static_cast<int>(d.result.files.size());
+        for (const char* layout : {"tasks", "data/tasks", "data/sessions", "sessions"}) {
+            const std::filesystem::path folder = root / std::filesystem::path(layout);
+            if (!plain_directory(folder)) continue;
+            const bool tasks = std::string_view(layout).ends_with("tasks");
+            const std::size_t first = d.result.files.size();
+            d.result.not_opened[slot] += walk_files(folder, Source::Cline, d.result.files, d.result.warnings, d.tick);
+            // <folder>/<id>/ui_messages.json for tasks, <folder>/<id>/<id>.messages.json for sessions.
+            std::size_t kept = first;
+            for (std::size_t i = first; i < d.result.files.size(); ++i) {
+                LogFile& file = d.result.files[i];
+                const std::filesystem::path id = file.path.parent_path();
+                const std::string name = path_to_utf8(file.path.filename());
+                const std::string session = path_to_utf8(id.filename());
+                if (id.parent_path() != folder) continue;
+                if (tasks ? name != "ui_messages.json" : name != session + ".messages.json") continue;
+                file.session_id = session;
+                if (kept != i) d.result.files[kept] = std::move(file);
+                ++kept;
+            }
+            d.result.files.resize(kept);
+        }
+        d.searched(root, before);
+    }
+}
+
 SourceDiscoverFn discover_function(Source source) {
     switch (source) {
         case Source::Claude:
@@ -1271,6 +1323,8 @@ SourceDiscoverFn discover_function(Source source) {
             return discover_droid_logs;
         case Source::Codebuff:
             return discover_codebuff_logs;
+        case Source::Cline:
+            return discover_cline_logs;
     }
     return nullptr;
 }

@@ -39,6 +39,7 @@ body:
         - Amp
         - Droid
         - Codebuff
+        - Cline
         - Not source specific
   - type: textarea
     id: what

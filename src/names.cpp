@@ -104,6 +104,12 @@ const SourceSpec kSources[] = {
      },
      [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_codebuff(std::move(records)); }, false,
      false},
+    {Source::Cline, "cline", "cline", 16384, SourceCost::Logged, "CLINE_DATA_DIR", "", "",
+     [](std::string_view text, const LogFile& file, std::string path) {
+         return parse_cline_file(text, file.session_id, std::move(path), file.mtime_unix_ms);
+     },
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_cline(std::move(records)); }, false,
+     false},
 };
 
 std::span<const SourceSpec> source_registry() { return kSources; }

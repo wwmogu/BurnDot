@@ -27,4 +27,6 @@ discover droid
 discover droid files 1 not_opened 0
 discover codebuff
 discover codebuff files 1 not_opened 0
-parsing 15/15
+discover cline
+discover cline files 1 not_opened 0
+parsing 16/16

@@ -149,6 +149,7 @@ short form, no names.
 | `source.amp` | Amp | `#DB7BDB` | `#962E96` |
 | `source.droid` | Droid | `#DCD35A` | `#6B6413` |
 | `source.codebuff` | Codebuff | `#5ED0E0` | `#16707C` |
+| `source.cline` | Cline | `#4FD08C` | `#1B7046` |
 
 The source colours are written inside a `source` object: `"source": { "claude": "#DB9875" }`.
 

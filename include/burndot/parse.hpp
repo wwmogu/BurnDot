@@ -61,6 +61,8 @@ ParseResult parse_droid_settings(std::string_view text, std::string session_id, 
 // start time, used when a message has no time of its own.
 ParseResult parse_codebuff_chat(std::string_view text, std::string session_id, std::string project, std::string path,
                                 std::int64_t fallback_ms);
+// One Cline or Roo Code task (tasks/<id>/ui_messages.json) or Cline CLI session (<id>.messages.json).
+ParseResult parse_cline_file(std::string_view text, std::string session_id, std::string path, std::int64_t fallback_ms);
 std::vector<UsageRecord> dedup_pi(std::vector<UsageRecord> records);
 // Same dedup key: keep the copy with more billable tokens, then more output tokens.
 std::vector<UsageRecord> dedup_dsh(std::vector<UsageRecord> records);
@@ -86,6 +88,8 @@ std::vector<UsageRecord> dedup_amp(std::vector<UsageRecord> records);
 std::vector<UsageRecord> dedup_droid(std::vector<UsageRecord> records);
 // Key: channel, project, chat and message id, across roots.
 std::vector<UsageRecord> dedup_codebuff(std::vector<UsageRecord> records);
+// Key: layout, task or session id and request time, across roots.
+std::vector<UsageRecord> dedup_cline(std::vector<UsageRecord> records);
 
 struct ZstdResult {
     std::string text;

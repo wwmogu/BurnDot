@@ -123,6 +123,24 @@ Codebuff
   Searched <HOME>/.config/manicode-staging  (missing)  files 0
   status ok
 
+Cline
+  files 1  not opened 0  recent 1  older 0  bytes 268
+  discover <time> ms  parse <time> ms
+  rows 1  tokens 2360
+  latest 2026-12-02T14:00:05.000Z
+  Searched <HOME>/.cline  exists  files 1
+  Searched <HOME>/.config/Code/User/globalStorage/saoudrizwan.claude-dev  (missing)  files 0
+  Searched <HOME>/.config/Code/User/globalStorage/rooveterinaryinc.roo-cline  (missing)  files 0
+  Searched <HOME>/.config/Code - Insiders/User/globalStorage/saoudrizwan.claude-dev  (missing)  files 0
+  Searched <HOME>/.config/Code - Insiders/User/globalStorage/rooveterinaryinc.roo-cline  (missing)  files 0
+  Searched <HOME>/.config/Cursor/User/globalStorage/saoudrizwan.claude-dev  (missing)  files 0
+  Searched <HOME>/.config/Cursor/User/globalStorage/rooveterinaryinc.roo-cline  (missing)  files 0
+  Searched <HOME>/.config/Windsurf/User/globalStorage/saoudrizwan.claude-dev  (missing)  files 0
+  Searched <HOME>/.config/Windsurf/User/globalStorage/rooveterinaryinc.roo-cline  (missing)  files 0
+  Searched <HOME>/.config/VSCodium/User/globalStorage/saoudrizwan.claude-dev  (missing)  files 0
+  Searched <HOME>/.config/VSCodium/User/globalStorage/rooveterinaryinc.roo-cline  (missing)  files 0
+  status ok
+
 Unpriced models
   acme-unpriced
   kimi-for-coding
