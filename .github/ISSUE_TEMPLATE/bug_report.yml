@@ -33,6 +33,7 @@ body:
         - Antigravity
         - Gemini CLI
         - Copilot CLI
+        - Hermes Agent
         - Not source specific
   - type: textarea
     id: what

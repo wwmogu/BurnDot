@@ -2,6 +2,8 @@
 
 // Log sources: the registry of supported agents, and cost-mode and speed-tier names.
 
+#include "burndot/sqlite_value.hpp"
+
 #include <span>
 #include <string>
 #include <string_view>
@@ -10,10 +12,20 @@
 namespace burndot {
 
 // Stable order. Mask bit 1 << index is what settings.json has stored since 0.2.2
-// for Claude, Codex, and Grok. Pi, DeepSeek Harness, Antigravity, Gemini CLI and Copilot CLI use the
-// next bits.
-enum class Source { Claude = 0, Codex = 1, Grok = 2, Pi = 3, Dsh = 4, Antigravity = 5, Gemini = 6, Copilot = 7 };
-inline constexpr int kSourceCount = 8;
+// for Claude, Codex, and Grok. Pi, DeepSeek Harness, Antigravity, Gemini CLI, Copilot CLI and Hermes
+// Agent use the next bits.
+enum class Source {
+    Claude = 0,
+    Codex = 1,
+    Grok = 2,
+    Pi = 3,
+    Dsh = 4,
+    Antigravity = 5,
+    Gemini = 6,
+    Copilot = 7,
+    Hermes = 8
+};
+inline constexpr int kSourceCount = 9;
 inline constexpr int kAllSourceMask = (1 << kSourceCount) - 1;
 // settings.json keeps the sources on the ball as bits of one int, and the window's control ids leave room
 // for this many sources.
@@ -32,8 +44,21 @@ struct Warning;
 // Parses one log's text. file carries the project and session id found by discovery; path is the
 // path shown in warnings and stored on each row.
 using SourceParseFn = ParseResult (*)(std::string_view text, const LogFile& file, std::string path);
+// Parses the rows a SQLite source's query returned, one value per name in SqliteTable::columns.
+using SourceRowsFn = ParseResult (*)(const std::vector<std::vector<SqliteValue>>& rows, const LogFile& file,
+                                     std::string path);
 // Removes rows that one source writes more than once. May add warnings.
 using SourceDedupFn = std::vector<UsageRecord> (*)(std::vector<UsageRecord> records, std::vector<Warning>& warnings);
+
+// A source whose usage is in a SQLite database rather than a log. The database is opened read-only
+// (SqliteReader) and one SELECT reads the named columns of one table; a column the table lacks (an older
+// schema) reads as NULL. Nothing else in the database is read.
+struct SqliteTable {
+    const char* table = nullptr;
+    std::span<const char* const> columns;
+    const char* where = "";  // optional condition, written by BurnDot, never from the database
+    SourceRowsFn parse = nullptr;
+};
 
 struct SourceSpec {
     Source id = Source::Claude;
@@ -53,6 +78,8 @@ struct SourceSpec {
     // Counted on the ball and card when settings.json has no "ballSources" yet. Only the six sources
     // BurnDot read before #246 start on; every source added since starts off until the user turns it on.
     bool on_by_default = false;
+    // Set for a source read from SQLite; parse is then unused.
+    SqliteTable sqlite{};
 };
 
 std::span<const SourceSpec> source_registry();

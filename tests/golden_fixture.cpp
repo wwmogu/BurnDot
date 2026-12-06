@@ -1,6 +1,10 @@
 #include "fixture_files.hpp"
 #include "cli.hpp"
 
+#include "burndot/paths.hpp"
+
+#include "sqlite3.h"
+
 #include <string_view>
 
 // Each source has one distinct turn. Dates straddle the November/December boundary
@@ -84,6 +88,21 @@ static void write_golden_fixture(const std::filesystem::path& home) {
                      R"({"type":"session.shutdown","id":"e3","timestamp":"2026-12-02T10:05:00Z","data":{"modelMetrics":)"
                      R"({"claude-sonnet-4.5":{"usage":{"inputTokens":1500,"outputTokens":100}}}}})"
                      "\n");
+
+    // Hermes Agent keeps session totals and a logged cost in SQLite. The database is closed, so it is read
+    // as a snapshot and nothing is created beside it.
+    std::filesystem::create_directories(home / ".hermes");
+    sqlite3* db = nullptr;
+    sqlite3_open(burndot::path_to_utf8(home / ".hermes" / "state.db").c_str(), &db);
+    sqlite3_exec(db,
+                 "PRAGMA journal_mode=WAL;"
+                 "CREATE TABLE sessions (id TEXT PRIMARY KEY, model TEXT, billing_provider TEXT, started_at REAL,"
+                 " input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER,"
+                 " cache_write_tokens INTEGER, reasoning_tokens INTEGER, estimated_cost_usd REAL,"
+                 " actual_cost_usd REAL);"
+                 "INSERT INTO sessions VALUES ('alice','gpt-5','openai',1796212800,800,90,200,0,30,0.0021,NULL);",
+                 nullptr, nullptr, nullptr);
+    sqlite3_close(db);
 }
 
 int main(int argc, char** argv) {
