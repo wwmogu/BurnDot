@@ -16,6 +16,7 @@ Added:
 - Antigravity weekly quota (off by default): Settings → Sources → "Antigravity weekly quota" runs the official `agy usage --json` every 15 minutes and on Refresh, and the Antigravity row shows the weekly percent and reset time. This includes Remote Agents that run in Google's cloud and leave no local log. agy uses its own login; BurnDot reads none of its files. The JSON summary has `antigravityWeeklyLimit` (#234).
 - Codex live weekly limit (off by default): Settings → Sources → "Codex live weekly limit" asks the official `codex app-server` every 15 minutes and on Refresh, so the Codex row's weekly limit also follows Codex Cloud use. The newer of this and the value from Codex's logs is shown. Codex uses its own login; BurnDot reads none of its files (#235).
 - Windows: a Details window with your usage over the last 7, 30 or 90 days, in cost or tokens: the total against the same number of days before, and a daily chart stacked by source. The card's footer button is Details again and opens it; source status stays on Settings → Sources. Everything is worked out from the logs already read; nothing is sent anywhere (#244).
+- Windows: the Details window also lists your models and project folders (by folder name only, never the full path), splits the cost into input, output and cache with the cache hit rate and an estimate of what cache reads saved, and, for each weekly limit, says where it ends up at the average pace so far (#245).
 
 ## 0.6.1 - 2026-12-05
 

@@ -7,11 +7,13 @@
 #include "utf.hpp"
 #include "view_text.hpp"
 #include "burndot/geometry.hpp"
+#include "burndot/report.hpp"
 #include "burndot/source.hpp"
 
 #include <windowsx.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <iterator>
 #include <string_view>
@@ -98,8 +100,16 @@ void DetailsWindow::build() {
 
     int y = kTop + 1 + 16;
     layout = {};
+    // The weekly limits are told against now; a preview keeps the instant it was given.
+    if (hwnd)
+        now_ms =
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+                .count();
     if (!analysis || !analysis->valid) {
-        page.captions.push_back({{kLeft, y, kRight - kLeft, kRow}, label("detailsWaiting"), true});
+        // A scan that finished but could not build the analysis says so instead of waiting forever.
+        const bool failed = analysis && !analysis->error.empty();
+        page.captions.push_back(
+            {{kLeft, y, kRight - kLeft, kRow}, label(failed ? "detailsFailed" : "detailsWaiting"), true});
         page.relayout();
         if (focus) page.set_focus(focus);
         return;
@@ -145,8 +155,241 @@ void DetailsWindow::build() {
     y += (shown + kLegendColumns - 1) / kLegendColumns * kLegendRow;
     // Nothing to draw: it keeps the scroll area as tall as the chart and the legend.
     page.captions.push_back({{kLeft, layout.chart.y, 1, y - layout.chart.y}, L""});
+    y += 12;
+    build_models(y);
+    build_projects(y);
+    build_cost(y);
+    build_limits(y);
     page.relayout();
     if (focus) page.set_focus(focus);
+}
+
+// ---- The sections under the chart ----
+
+namespace {
+std::wstring share_text(double share) {
+    if (share < 0) return {};
+    if (share > 0 && share < 0.005) return L"<1%";
+    return std::to_wstring(std::llround(share * 100.0)) + L"%";
+}
+
+kit::Control section_header(int id, int y, std::wstring text) {
+    kit::Control header;
+    header.kind = KitKind::Header;
+    header.id = id;
+    header.rect = {kLeft, y, kRight - kLeft, 28};
+    header.text = std::move(text);
+    return header;
+}
+
+kit::Caption right_caption(DipRect rect, std::wstring text, bool muted = false) {
+    kit::Caption cap{rect, std::move(text), muted};
+    cap.right = true;
+    return cap;
+}
+}  // namespace
+
+// One table of the models or the projects: a name, then tokens, cost and share in columns.
+struct DetailsWindow::TableRow {
+    std::wstring name;
+    bool name_muted = false;
+    std::wstring middle;  // muted, before the tokens (a project's sessions); may be empty
+    int source_mask = 0;  // a dot per source after the name (models)
+    burndot::UsageTotal usage;
+};
+
+void DetailsWindow::build_table(int& y, int header_id, const char* title, const char* first_column,
+                                const std::vector<TableRow>& rows) {
+    const auto& w = analysis->windows[static_cast<std::size_t>(range)];
+    const double whole = value_of(w.total, tokens);
+    auto header = section_header(header_id, y, label(title));
+    std::wstring spoken = header.text;
+    y += 36;
+    page.captions.push_back({{kLeft, y, 200, 20}, label(first_column), true});
+    page.captions.push_back(right_caption({kNumbersRight - 120, y, 120, 20}, label("detailsTokens"), true));
+    page.captions.push_back(right_caption({kCostRight - 80, y, 80, 20}, label("groupCost"), true));
+    page.captions.push_back(right_caption({kShareRight - 64, y, 64, 20}, label("detailsColShare"), true));
+    y += 24;
+    const std::size_t shown = std::min<std::size_t>(rows.size(), kTableRows);
+    for (std::size_t i = 0; i < shown; ++i) {
+        const auto& row = rows[i];
+        // The name stops before the dots and the sessions.
+        page.captions.push_back({{kLeft, y, kNumbersRight - kLeft - 200, kTableRow}, row.name, row.name_muted});
+        int dot = kNumbersRight - 190;
+        for (int s = 0; s < burndot::kSourceCount; ++s) {
+            if (!(row.source_mask & (1 << s))) continue;
+            layout.marks.push_back({{dot, y + 8, 8, 8}, burndot::source_role(static_cast<burndot::Source>(s))});
+            dot += 12;
+        }
+        if (!row.middle.empty())
+            page.captions.push_back(right_caption({kNumbersRight - 196, y, 100, kTableRow}, row.middle, true));
+        const auto t =
+            right_caption({kNumbersRight - 90, y, 90, kTableRow}, widen(burndot::compact_count(row.usage.tokens)));
+        auto c = right_caption({kCostRight - 80, y, 80, kTableRow}, row.usage.unpriced && row.usage.cost == 0
+                                                                        ? label("noPrice")
+                                                                        : widen(money_short(row.usage.cost)));
+        if (row.usage.unpriced) c.role = Role::Warning;
+        const auto s = right_caption({kShareRight - 64, y, 64, kTableRow},
+                                     share_text(whole > 0 ? value_of(row.usage, tokens) / whole : -1), true);
+        page.captions.push_back(t);
+        page.captions.push_back(c);
+        page.captions.push_back(s);
+        spoken += L"; " + row.name + L" " + c.text + L" " + t.text + L" " + s.text;
+        y += kTableRow;
+    }
+    if (rows.size() > shown) {
+        page.captions.push_back({{kLeft, y, 240, kTableRow},
+                                 fill(label("moreModels"), L"{n}", std::to_wstring(rows.size() - shown)),
+                                 true});
+        y += kTableRow;
+    }
+    header.name = spoken;
+    page.controls.push_back(std::move(header));
+    y += 12;
+}
+
+void DetailsWindow::build_models(int& y) {
+    auto models = analysis->windows[static_cast<std::size_t>(range)].models;
+    if (models.empty()) return;
+    // Cost first comes from the analysis; with tokens shown, the most tokens first.
+    if (tokens)
+        std::stable_sort(models.begin(), models.end(), [](const burndot::ModelUsage& a, const burndot::ModelUsage& b) {
+            return a.usage.tokens > b.usage.tokens;
+        });
+    std::vector<TableRow> rows;
+    for (const auto& model : models) rows.push_back({widen(model.model), false, {}, model.source_mask, model.usage});
+    build_table(y, kModelsHeader, "models", "detailsColModel", rows);
+}
+
+void DetailsWindow::build_projects(int& y) {
+    auto projects = analysis->windows[static_cast<std::size_t>(range)].projects;
+    if (projects.empty()) return;
+    if (tokens)
+        std::stable_sort(projects.begin(), projects.end(),
+                         [](const burndot::ProjectUsage& a, const burndot::ProjectUsage& b) {
+                             if (a.label.empty() != b.label.empty()) return b.label.empty();
+                             return a.usage.tokens > b.usage.tokens;
+                         });
+    std::vector<TableRow> rows;
+    for (const auto& project : projects) {
+        TableRow row;
+        row.name_muted = project.label.empty();
+        row.name = row.name_muted ? label("detailsNoProject") : widen(project.label);
+        if (project.sessions > 0)
+            row.middle = fill(label(project.sessions == 1 ? "detailsSessionsOne" : "detailsSessions"), L"{n}",
+                              std::to_wstring(project.sessions));
+        row.usage = project.usage;
+        rows.push_back(std::move(row));
+    }
+    build_table(y, kProjectsHeader, "detailsProjects", "detailsColProject", rows);
+}
+
+void DetailsWindow::build_cost(int& y) {
+    const auto& split = analysis->windows[static_cast<std::size_t>(range)].split;
+    auto header = section_header(kCostHeader, y, label("detailsCostCache"));
+    std::wstring spoken = header.text;
+    y += 36;
+    struct Part {
+        const char* key;
+        std::int64_t tokens;
+        double cost;
+        bool has_tokens;  // false: a logged cost, which says nothing about its tokens
+    };
+    const Part parts[] = {{"detailsInput", split.input_tokens, split.input_cost, true},
+                          {"detailsOutput", split.output_tokens, split.output_cost, true},
+                          {"cacheWrite", split.cache_write_tokens, split.cache_write_cost, true},
+                          {"cacheRead", split.cache_read_tokens, split.cache_read_cost, true},
+                          {"detailsLogged", 0, split.logged_cost, false}};
+    double whole = 0;
+    for (const auto& part : parts) whole += tokens ? static_cast<double>(part.tokens) : part.cost;
+    constexpr int kBarLeft = kLeft + 128, kBarWidth = 160;
+    for (const auto& part : parts) {
+        if (!part.has_tokens && (tokens || part.cost == 0)) continue;
+        if (part.has_tokens && part.tokens == 0 && part.cost == 0) continue;  // e.g. no cache writes
+        const double value = tokens ? static_cast<double>(part.tokens) : part.cost;
+        const double share = whole > 0 ? value / whole : 0;
+        page.captions.push_back({{kLeft, y, 124, kTableRow}, label(part.key)});
+        layout.marks.push_back({{kBarLeft, y + 9, kBarWidth, 6}, Role::Border});
+        const int filled = static_cast<int>(std::lround(share * kBarWidth));
+        if (filled > 0) layout.marks.push_back({{kBarLeft, y + 9, filled, 6}, Role::Accent});
+        const auto t = right_caption({kNumbersRight - 90, y, 90, kTableRow},
+                                     part.has_tokens ? widen(burndot::compact_count(part.tokens)) : std::wstring());
+        const auto c = right_caption({kCostRight - 80, y, 80, kTableRow}, widen(money_short(part.cost)));
+        const auto s = right_caption({kShareRight - 64, y, 64, kTableRow}, share_text(whole > 0 ? share : -1), true);
+        page.captions.push_back(t);
+        page.captions.push_back(c);
+        page.captions.push_back(s);
+        spoken += L"; " + label(part.key) + L" " + c.text + L" " + t.text + L" " + s.text;
+        y += kTableRow;
+    }
+    y += 6;
+    if (const auto rate = split.cache_hit_rate()) {
+        const std::wstring line = fill(label("detailsHitRate"), L"{p}", share_text(*rate));
+        page.captions.push_back({{kLeft, y, kRight - kLeft, 20}, line});
+        spoken += L"; " + line;
+        y += 22;
+    }
+    if (split.cache_saving() >= 0.005) {
+        const std::wstring line = fill(label("detailsSaving"), L"{c}", widen(money_short(split.cache_saving())));
+        page.captions.push_back({{kLeft, y, kRight - kLeft, 20}, line, true});
+        spoken += L"; " + line;
+        y += 22;
+    }
+    header.name = spoken;
+    page.controls.push_back(std::move(header));
+    y += 12;
+}
+
+void DetailsWindow::build_limits(int& y) {
+    if (!scan) return;
+    bool any = false;
+    for (const auto& limit : scan->weekly_limits) any = any || limit.has_value();
+    if (!any) return;
+    const std::string& language = settings->language;
+    auto header = section_header(kLimitsHeader, y, label("detailsLimits"));
+    std::wstring spoken = header.text;
+    y += 36;
+    constexpr int kTextLeft = kLeft + 164;
+    for (const auto& spec : burndot::source_registry()) {
+        const auto& limit = scan->weekly_limits[burndot::source_index(spec.id)];
+        if (!limit) continue;
+        const std::wstring name = label(spec.label_key);
+        const std::wstring status = widen(burndot::weekly_limit_text(*limit, now_ms, language));
+        page.captions.push_back({{kLeft, y, kTextLeft - kLeft - 8, kTableRow}, name});
+        page.captions.push_back({{kTextLeft, y, kRight - kTextLeft, kTableRow}, status});
+        const auto forecast = burndot::forecast_limit(*limit, now_ms);
+        const bool reset_passed = limit->resets_at_ms > 0 && now_ms >= limit->resets_at_ms;
+        // At this pace it runs out before the reset (and has not yet).
+        const bool short_of_reset = forecast.known && forecast.runs_out_ms > now_ms;
+        // The share used, as a bar under the name.
+        const double used = reset_passed ? 0 : std::clamp(limit->used_percent, 0.0, 100.0);
+        constexpr int kBarWidth = 140;
+        layout.marks.push_back({{kLeft, y + kTableRow + 9, kBarWidth, 6}, Role::Border});
+        const int filled = static_cast<int>(std::lround(used / 100.0 * kBarWidth));
+        if (filled > 0)
+            layout.marks.push_back(
+                {{kLeft, y + kTableRow + 9, filled, 6}, short_of_reset ? Role::Warning : Role::Accent});
+        std::wstring pace;
+        if (short_of_reset)
+            pace = fill(label("detailsRunsOut"), L"{t}",
+                        widen(burndot::duration_text(forecast.runs_out_ms - now_ms, language)));
+        else if (forecast.known && forecast.runs_out_ms == 0)
+            pace = fill(label("detailsPace"), L"{p}", std::to_wstring(std::llround(forecast.projected_percent)) + L"%");
+        else if (!forecast.known && !reset_passed && limit->resets_at_ms > 0 && limit->window_minutes > 0)
+            pace = label("detailsTooEarly");
+        if (!pace.empty()) {
+            kit::Caption line{{kTextLeft, y + kTableRow, kRight - kTextLeft, kTableRow}, pace, !short_of_reset};
+            if (short_of_reset) line.role = Role::Warning;
+            page.captions.push_back(line);
+            spoken += L"; " + name + L" " + status + L" " + pace;
+        } else {
+            spoken += L"; " + name + L" " + status;
+        }
+        y += kTableRow * 2 + 4;
+    }
+    header.name = spoken;
+    page.controls.push_back(std::move(header));
+    y += 8;
 }
 
 void DetailsWindow::paint(ID2D1RenderTarget& rt, const Fonts& fonts, PixelText* text) {
@@ -258,6 +501,12 @@ void DetailsWindow::paint(ID2D1RenderTarget& rt, const Fonts& fonts, PixelText* 
                   DWRITE_TEXT_ALIGNMENT_LEADING);
         ++i;
     }
+    for (const auto& mark : layout.marks) {
+        D2D1_RECT_F r = rf(mark.rect);
+        r.top -= off;
+        r.bottom -= off;
+        c.fill(r, mark.role);
+    }
     rt.PopAxisAlignedClip();
 }
 
@@ -279,15 +528,21 @@ bool DetailsWindow::hover_at(float x, float y) {
     return true;
 }
 
-void DetailsWindow::preview(const burndot::Settings& data, const burndot::Analysis& usage, int window_index,
-                            bool show_tokens, int hover) {
+void DetailsWindow::preview(const burndot::Settings& data, const burndot::Analysis& usage,
+                            const burndot::ScanStats& stats, std::int64_t now, int window_index, bool show_tokens,
+                            int hover, PreviewScroll scroll) {
     settings = &data;
     analysis = &usage;
+    scan = &stats;
+    now_ms = now;
     range = window_index;
     tokens = show_tokens;
     page = {};
     build();
     hover_day = hover;
+    if (scroll == PreviewScroll::End) page.scroll.scroll_by(page.scroll.maximum());
+    if (scroll == PreviewScroll::Models)
+        if (const auto* models = page.find(kModelsHeader)) page.scroll.scroll_by(models->rect.y - page.viewport.y - 8);
 }
 
 }  // namespace ui

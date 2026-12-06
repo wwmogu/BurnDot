@@ -1062,11 +1062,15 @@ int settings_pass(Renderer& renderer, const std::filesystem::path& out_dir, int&
 //
 // The analysis of 90 days of synthetic usage (Claude with logged costs, Codex and Grok priced from the
 // table, one Codex model without a price), as details-<view>-<language>-<percent>[-pixel]-<dark|light>.png at
-// 100% and 150%. Views: 7, 30 and 90 days of cost, and 30 days of tokens with the mouse on a day.
+// 100% and 150%, with weekly limits for Codex (running out before its reset) and Claude. Views: 7, 30 and 90
+// days of cost, and 30 days of tokens with the mouse on a day; each also scrolled to the Models table (-models)
+// and to the end (-scrolled).
+
+constexpr std::int64_t kDetailsNow = 1796292300000LL;  // 2026-12-03 10:45 UTC
 
 burndot::Analysis details_analysis() {
     constexpr std::int64_t kDayMs = 86'400'000;
-    const std::int64_t now = 1796292300000LL;  // 2026-12-03 10:45 UTC
+    const std::int64_t now = kDetailsNow;
     std::vector<burndot::UsageRecord> records;
     for (int ago = 0; ago < 180; ++ago) {
         const std::int64_t stamp = now - ago * kDayMs - 3'600'000;
@@ -1108,6 +1112,14 @@ burndot::Analysis details_analysis() {
 int details_pass(Renderer& renderer, const std::filesystem::path& out_dir, int& written) {
     int failures = 0;
     const auto analysis = details_analysis();
+    // Codex's weekly limit two days into its week at 40 %: at that pace it runs out before the reset.
+    // Claude's three days into its week at 20 %: about 47 % by the reset.
+    burndot::ScanStats scan;
+    scan.weekly_limits[burndot::source_index(burndot::Source::Codex)] =
+        burndot::LimitSnapshot{kDetailsNow - 3'600'000, 40, 7 * 24 * 60, kDetailsNow + 5 * 86'400'000LL};
+    scan.weekly_limits[burndot::source_index(burndot::Source::Claude)] =
+        burndot::LimitSnapshot{kDetailsNow - 3'600'000, 20, 7 * 24 * 60, kDetailsNow + 4 * 86'400'000LL};
+    using Scroll = ui::DetailsWindow::PreviewScroll;
     struct View {
         const char* name;
         int window;
@@ -1127,24 +1139,30 @@ int details_pass(Renderer& renderer, const std::filesystem::path& out_dir, int& 
             const std::string skin_part =
                 skin == burndot::SkinChoice::Bite ? "" : std::string("-") + burndot::skin_id(skin);
             for (const View& view : views) {
-                ui::DetailsWindow window;
-                window.preview(settings, analysis, view.window, view.tokens, view.hover_day);
-                for (const UINT dpi : kBaseDpis) {
-                    for (const bool light : {false, true}) {
-                        ui::theme::use_light(light);
-                        const std::string stem = std::string("details-") + view.name + "-" + language + "-" +
-                                                 std::to_string(dpi * 100 / 96) + skin_part +
-                                                 (light ? "-light" : "-dark");
-                        const bool ok = renderer.shoot(
-                            out_dir / (stem + ".png"), ui::DetailsWindow::kWidth, ui::DetailsWindow::kHeight, dpi,
-                            [&](ID2D1RenderTarget& target) {
-                                ui::Canvas c(&target);
-                                c.fill(D2D1::RectF(0, 0, ui::DetailsWindow::kWidth, ui::DetailsWindow::kHeight),
-                                       ui::Role::Surface);
-                                window.paint(target, fonts, &renderer.pixel_text);
-                            });
-                        ok ? ++written : ++failures;
-                        if (!ok) std::fprintf(stderr, "failed: %s\n", stem.c_str());
+                for (const auto scroll : {Scroll::Top, Scroll::Models, Scroll::End}) {
+                    ui::DetailsWindow window;
+                    window.preview(settings, analysis, scan, kDetailsNow, view.window, view.tokens, view.hover_day,
+                                   scroll);
+                    for (const UINT dpi : kBaseDpis) {
+                        for (const bool light : {false, true}) {
+                            ui::theme::use_light(light);
+                            const std::string stem = std::string("details-") + view.name + "-" + language + "-" +
+                                                     std::to_string(dpi * 100 / 96) + skin_part +
+                                                     (light ? "-light" : "-dark") +
+                                                     (scroll == Scroll::End      ? "-scrolled"
+                                                      : scroll == Scroll::Models ? "-models"
+                                                                                 : "");
+                            const bool ok = renderer.shoot(
+                                out_dir / (stem + ".png"), ui::DetailsWindow::kWidth, ui::DetailsWindow::kHeight, dpi,
+                                [&](ID2D1RenderTarget& target) {
+                                    ui::Canvas c(&target);
+                                    c.fill(D2D1::RectF(0, 0, ui::DetailsWindow::kWidth, ui::DetailsWindow::kHeight),
+                                           ui::Role::Surface);
+                                    window.paint(target, fonts, &renderer.pixel_text);
+                                });
+                            ok ? ++written : ++failures;
+                            if (!ok) std::fprintf(stderr, "failed: %s\n", stem.c_str());
+                        }
                     }
                 }
             }
