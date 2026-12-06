@@ -5,7 +5,9 @@
 //      "inputTokens":1200,"outputTokens":80,"cacheReadTokens":1000,"cacheWriteTokens":0,"reasoningTokens":20,
 //      "accounting":{"sourceSessionId":"s1","sequence":3}}}}
 // - "session.shutdown": per-model totals of one run, in data.modelMetrics.<model>.usage with the same keys.
-//   Older versions write only these.
+//   Older versions write only these. A resumed session ends each run with its own shutdown; the
+//   session's credit total (totalNanoAiu) carries over between runs, but modelMetrics start again, so a
+//   run without calls has empty modelMetrics. Each shutdown's totals are therefore counted.
 // inputTokens includes the cached reads and writes; reasoningTokens is part of outputTokens. Receipts are
 // counted, and a session's shutdown totals only when its file has no receipt, so no call counts twice. A
 // receipt can be copied into another session's file (a resumed or forked session); its accounting id
