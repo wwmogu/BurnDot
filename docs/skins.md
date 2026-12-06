@@ -164,6 +164,11 @@ short form, no names.
 
 The source colours are written inside a `source` object: `"source": { "claude": "#DB9875" }`.
 
+The built-in skins no longer use these source defaults: since #285 they share a palette picked so that any
+two sources stay apart in lightness as well as hue, also with red-green colour blindness (see
+`docs/examples/skins/pixel/skin.json` for its values). A skin file that leaves a source out still gets the
+default above. To use the built-in colours, copy the `source` objects from that example.
+
 | Metric | Range | Default | Size of |
 | --- | --- | --- | --- |
 | `cardRadius` | 0 to 16 | 8 | The card's corners and its shadow |

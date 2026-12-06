@@ -2,6 +2,9 @@
 
 #include "burndot/skin.hpp"
 
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -13,6 +16,51 @@ using burndot::SkinChoice;
 using burndot::SkinRole;
 
 SkinRole role_at(std::size_t i) { return static_cast<SkinRole>(i); }
+
+// A colour in OKLab (Ottosson 2020), where the straight-line distance follows how different two colours look.
+using Lab = std::array<double, 3>;
+
+double linear(std::uint32_t channel) {
+    const double c = static_cast<double>(channel & 0xFF) / 255.0;
+    return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+}
+
+Lab oklab(std::array<double, 3> rgb) {
+    const double l = std::cbrt(0.4122214708 * rgb[0] + 0.5363325363 * rgb[1] + 0.0514459929 * rgb[2]);
+    const double m = std::cbrt(0.2119034982 * rgb[0] + 0.6806995451 * rgb[1] + 0.1073969566 * rgb[2]);
+    const double s = std::cbrt(0.0883024619 * rgb[0] + 0.2817188376 * rgb[1] + 0.6299787005 * rgb[2]);
+    return {0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+            1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+            0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s};
+}
+
+// How the colour looks with full protanopia or deuteranopia (Machado, Oliveira and Fernandes 2009, severity 1),
+// or as it is.
+enum class Vision { Normal, Protan, Deutan };
+
+Lab seen(std::uint32_t rgb, Vision vision) {
+    std::array<double, 3> c{linear(rgb >> 16), linear(rgb >> 8), linear(rgb)};
+    using M = std::array<std::array<double, 3>, 3>;
+    static constexpr M kProtan{{{0.152286, 1.052583, -0.204868},
+                                {0.114503, 0.786281, 0.099216},
+                                {-0.003882, -0.048116, 1.051998}}};
+    static constexpr M kDeutan{{{0.367322, 0.860646, -0.227968},
+                                {0.280085, 0.672501, 0.047413},
+                                {-0.011820, 0.042940, 0.968881}}};
+    if (vision != Vision::Normal) {
+        const M& m = vision == Vision::Protan ? kProtan : kDeutan;
+        std::array<double, 3> out{};
+        for (std::size_t i = 0; i < 3; ++i)
+            out[i] = std::clamp(m[i][0] * c[0] + m[i][1] * c[1] + m[i][2] * c[2], 0.0, 1.0);
+        c = out;
+    }
+    return oklab(c);
+}
+
+double distance(std::uint32_t a, std::uint32_t b, Vision vision) {
+    const Lab p = seen(a, vision), q = seen(b, vision);
+    return std::hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+}
 
 }  // namespace
 
@@ -31,10 +79,10 @@ TEST(builtin_skin_is_the_bite_palette_with_the_current_sizes) {
     CHECK_EQ(d[SkinRole::Warning], 0xEDBD65u);
     CHECK_EQ(d[SkinRole::Error], 0xFF938Cu);
     CHECK_EQ(d[SkinRole::SourceClaude], 0xDB9875u);
-    CHECK_EQ(d[SkinRole::SourceCodex], 0x65BBA4u);
-    CHECK_EQ(d[SkinRole::SourceGrok], 0xA49CDDu);
-    CHECK_EQ(d[SkinRole::SourcePi], 0x75B9D9u);
-    CHECK_EQ(d[SkinRole::SourceDsh], 0xD397B5u);
+    CHECK_EQ(d[SkinRole::SourceCodex], 0x5AE6C6u);
+    CHECK_EQ(d[SkinRole::SourceGrok], 0x8B85DEu);
+    CHECK_EQ(d[SkinRole::SourcePi], 0x5DB2CCu);
+    CHECK_EQ(d[SkinRole::SourceDsh], 0xC96FA4u);
     CHECK_EQ(d[SkinRole::BallRim], 0x42464Au);
     const auto& l = skin.light;
     CHECK_EQ(l[SkinRole::Surface], 0xF8F8F7u);
@@ -49,10 +97,10 @@ TEST(builtin_skin_is_the_bite_palette_with_the_current_sizes) {
     CHECK_EQ(l[SkinRole::Warning], 0x805500u);
     CHECK_EQ(l[SkinRole::Error], 0xA32F31u);
     CHECK_EQ(l[SkinRole::SourceClaude], 0xA45431u);
-    CHECK_EQ(l[SkinRole::SourceCodex], 0x297864u);
-    CHECK_EQ(l[SkinRole::SourceGrok], 0x6858A3u);
-    CHECK_EQ(l[SkinRole::SourcePi], 0x35718Cu);
-    CHECK_EQ(l[SkinRole::SourceDsh], 0x965476u);
+    CHECK_EQ(l[SkinRole::SourceCodex], 0x00997Fu);
+    CHECK_EQ(l[SkinRole::SourceGrok], 0x7C76CDu);
+    CHECK_EQ(l[SkinRole::SourcePi], 0x046F87u);
+    CHECK_EQ(l[SkinRole::SourceDsh], 0x812E63u);
     CHECK_EQ(l[SkinRole::BallRim], 0x8A8D90u);
     CHECK(skin.style == burndot::SkinStyle::Smooth);
     CHECK_EQ(skin.metrics.card_radius, 8.f);
@@ -116,10 +164,10 @@ TEST(pixel_skin_has_its_palette_and_square_sizes) {
     CHECK_EQ(d[SkinRole::Warning], 0xEDBD65u);
     CHECK_EQ(d[SkinRole::Error], 0xFF938Cu);
     CHECK_EQ(d[SkinRole::SourceClaude], 0xDB9875u);
-    CHECK_EQ(d[SkinRole::SourceCodex], 0x65BBA4u);
-    CHECK_EQ(d[SkinRole::SourceGrok], 0xA49CDDu);
-    CHECK_EQ(d[SkinRole::SourcePi], 0x75B9D9u);
-    CHECK_EQ(d[SkinRole::SourceDsh], 0xD397B5u);
+    CHECK_EQ(d[SkinRole::SourceCodex], 0x5AE6C6u);
+    CHECK_EQ(d[SkinRole::SourceGrok], 0x8B85DEu);
+    CHECK_EQ(d[SkinRole::SourcePi], 0x5DB2CCu);
+    CHECK_EQ(d[SkinRole::SourceDsh], 0xC96FA4u);
     CHECK_EQ(d[SkinRole::BallRim], 0x9AA0AEu);
     const auto& l = skin.light;
     CHECK_EQ(l[SkinRole::Surface], 0xF3EFE3u);
@@ -134,10 +182,10 @@ TEST(pixel_skin_has_its_palette_and_square_sizes) {
     CHECK_EQ(l[SkinRole::Warning], 0x805500u);
     CHECK_EQ(l[SkinRole::Error], 0xA32F31u);
     CHECK_EQ(l[SkinRole::SourceClaude], 0xA45431u);
-    CHECK_EQ(l[SkinRole::SourceCodex], 0x297864u);
-    CHECK_EQ(l[SkinRole::SourceGrok], 0x6858A3u);
-    CHECK_EQ(l[SkinRole::SourcePi], 0x35718Cu);
-    CHECK_EQ(l[SkinRole::SourceDsh], 0x965476u);
+    CHECK_EQ(l[SkinRole::SourceCodex], 0x00997Fu);
+    CHECK_EQ(l[SkinRole::SourceGrok], 0x7C76CDu);
+    CHECK_EQ(l[SkinRole::SourcePi], 0x046F87u);
+    CHECK_EQ(l[SkinRole::SourceDsh], 0x812E63u);
     CHECK_EQ(l[SkinRole::BallRim], 0x8C8778u);
     CHECK(skin.style == burndot::SkinStyle::Pixel);
     CHECK_EQ(skin.metrics.card_radius, 2.f);
@@ -184,6 +232,32 @@ TEST(skin_ids_round_trip_and_unknown_ids_are_bite) {
     CHECK(burndot::builtin_skin(SkinChoice::Bite).dark.rgb == burndot::builtin_skin().dark.rgb);
     CHECK(burndot::builtin_skin(SkinChoice::Bite).light.rgb == burndot::builtin_skin().light.rgb);
     CHECK(burndot::builtin_skin(SkinChoice::Bite).style == burndot::SkinStyle::Smooth);
+}
+
+TEST(builtin_source_colours_stay_apart_in_every_palette) {
+    // Every pair of sources can sit side by side in a stacked bar or the legend, so every pair must differ
+    // clearly, also for red-green colour blindness (about 1 in 12 men), in each built-in palette. The
+    // palette was picked for these distances (#285): with 26 sources hue alone runs out, so the colours
+    // differ in lightness and chroma too. A new source needs a colour that keeps these limits.
+    constexpr double kApart = 0.055;          // OKLab distance with full colour vision
+    constexpr double kApartRedGreen = 0.03;   // and as seen with protanopia or deuteranopia
+    for (const auto choice : burndot::kBuiltinSkins) {
+        const auto skin = burndot::builtin_skin(choice);
+        for (const auto* palette : {&skin.dark, &skin.light}) {
+            const auto& p = *palette;
+            for (int i = 0; i < burndot::kSourceCount; ++i) {
+                const auto a = p[burndot::source_role(static_cast<burndot::Source>(i))];
+                // Not to be taken for the amber of a missing price or a partial read.
+                CHECK(distance(a, p[SkinRole::Warning], Vision::Normal) >= kApart);
+                for (int j = i + 1; j < burndot::kSourceCount; ++j) {
+                    const auto b = p[burndot::source_role(static_cast<burndot::Source>(j))];
+                    CHECK(distance(a, b, Vision::Normal) >= kApart);
+                    CHECK(distance(a, b, Vision::Protan) >= kApartRedGreen);
+                    CHECK(distance(a, b, Vision::Deutan) >= kApartRedGreen);
+                }
+            }
+        }
+    }
 }
 
 TEST(source_roles_follow_source_order) {
