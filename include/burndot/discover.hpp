@@ -128,5 +128,6 @@ void discover_opencode_logs(SourceDiscovery& discovery);
 void discover_kilo_logs(SourceDiscovery& discovery);
 void discover_zcode_logs(SourceDiscovery& discovery);
 void discover_openclaw_logs(SourceDiscovery& discovery);
+void discover_omp_logs(SourceDiscovery& discovery);
 
 }  // namespace burndot

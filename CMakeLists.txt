@@ -133,6 +133,7 @@ set(CORE_SOURCES
   src/opencode.cpp
   src/zcode.cpp
   src/openclaw.cpp
+  src/omp.cpp
   src/pricing.cpp
   src/report_aggregation.cpp
   src/analysis.cpp
@@ -329,6 +330,7 @@ set(TEST_SOURCES
   tests/test_kilo.cpp
   tests/test_zcode.cpp
   tests/test_openclaw.cpp
+  tests/test_omp.cpp
   tests/test_codex_grok.cpp
   tests/test_codex_stream.cpp
   tests/test_codex_limit.cpp

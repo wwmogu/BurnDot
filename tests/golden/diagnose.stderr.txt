@@ -39,5 +39,7 @@ discover zcode
 discover zcode files 1 not_opened 0
 discover openclaw
 discover openclaw files 1 not_opened 0
-parsing 16/21
-parsing 21/21
+discover omp
+discover omp files 1 not_opened 0
+parsing 16/22
+parsing 22/22
