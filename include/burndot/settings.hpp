@@ -54,8 +54,9 @@ struct Settings {
     std::string ball_face = "todayCost";
     // Bits follow source_registry() mask_bit. A 0.2.2 file that stored 7 still means
     // Claude+Codex+Grok and leaves Pi and DeepSeek Harness off until the user checks them.
-    // A missing key uses every current source.
-    int ball_sources = kAllSourceMask;
+    // A missing key uses default_source_mask(): the sources that start on. A source added later is off in
+    // every saved mask, since its bit was never set.
+    int ball_sources = default_source_mask();
     bool exclude_cn_holidays = false;
     // system, dark, or light. A missing key or any other value loads as system.
     std::string theme = "system";

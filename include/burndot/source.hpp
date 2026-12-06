@@ -45,9 +45,14 @@ struct SourceSpec {
     // True when every row is self-contained, so a grown log can be read from where the cache stopped.
     // Pi and DeepSeek Harness carry session state on earlier lines and are always read whole.
     bool tail_reads = false;
+    // Counted on the ball and card when settings.json has no "ballSources" yet. Only the six sources
+    // BurnDot read before #246 start on; every source added since starts off until the user turns it on.
+    bool on_by_default = false;
 };
 
 std::span<const SourceSpec> source_registry();
+// The mask bits of the sources that start on (SourceSpec::on_by_default).
+int default_source_mask();
 const SourceSpec& source_spec(Source source);
 int source_index(Source source);
 
