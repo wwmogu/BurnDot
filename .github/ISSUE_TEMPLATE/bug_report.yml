@@ -46,6 +46,7 @@ body:
         - ZCode
         - OpenClaw
         - oh-my-pi
+        - Devin
         - Not source specific
   - type: textarea
     id: what

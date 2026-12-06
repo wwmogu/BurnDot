@@ -96,7 +96,7 @@ std::string price_identity(const UsageRecord& record) {
     return record.model;
 }
 
-// strip_levels: the name may end in a thinking level, as Antigravity writes it ("gemini-3.8-flash-high",
+// strip_levels: the name may end in a thinking level, as Antigravity and Devin write it ("gemini-3.8-flash-high",
 // "claude-opus-5-5-medium"). The level does not change the per-token price, so the name without it is
 // tried too. Gemini names are always tried that way.
 std::vector<std::string> candidates_for(const std::string& model, bool strip_levels) {
@@ -350,7 +350,8 @@ PriceTable::Quote PriceTable::cost_for(const UsageRecord& record, std::string_vi
     }
     Quote quote;
     const ModelPrice* price = nullptr;
-    for (const auto& name : candidates_for(price_identity(record), record.source == Source::Antigravity)) {
+    for (const auto& name : candidates_for(price_identity(record),
+                                           record.source == Source::Antigravity || record.source == Source::Devin)) {
         if (auto it = impl_->models.find(name); it != impl_->models.end()) {
             price = &it->second;
             break;

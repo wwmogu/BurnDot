@@ -20,12 +20,12 @@ struct DiscoverOptions {
     // env0, env1, env2 (see SourceSpec). Empty means unset. read_source_env fills them.
     // Pi: the session dir (env0) wins, then the agent dir (env1) plus "/sessions", then env2 the same way.
     // DeepSeek Harness, Antigravity, Gemini CLI, Copilot CLI, Hermes, Qwen Code, Kimi, Amp, Droid,
-    // Codebuff, Cline, Goose, OpenCode, Kilo, ZCode and OpenClaw: comma-separated; empty or whitespace means unset.
-    // Qwen Code: the runtime dir (env0) wins, then the Qwen home (env1). OpenCode and Kilo: the data dir (env0)
-    // wins, then the XDG data home (env1) plus "/opencode" or "/kilo".
+    // Codebuff, Cline, Goose, OpenCode, Kilo, ZCode, OpenClaw and Devin: comma-separated; empty or whitespace
+    // means unset. Qwen Code: the runtime dir (env0) wins, then the Qwen home (env1). OpenCode, Kilo and Devin:
+    // the data dir (env0) wins, then the XDG data home (env1) plus "/opencode", "/kilo" or "/devin".
     std::string env[kSourceCount][3];
-    // Windows' roaming application data folder, or empty. read_source_env fills it. Cline and Goose look
-    // for their Windows default folders under it when their own variable is unset.
+    // Windows' roaming application data folder, or empty. read_source_env fills it. Cline, Goose and Devin
+    // look for their Windows default folders under it when their own variable is unset.
     std::filesystem::path roaming;
     // Windows' local application data folder, or empty. read_source_env fills it. For sources whose Windows
     // default folder is there.
@@ -129,5 +129,6 @@ void discover_kilo_logs(SourceDiscovery& discovery);
 void discover_zcode_logs(SourceDiscovery& discovery);
 void discover_openclaw_logs(SourceDiscovery& discovery);
 void discover_omp_logs(SourceDiscovery& discovery);
+void discover_devin_logs(SourceDiscovery& discovery);
 
 }  // namespace burndot

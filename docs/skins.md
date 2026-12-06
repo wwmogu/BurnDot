@@ -156,6 +156,7 @@ short form, no names.
 | `source.zcode` | ZCode | `#7FA0FF` | `#2A4BB0` |
 | `source.openclaw` | OpenClaw | `#FF8A70` | `#B03A20` |
 | `source.omp` | oh-my-pi | `#8870EA` | `#3216A0` |
+| `source.devin` | Devin | `#B47800` | `#B9730F` |
 
 The source colours are written inside a `source` object: `"source": { "claude": "#DB9875" }`.
 

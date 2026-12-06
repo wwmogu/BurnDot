@@ -41,5 +41,7 @@ discover openclaw
 discover openclaw files 1 not_opened 0
 discover omp
 discover omp files 1 not_opened 0
-parsing 16/22
-parsing 22/22
+discover devin
+discover devin files 1 not_opened 0
+parsing 16/23
+parsing 23/23
