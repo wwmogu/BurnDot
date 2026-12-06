@@ -25,13 +25,15 @@ std::filesystem::path scratch(const char* name) {
     return path;
 }
 
-// Every file in a folder with its bytes, to show that a read changed nothing and added nothing.
+// Every file in a folder with its bytes and modified time, to show that a read changed nothing, touched
+// nothing and added nothing.
 std::map<std::string, std::string> snapshot(const std::filesystem::path& dir) {
     std::map<std::string, std::string> files;
     for (const auto& entry : std::filesystem::directory_iterator(dir)) {
         std::ifstream input(entry.path(), std::ios::binary);
-        files[burndot::path_to_utf8(entry.path().filename())] =
-            std::string((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+        std::string bytes((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+        bytes += '@' + std::to_string(std::filesystem::last_write_time(entry.path()).time_since_epoch().count());
+        files[burndot::path_to_utf8(entry.path().filename())] = std::move(bytes);
     }
     return files;
 }
@@ -122,6 +124,46 @@ TEST(sqlite_open_wal_database_shows_rows_still_in_the_wal) {
     // The program can still write after BurnDot has read.
     writer.run("INSERT INTO usage VALUES('m3','gpt-5',300,1.5,NULL)");
     writer.close();
+}
+
+namespace {
+
+// The folder of a program that stopped while its database was open: the main file, a -wal and a -shm,
+// copied from a live writer. The -wal holds a row the main file lacks yet, or is empty after a
+// checkpoint. Nothing holds a lock on the copies.
+std::filesystem::path left_side_files(const char* name, bool empty_wal) {
+    const auto live = scratch((std::string(name) + "-live").c_str());
+    const auto dir = scratch(name);
+    Writer writer(live / "usage.db", true);
+    writer.run("PRAGMA wal_autocheckpoint=0");
+    writer.run("INSERT INTO usage VALUES('m2','gpt-5',200,1.0,NULL)");
+    if (empty_wal) writer.run("PRAGMA wal_checkpoint(TRUNCATE)");
+    for (const char* file : {"usage.db", "usage.db-wal", "usage.db-shm"})
+        std::filesystem::copy_file(live / file, dir / file);
+    writer.close();
+    CHECK_EQ(std::filesystem::file_size(dir / "usage.db-wal") == 0, empty_wal);
+    return dir;
+}
+
+}  // namespace
+
+TEST(sqlite_side_files_a_program_left_are_read_but_never_written) {
+    // SQLite's first connection to a WAL database resets the -shm, and every reader writes its read mark
+    // there. Both would change a file that belongs to the program, so the -shm is opened read-only.
+    for (const bool empty_wal : {false, true}) {
+        const auto dir = left_side_files(empty_wal ? "sqlite-left-empty" : "sqlite-left", empty_wal);
+        const auto before = snapshot(dir);
+        CHECK_EQ(before.size(), 3u);
+
+        std::string error;
+        auto reader = SqliteReader::open(dir / "usage.db", error);
+        CHECK(reader.has_value());
+        CHECK(reader->mode() == SqliteOpenMode::Shared);
+        CHECK_EQ(count_rows(*reader), 2);
+        CHECK(snapshot(dir) == before);
+        reader.reset();
+        CHECK(snapshot(dir) == before);
+    }
 }
 
 namespace {
@@ -260,19 +302,19 @@ TEST(sqlite_uri_escapes_and_keeps_windows_forms) {
     using burndot::sqlite_uri;
 #if defined(_WIN32)
     CHECK_EQ(sqlite_uri(L"C:\\Users\\alice\\a#b?c%d.db", SqliteOpenMode::Shared),
-             std::string("file:///C:/Users/alice/a%23b%3Fc%25d.db?mode=ro"));
+             std::string("file:///C:/Users/alice/a%23b%3Fc%25d.db?mode=ro&readonly_shm=1"));
     CHECK_EQ(sqlite_uri(L"C:\\Users\\alice\\s.db", SqliteOpenMode::Snapshot),
              std::string("file:///C:/Users/alice/s.db?mode=ro&immutable=1"));
     CHECK_EQ(sqlite_uri(L"\\\\server\\share\\s.db", SqliteOpenMode::Shared),
-             std::string("file:////server/share/s.db?mode=ro"));
+             std::string("file:////server/share/s.db?mode=ro&readonly_shm=1"));
 #else
     CHECK_EQ(sqlite_uri("/home/alice/a#b?c%d.db", SqliteOpenMode::Shared),
-             std::string("file:///home/alice/a%23b%3Fc%25d.db?mode=ro"));
+             std::string("file:///home/alice/a%23b%3Fc%25d.db?mode=ro&readonly_shm=1"));
     CHECK_EQ(sqlite_uri("/home/alice/s.db", SqliteOpenMode::Snapshot),
              std::string("file:///home/alice/s.db?mode=ro&immutable=1"));
 #endif
     // A relative path is made absolute first.
     const std::string relative = sqlite_uri("usage.db", SqliteOpenMode::Shared);
     CHECK(relative.rfind("file:///", 0) == 0);
-    CHECK(relative.find("/usage.db?mode=ro") != std::string::npos);
+    CHECK(relative.find("/usage.db?mode=ro&readonly_shm=1") != std::string::npos);
 }

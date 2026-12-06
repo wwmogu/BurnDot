@@ -156,8 +156,10 @@ std::string sqlite_uri(const std::filesystem::path& path, SqliteOpenMode mode) {
             uri += c;
         }
     }
-    uri += "?mode=ro";
-    if (mode == SqliteOpenMode::Snapshot) uri += "&immutable=1";
+    // readonly_shm: SQLite opens an existing -shm read-only and never writes it. Without it a reader
+    // stores its read mark there, and the first connection after the program has exited resets the file.
+    // With no live writer to vouch for the -shm, SQLite reads the -wal into its own memory instead.
+    uri += mode == SqliteOpenMode::Snapshot ? "?mode=ro&immutable=1" : "?mode=ro&readonly_shm=1";
     return uri;
 }
 

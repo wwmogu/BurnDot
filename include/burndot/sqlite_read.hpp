@@ -19,8 +19,9 @@ namespace burndot {
 
 // How a database was opened. Chosen from the file header and the files beside it, so that a read never
 // creates a file:
-// - Shared: a normal read-only connection with SQLite's locks. Used for a rollback-journal database,
-//   and for a WAL database whose -wal and -shm files exist (its program has it open, or left them).
+// - Shared: a normal read-only connection with SQLite's locks, and `readonly_shm=1` so that the -shm
+//   file is never written. Used for a rollback-journal database, and for a WAL database whose -wal and
+//   -shm files exist (its program has it open, or left them).
 // - Snapshot: `immutable=1`, no locks and no side files. Used for a WAL database without -wal or -shm:
 //   all of its data is in the main file, and a normal open would create both side files and leave them.
 //   If the program opens and writes the database during a read, the read may fail or miss the newest
@@ -57,7 +58,8 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-// The `file:` URI that SQLite opens for path, with `mode=ro` and, for a snapshot, `immutable=1`.
+// The `file:` URI that SQLite opens for path, with `mode=ro` and either `readonly_shm=1` (shared) or
+// `immutable=1` (snapshot).
 // Exposed for tests: '%', '?' and '#' are escaped, and Windows drive and UNC paths keep their form.
 std::string sqlite_uri(const std::filesystem::path& path, SqliteOpenMode mode);
 
