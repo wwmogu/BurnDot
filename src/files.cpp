@@ -993,9 +993,29 @@ void discover_copilot_logs(SourceDiscovery& d) {
     }
 }
 
+// Lists one SQLite database file if it is a regular file. The size and time include the -wal beside it,
+// which holds the newest rows while the program that owns it runs, so a change there rescans it.
+void list_database(SourceDiscovery& d, const std::filesystem::path& db, Source source) {
+    std::error_code error;
+    if (std::filesystem::symlink_status(db, error).type() != std::filesystem::file_type::regular) return;
+    LogFile file;
+    file.path = db;
+    file.source = source;
+    add_file_stat(file, db);
+    std::filesystem::path wal = db;
+    wal += "-wal";
+    if (std::filesystem::symlink_status(wal, error).type() == std::filesystem::file_type::regular) {
+        LogFile side;
+        add_file_stat(side, wal);
+        file.size += side.size;
+        file.mtime_ns = std::max(file.mtime_ns, side.mtime_ns);
+        file.mtime_unix_ms = std::max(file.mtime_unix_ms, side.mtime_unix_ms);
+    }
+    d.result.files.push_back(std::move(file));
+}
+
 // Hermes Agent keeps every session's totals in <HERMES_HOME>/state.db. Only that file is listed, never the
-// rest of the Hermes home (sessions, memories, skills, sign-in). The size and time include the -wal beside
-// it, which holds the newest rows while Hermes runs, so a change there rescans the database.
+// rest of the Hermes home (sessions, memories, skills, sign-in).
 void discover_hermes_logs(SourceDiscovery& d) {
     std::vector<std::filesystem::path> roots = d.options.roots_of(Source::Hermes);
     const std::string& env = d.options.env_of(Source::Hermes, 0);
@@ -1009,25 +1029,7 @@ void discover_hermes_logs(SourceDiscovery& d) {
     for (const auto& root : roots) {
         const int before = static_cast<int>(d.result.files.size());
         tick_walk(d.tick);
-        const std::filesystem::path db = root / "state.db";
-        std::error_code error;
-        if (plain_directory(root) &&
-            std::filesystem::symlink_status(db, error).type() == std::filesystem::file_type::regular) {
-            LogFile file;
-            file.path = db;
-            file.source = Source::Hermes;
-            add_file_stat(file, db);
-            std::filesystem::path wal = db;
-            wal += "-wal";
-            if (std::filesystem::symlink_status(wal, error).type() == std::filesystem::file_type::regular) {
-                LogFile side;
-                add_file_stat(side, wal);
-                file.size += side.size;
-                file.mtime_ns = std::max(file.mtime_ns, side.mtime_ns);
-                file.mtime_unix_ms = std::max(file.mtime_unix_ms, side.mtime_unix_ms);
-            }
-            d.result.files.push_back(std::move(file));
-        }
+        if (plain_directory(root)) list_database(d, root / "state.db", Source::Hermes);
         d.searched(root, before);
     }
 }
@@ -1293,6 +1295,32 @@ void discover_cline_logs(SourceDiscovery& d) {
     }
 }
 
+// Goose keeps every session's totals in <data>/sessions/sessions.db. Only that file is listed, never the rest
+// of Goose's data and config folders. GOOSE_PATH_ROOT moves all of Goose's folders under one root, with the
+// data in <root>/data.
+void discover_goose_logs(SourceDiscovery& d) {
+    std::vector<std::filesystem::path> roots = d.options.roots_of(Source::Goose);
+    const std::string& env = d.options.env_of(Source::Goose, 0);
+    if (roots.empty() && !blank_text(env)) {
+        for (const auto& part : split_list(env)) {
+            const std::string trimmed = trim_copy(part);
+            if (!blank_text(trimmed)) roots.push_back(expand_user(trimmed, d.options.home) / "data");
+        }
+    }
+    if (roots.empty() && !d.options.home.empty() && blank_text(env)) {
+        roots.push_back(d.options.home / ".local" / "share" / "goose");
+        roots.push_back(d.options.home / ".local" / "share" / "Block" / "goose");
+    }
+    for (const auto& root : roots) {
+        const int before = static_cast<int>(d.result.files.size());
+        tick_walk(d.tick);
+        // A root is Goose's data folder or its sessions folder.
+        const std::filesystem::path sessions = plain_directory(root / "sessions") ? root / "sessions" : root;
+        if (plain_directory(sessions)) list_database(d, sessions / "sessions.db", Source::Goose);
+        d.searched(root, before);
+    }
+}
+
 SourceDiscoverFn discover_function(Source source) {
     switch (source) {
         case Source::Claude:
@@ -1325,6 +1353,8 @@ SourceDiscoverFn discover_function(Source source) {
             return discover_codebuff_logs;
         case Source::Cline:
             return discover_cline_logs;
+        case Source::Goose:
+            return discover_goose_logs;
     }
     return nullptr;
 }

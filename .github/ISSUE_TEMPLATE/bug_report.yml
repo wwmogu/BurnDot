@@ -40,6 +40,7 @@ body:
         - Droid
         - Codebuff
         - Cline
+        - Goose
         - Not source specific
   - type: textarea
     id: what

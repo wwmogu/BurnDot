@@ -63,6 +63,10 @@ ParseResult parse_codebuff_chat(std::string_view text, std::string session_id, s
                                 std::int64_t fallback_ms);
 // One Cline or Roo Code task (tasks/<id>/ui_messages.json) or Cline CLI session (<id>.messages.json).
 ParseResult parse_cline_file(std::string_view text, std::string session_id, std::string path, std::int64_t fallback_ms);
+// Goose's sessions table, read from sessions.db: the columns goose_columns() names, in that order.
+std::span<const char* const> goose_columns();
+ParseResult parse_goose_sessions(const std::vector<std::vector<SqliteValue>>& rows, std::string path,
+                                 std::int64_t fallback_ms);
 std::vector<UsageRecord> dedup_pi(std::vector<UsageRecord> records);
 // Same dedup key: keep the copy with more billable tokens, then more output tokens.
 std::vector<UsageRecord> dedup_dsh(std::vector<UsageRecord> records);
@@ -90,6 +94,8 @@ std::vector<UsageRecord> dedup_droid(std::vector<UsageRecord> records);
 std::vector<UsageRecord> dedup_codebuff(std::vector<UsageRecord> records);
 // Key: layout, task or session id and request time, across roots.
 std::vector<UsageRecord> dedup_cline(std::vector<UsageRecord> records);
+// Key: the session id, across configured roots. Keeps the copy with more tokens.
+std::vector<UsageRecord> dedup_goose(std::vector<UsageRecord> records);
 
 struct ZstdResult {
     std::string text;

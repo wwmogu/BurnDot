@@ -110,6 +110,13 @@ const SourceSpec kSources[] = {
      },
      [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_cline(std::move(records)); }, false,
      false},
+    {Source::Goose, "goose", "goose", 32768, SourceCost::Table, "GOOSE_PATH_ROOT", "", "", nullptr,
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_goose(std::move(records)); }, false,
+     false,
+     SqliteTable{"sessions", goose_columns(), "",
+                 [](const std::vector<std::vector<SqliteValue>>& rows, const LogFile& file, std::string path) {
+                     return parse_goose_sessions(rows, std::move(path), file.mtime_unix_ms);
+                 }}},
 };
 
 std::span<const SourceSpec> source_registry() { return kSources; }

@@ -129,6 +129,7 @@ set(CORE_SOURCES
   src/droid.cpp
   src/codebuff.cpp
   src/cline.cpp
+  src/goose.cpp
   src/pricing.cpp
   src/report_aggregation.cpp
   src/analysis.cpp
@@ -319,6 +320,7 @@ set(TEST_SOURCES
   tests/test_droid.cpp
   tests/test_codebuff.cpp
   tests/test_cline.cpp
+  tests/test_goose.cpp
   tests/test_codex_grok.cpp
   tests/test_codex_stream.cpp
   tests/test_codex_limit.cpp

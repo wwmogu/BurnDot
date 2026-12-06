@@ -162,6 +162,20 @@ static void write_golden_fixture(const std::filesystem::path& home) {
                      R"({"ts":1796220005000,"type":"say","say":"api_req_started","modelInfo":)"
                      R"({"modelId":"claude-sonnet-4-5"},"text":"{\"tokensIn\":300,\"tokensOut\":60,)"
                      R"(\"cacheWrites\":0,\"cacheReads\":2000,\"cost\":0.0024}"}])");
+
+    // Goose also starts off in the window. One session's accumulated totals in SQLite, read as a snapshot.
+    std::filesystem::create_directories(home / ".local/share/goose/sessions");
+    sqlite3* goose = nullptr;
+    sqlite3_open(burndot::path_to_utf8(home / ".local/share/goose/sessions/sessions.db").c_str(), &goose);
+    sqlite3_exec(goose,
+                 "CREATE TABLE sessions (id TEXT PRIMARY KEY, working_dir TEXT, created_at TIMESTAMP,"
+                 " total_tokens INTEGER, input_tokens INTEGER, output_tokens INTEGER, accumulated_total_tokens INTEGER,"
+                 " accumulated_input_tokens INTEGER, accumulated_output_tokens INTEGER, provider_name TEXT,"
+                 " model_config_json TEXT);"
+                 "INSERT INTO sessions VALUES ('20261202_1','/home/alice/acme','2026-12-02 16:00:00',300,250,50,"
+                 "900,750,150,'openai','{\"model_name\":\"gpt-5\"}');",
+                 nullptr, nullptr, nullptr);
+    sqlite3_close(goose);
 }
 
 int main(int argc, char** argv) {
