@@ -150,6 +150,7 @@ short form, no names.
 | `source.droid` | Droid | `#DCD35A` | `#6B6413` |
 | `source.codebuff` | Codebuff | `#5ED0E0` | `#16707C` |
 | `source.cline` | Cline | `#4FD08C` | `#1B7046` |
+| `source.goose` | Goose | `#C8E04A` | `#5A6B00` |
 
 The source colours are written inside a `source` object: `"source": { "claude": "#DB9875" }`.
 

@@ -141,6 +141,15 @@ Cline
   Searched <HOME>/.config/VSCodium/User/globalStorage/rooveterinaryinc.roo-cline  (missing)  files 0
   status ok
 
+Goose
+  files 1  not opened 0  recent 1  older 0  bytes 12288
+  discover <time> ms  parse <time> ms
+  rows 1  tokens 900
+  latest 2026-12-02T16:00:00.000Z
+  Searched <HOME>/.local/share/goose  exists  files 1
+  Searched <HOME>/.local/share/Block/goose  (missing)  files 0
+  status ok
+
 Unpriced models
   acme-unpriced
   kimi-for-coding

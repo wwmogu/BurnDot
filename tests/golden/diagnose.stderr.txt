@@ -29,4 +29,7 @@ discover codebuff
 discover codebuff files 1 not_opened 0
 discover cline
 discover cline files 1 not_opened 0
-parsing 16/16
+discover goose
+discover goose files 1 not_opened 0
+parsing 16/17
+parsing 17/17

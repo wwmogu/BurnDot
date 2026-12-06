@@ -20,8 +20,8 @@ struct DiscoverOptions {
     // env0, env1, env2 (see SourceSpec). Empty means unset. read_source_env fills them.
     // Pi: the session dir (env0) wins, then the agent dir (env1) plus "/sessions", then env2 the same way.
     // DeepSeek Harness, Antigravity, Gemini CLI, Copilot CLI, Hermes, Qwen Code, Kimi, Amp, Droid,
-    // Codebuff and Cline: comma-separated; empty or whitespace means unset. Qwen Code: the runtime dir (env0)
-    // wins, then the Qwen home (env1).
+    // Codebuff, Cline and Goose: comma-separated; empty or whitespace means unset. Qwen Code: the runtime
+    // dir (env0) wins, then the Qwen home (env1).
     std::string env[kSourceCount][3];
     // When non-empty, these replace environment and home discovery for that source.
     std::vector<std::filesystem::path> roots[kSourceCount];
@@ -110,5 +110,6 @@ void discover_amp_logs(SourceDiscovery& discovery);
 void discover_droid_logs(SourceDiscovery& discovery);
 void discover_codebuff_logs(SourceDiscovery& discovery);
 void discover_cline_logs(SourceDiscovery& discovery);
+void discover_goose_logs(SourceDiscovery& discovery);
 
 }  // namespace burndot
