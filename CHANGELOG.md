@@ -2,7 +2,14 @@
 
 All notable changes are listed here, newest first. Costs are estimates.
 
-## Unreleased
+## 0.7.0 - 2026-12-06
+
+Twenty new log sources (all off until you turn them on), account weekly limits for Claude, Codex and Antigravity, and a Details window with your usage over 7, 30 or 90 days.
+
+Changes that may surprise you after 0.6.1 (allowed in a `0.y` minor release, see CONTRIBUTING.md):
+
+- Windows: a source turned off in Settings → Sources is no longer read at all, so its numbers are gone until you turn it on again (it was only left off the ball and card).
+- Windows: the card's footer button is Details again and opens the new Details window; source status stays on Settings → Sources.
 
 Changed:
 
