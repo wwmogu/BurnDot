@@ -106,6 +106,27 @@ std::optional<double> change_ratio(double now, double before) {
     return (now - before) / before;
 }
 
+LimitForecast forecast_limit(const LimitSnapshot& limit, std::int64_t now_ms) {
+    LimitForecast out;
+    if (limit.resets_at_ms <= 0 || limit.window_minutes <= 0 || now_ms >= limit.resets_at_ms) return out;
+    const double window = static_cast<double>(limit.window_minutes) * 60'000.0;
+    const double start = static_cast<double>(limit.resets_at_ms) - window;
+    const double elapsed = static_cast<double>(limit.observed_ms) - start;
+    if (elapsed < window * kLimitForecastMinShare || elapsed > window) return out;
+    const double used = std::max(0.0, limit.used_percent);
+    out.known = true;
+    out.used_percent = used;
+    out.resets_at_ms = limit.resets_at_ms;
+    if (used >= 100.0) {
+        out.projected_percent = used;
+        out.runs_out_ms = limit.observed_ms;
+        return out;
+    }
+    out.projected_percent = used * window / elapsed;
+    if (out.projected_percent > 100.0) out.runs_out_ms = static_cast<std::int64_t>(start + elapsed * 100.0 / used);
+    return out;
+}
+
 std::string project_label(std::string_view project, std::string_view home) {
     if (project.empty()) return {};
     if (project.find('/') != std::string_view::npos || project.find('\\') != std::string_view::npos) {

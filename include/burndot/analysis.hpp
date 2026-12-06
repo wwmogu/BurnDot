@@ -109,6 +109,22 @@ Analysis build_analysis(const std::vector<UsageRecord>& records, const PriceTabl
 // the project is home itself. Anything else is returned as it is.
 std::string project_label(std::string_view project, std::string_view home);
 
+// Where a logged weekly limit ends up at its reset if use keeps the average rate it had so far in this
+// window (from the window's start to when the snapshot was logged). It does not model time of day or
+// weekends: it is an estimate, and the window says so.
+struct LimitForecast {
+    bool known = false;            // false: no reset time or window length, the reset has passed, or too early to say
+    double used_percent = 0;       // as logged
+    double projected_percent = 0;  // at the reset
+    // When it reaches 100 % at that rate, if that is before the reset; 0 otherwise. The logged time when the
+    // limit was already used up.
+    std::int64_t runs_out_ms = 0;
+    std::int64_t resets_at_ms = 0;
+};
+// Less than this share of the window gone (about half a day of a week) is too early to say.
+inline constexpr double kLimitForecastMinShare = 1.0 / 14.0;
+LimitForecast forecast_limit(const LimitSnapshot& limit, std::int64_t now_ms);
+
 // The change from `before` to `now` as a ratio (0.25 is 25 % more). Empty when `before` is zero.
 std::optional<double> change_ratio(double now, double before);
 
