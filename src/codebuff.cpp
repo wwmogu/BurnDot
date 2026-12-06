@@ -38,6 +38,16 @@ std::optional<std::int64_t> billable(const UsageRecord& record) {
 
 bool text_is(const char* text, std::string_view expected) { return text && std::string_view(text) == expected; }
 
+// Every count named is a whole number when present. Usage objects also carry credits and costs, which
+// are not counts.
+bool counts_ok(yyjson_val* object, std::initializer_list<const char*> keys) {
+    for (const char* key : keys) {
+        yyjson_val* value = jobj(object, key);
+        if (value && !yyjson_is_null(value) && !jint(value)) return false;
+    }
+    return true;
+}
+
 // The first of these keys that is present.
 std::int64_t first_count(yyjson_val* object, std::initializer_list<const char*> keys) {
     for (const char* key : keys) {
@@ -68,7 +78,28 @@ Counts read_usage(yyjson_val* usage) {
     if (!usage || !yyjson_is_obj(usage)) return counts;
     yyjson_val* details = jobj(usage, "promptTokensDetails");
     if (!details) details = jobj(usage, "prompt_tokens_details");
-    if (!object_counts_ok(usage) || !object_counts_ok(details)) {
+    if (!counts_ok(usage, {"inputTokens",
+                           "input_tokens",
+                           "promptTokens",
+                           "prompt_tokens",
+                           "outputTokens",
+                           "output_tokens",
+                           "completionTokens",
+                           "completion_tokens",
+                           "cacheReadInputTokens",
+                           "cache_read_input_tokens",
+                           "cacheCreationInputTokens",
+                           "cache_creation_input_tokens",
+                           "cacheCreationTokens",
+                           "cache_creation_tokens",
+                           "totalTokens",
+                           "total_tokens",
+                           "total",
+                           "reasoningTokens",
+                           "reasoning_tokens",
+                           "cachedInputTokens",
+                           "cached_input_tokens"}) ||
+        !counts_ok(details, {"cachedTokens", "cached_tokens"})) {
         counts.bad = true;
         return counts;
     }

@@ -38,7 +38,7 @@ constexpr const char* kChat =
     // Anthropic-style counts on metadata.usage.
     R"({"id":"a1","variant":"ai","credits":12,"timestamp":"2026-11-20T01:00:30.000Z",)"
     R"("metadata":{"model":"claude-sonnet-4-5","usage":{"inputTokens":100,"outputTokens":50,)"
-    R"("cacheCreationInputTokens":20,"cacheReadInputTokens":3000}}},)"
+    R"("cacheCreationInputTokens":20,"cacheReadInputTokens":3000,"credits":1.25}}},)"
     // OpenAI-style counts on metadata.codebuff.usage: the cached part is inside the prompt count.
     R"({"id":"a2","variant":"agent","createdAt":1795654800,)"
     R"("metadata":{"codebuff":{"usage":{"model":"gpt-5","promptTokens":1000,"completionTokens":40,)"
