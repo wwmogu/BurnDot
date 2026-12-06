@@ -21,7 +21,8 @@ Today  2026-12-02
   Goose  900 tokens   est. $0.0024
   OpenCode  1,100 tokens   est. $0.0030
   Kilo  240 tokens   est. $0.0012
-  Total  29,835 tokens   est. $0.0433  acme-unpriced, kimi-for-coding
+  ZCode  960 tokens   est. $0.0000  glm-4.6
+  Total  30,795 tokens   est. $0.0433  acme-unpriced, kimi-for-coding, glm-4.6
 
 This week  2026-11-30
   Claude  1,380 tokens   est. $0.0050
@@ -42,7 +43,8 @@ This week  2026-11-30
   Goose  900 tokens   est. $0.0024
   OpenCode  1,100 tokens   est. $0.0030
   Kilo  240 tokens   est. $0.0012
-  Total  33,760 tokens   est. $0.0461  acme-unpriced, kimi-for-coding
+  ZCode  960 tokens   est. $0.0000  glm-4.6
+  Total  34,720 tokens   est. $0.0461  acme-unpriced, kimi-for-coding, glm-4.6
 
 This month  2026-12
   Claude  1,380 tokens   est. $0.0050
@@ -63,11 +65,12 @@ This month  2026-12
   Goose  900 tokens   est. $0.0024
   OpenCode  1,100 tokens   est. $0.0030
   Kilo  240 tokens   est. $0.0012
-  Total  32,785 tokens   est. $0.0455  acme-unpriced, kimi-for-coding
+  ZCode  960 tokens   est. $0.0000  glm-4.6
+  Total  33,745 tokens   est. $0.0455  acme-unpriced, kimi-for-coding, glm-4.6
 
-All included  34,350 tokens   est. $0.1961
+All included  35,310 tokens   est. $0.1961
 
-Unpriced models: acme-unpriced, kimi-for-coding
+Unpriced models: acme-unpriced, glm-4.6, kimi-for-coding
 Pi: auto and display use the cost stored in the log. Calculate uses the model table when the model is known, otherwise the logged cost.
 DeepSeek Harness cost is an estimate from the 2026-12-01 price table and may differ from your bill. Cache writes are priced as cache misses.
 <HOME>/.pi/agent/sessions/acme/alice.jsonl: Line 3: Torn last line was skipped

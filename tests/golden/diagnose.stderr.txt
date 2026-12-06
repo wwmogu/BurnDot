@@ -35,5 +35,7 @@ discover opencode
 discover opencode files 1 not_opened 0
 discover kilo
 discover kilo files 1 not_opened 0
-parsing 16/19
-parsing 19/19
+discover zcode
+discover zcode files 1 not_opened 0
+parsing 16/20
+parsing 20/20

@@ -206,6 +206,21 @@ static void write_golden_fixture(const std::filesystem::path& home) {
                  "\"tokens\":{\"input\":200,\"output\":40,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}}}');",
                  nullptr, nullptr, nullptr);
     sqlite3_close(kilo);
+
+    // ZCode also starts off in the window: one completed request in its usage ledger, input holding its cache.
+    std::filesystem::create_directories(home / ".zcode/cli/db");
+    sqlite3* zcode = nullptr;
+    sqlite3_open(burndot::path_to_utf8(home / ".zcode/cli/db/db.sqlite").c_str(), &zcode);
+    sqlite3_exec(zcode,
+                 "CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT);"
+                 "CREATE TABLE model_usage (id TEXT PRIMARY KEY, session_id TEXT, started_at INTEGER, model_id TEXT,"
+                 " provider_id TEXT, status TEXT, input_tokens INTEGER, output_tokens INTEGER,"
+                 " cache_creation_input_tokens INTEGER, cache_read_input_tokens INTEGER, computed_total_tokens INTEGER);"
+                 "INSERT INTO session VALUES ('ses_alice', '/home/alice/acme');"
+                 "INSERT INTO model_usage VALUES ('u1', 'ses_alice', 1796234400000, 'glm-4.6', 'zai', 'completed',"
+                 " 900, 60, 0, 700, 960);",
+                 nullptr, nullptr, nullptr);
+    sqlite3_close(zcode);
 }
 
 int main(int argc, char** argv) {

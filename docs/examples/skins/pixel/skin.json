@@ -33,7 +33,8 @@
       "cline": "#4FD08C",
       "goose": "#C8E04A",
       "opencode": "#A8B8C8",
-      "kilo": "#F2A65A"
+      "kilo": "#F2A65A",
+      "zcode": "#7FA0FF"
     }
   },
   "light": {
@@ -67,7 +68,8 @@
       "cline": "#1B7046",
       "goose": "#5A6B00",
       "opencode": "#4A5A6A",
-      "kilo": "#8A4A10"
+      "kilo": "#8A4A10",
+      "zcode": "#2A4BB0"
     }
   },
   "metrics": { "cardRadius": 2, "controlRadius": 0, "ballRimWidth": 2 },

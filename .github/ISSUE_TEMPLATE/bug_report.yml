@@ -43,6 +43,7 @@ body:
         - Goose
         - OpenCode
         - Kilo
+        - ZCode
         - Not source specific
   - type: textarea
     id: what
