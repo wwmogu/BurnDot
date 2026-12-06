@@ -232,7 +232,8 @@ if(BURNDOT_WITH_NET AND WIN32)
   add_executable(burndot WIN32
     ui/win_app.cpp ui/app_ball.cpp ui/app_card.cpp ui/app_dialogs.cpp ui/app_fonts.cpp ui/app_refresh.cpp
     ui/app_setup.cpp ui/app_tray.cpp ui/ball_window.cpp ui/panel_window.cpp
-    ui/settings_window.cpp ui/settings_pages.cpp ui/report_window.cpp ui/dialog_paint.cpp ui/action_strip.cpp
+    ui/settings_window.cpp ui/settings_pages.cpp ui/details_window.cpp ui/details_view.cpp ui/report_window.cpp
+    ui/dialog_paint.cpp ui/action_strip.cpp
     ui/dpi.cpp ui/surface.cpp ui/panel_paint.cpp ui/source_row.cpp ui/access.cpp ui/pixel_text.cpp
     ui/control_kit.cpp ui/agy_probe.cpp ui/hidden_process.cpp ui/codex_probe.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/burndot.rc
@@ -372,7 +373,7 @@ add_test(NAME ui_colours_examples COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_D
 if(WIN32)
   add_executable(burndot_card_shots
     ui/card_shots.cpp ui/ball_window.cpp ui/panel_window.cpp ui/panel_paint.cpp ui/source_row.cpp
-    ui/access.cpp ui/dpi.cpp ui/pixel_text.cpp ui/control_kit.cpp ui/settings_pages.cpp)
+    ui/access.cpp ui/dpi.cpp ui/pixel_text.cpp ui/control_kit.cpp ui/settings_pages.cpp ui/details_view.cpp)
   target_link_libraries(burndot_card_shots PRIVATE burndot_platform
     d2d1 dwrite windowscodecs ole32 oleaut32 uuid gdi32 user32)
   target_compile_definitions(burndot_card_shots PRIVATE

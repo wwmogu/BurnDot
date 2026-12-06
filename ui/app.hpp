@@ -10,6 +10,7 @@
 #include "action_strip.hpp"
 #include "native_properties.hpp"
 #include "settings_window.hpp"
+#include "details_window.hpp"
 #include "report_window.hpp"
 #include "ui_strings.hpp"
 #include "access.hpp"
@@ -19,6 +20,7 @@
 #include "panel_paint.hpp"
 #include "view_text.hpp"
 #include "utf.hpp"
+#include "burndot/analysis.hpp"
 #include "burndot/geometry.hpp"
 #include "burndot/record.hpp"
 #include "burndot/report.hpp"
@@ -78,6 +80,7 @@ struct Snapshot {
     burndot::Summary summary;
     burndot::ScanStats stats;
     std::vector<burndot::Warning> warnings;
+    burndot::Analysis analysis;
 };
 
 struct ControlDip {
@@ -143,6 +146,8 @@ struct App {
     burndot::Summary summary;
     burndot::ScanStats stats;
     std::vector<burndot::Warning> warnings;
+    // What the Details window shows, built from the same scan as `summary`.
+    burndot::Analysis analysis;
     burndot::BallState ball_state;
     // The ball's opacity as shown, in percent, and the fade toward a lower one (kBallFadeMs).
     int ball_alpha = 100;
@@ -181,6 +186,7 @@ struct App {
     ui::PixelText pixel_text;
     bool have_stats = false;
     ui::SettingsWindow settings_ui;
+    ui::DetailsWindow details_ui;
     ScrollDialog choice_ui;
     bool dialog_done = false;
     int dialog_result = 0;
@@ -302,6 +308,8 @@ bool ask_custom_dates(int& from, int& until);
 void choose_data_dir();
 // `start`: the Settings page to show; empty keeps the last one.
 void edit_settings(std::optional<ui::SettingsWindow::Tab> start = std::nullopt);
+// Opens the Details window beside the ball and the card, or brings it forward.
+void open_details();
 
 // app_tray.cpp
 void show_menu(HWND hwnd, bool tray);

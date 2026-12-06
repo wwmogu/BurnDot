@@ -10,7 +10,7 @@ burndot::BallInput ball_input() {
     input.hovering = g.ball_ui.hovering;
     input.dragging = g.ball_ui.dragging || g.pair_dragging;
     input.panel_open = g.panel_open;
-    input.dialog_open = g.settings_ui.hwnd || g.choice_ui.hwnd;
+    input.dialog_open = g.settings_ui.hwnd || g.details_ui.hwnd || g.choice_ui.hwnd;
     input.menu_open = g.menu_open;
     input.animate = ui::theme::client_animation();
     if (g.ball) {
