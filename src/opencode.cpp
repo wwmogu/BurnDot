@@ -47,6 +47,7 @@ enum Column {
     Dir
 };
 constexpr int kColumns = Dir + 1;
+static_assert(Cost == Input + 5);
 
 // One generation of OpenCode's tables, and where its fields live.
 struct Generation {
@@ -62,12 +63,6 @@ bool has(const std::vector<std::string>& columns, std::string_view name) {
     return std::find(columns.begin(), columns.end(), name) != columns.end();
 }
 
-// One field of a message's data. json_extract fails the whole query on text that is not JSON, so such a row
-// reads NULL here and is reported from its Valid column instead.
-std::string field(const char* path) {
-    return std::string("CASE WHEN json_valid(m.data) THEN json_extract(m.data, '") + path + "') END";
-}
-
 // The query for one generation, written for the columns its tables have. Empty when it has no messages.
 std::string query_for(SqliteSource& reader, const Generation& g, std::string& error) {
     const std::vector<std::string> messages = reader.columns(g.messages, error);
@@ -75,12 +70,11 @@ std::string query_for(SqliteSource& reader, const Generation& g, std::string& er
     const std::vector<std::string> sessions = reader.columns(g.sessions, error);
     const bool joined = has(sessions, "id");
     const std::string created = has(messages, "time_created") ? "m.time_created" : "NULL";
-    std::string sql = "SELECT m.id, m.session_id, COALESCE(" + created + ", " + field("$.time.created") +
-                      "), json_valid(m.data), " + field(g.model) + ", " + field(g.provider) + ", " +
-                      field("$.tokens.input") + ", " + field("$.tokens.output") + ", " + field("$.tokens.reasoning") +
-                      ", " + field("$.tokens.cache.read") + ", " + field("$.tokens.cache.write") + ", " +
-                      field("$.cost") + ", " + (joined && has(sessions, "directory") ? "s.directory" : "NULL") +
-                      " FROM \"" + g.messages + "\" AS m";
+    const char* const paths[] = {"$.time.created",      g.model, g.provider, "$.tokens.input", "$.tokens.output",
+                                 "$.tokens.reasoning", "$.tokens.cache.read", "$.tokens.cache.write", "$.cost"};
+    std::string sql = "SELECT m.id, m.session_id, " + created + ", " + sqlite_json_fields("m.data", paths) + ", " +
+                      (joined && has(sessions, "directory") ? "s.directory" : "NULL") + " FROM \"" + g.messages +
+                      "\" AS m";
     if (joined) sql += std::string(" LEFT JOIN \"") + g.sessions + "\" AS s ON s.id = m.session_id";
     if (has(messages, "type")) {
         sql += " WHERE m.type IN ('assistant', 'compaction')";
@@ -168,6 +162,29 @@ void add_row(const std::vector<SqliteValue>& row, Source source, std::int64_t fa
     result.records.push_back(std::move(record));
 }
 
+// The columns query_for selects, in its order, and the fields inside its JSON column.
+enum Selected { SelectedId, SelectedSession, SelectedCreated, SelectedFields, SelectedDir, kSelected };
+enum Field { FieldCreated, FieldModel, FieldProvider, FieldInput, kFields = FieldInput + 6 };
+
+// A selected row in the Column layout add_row reads. The time is the row's time_created, else the JSON's
+// time.created; a row whose data is not JSON has Valid 0.
+std::vector<SqliteValue> columns_of(const std::vector<SqliteValue>& selected) {
+    std::vector<SqliteValue> row(kColumns);
+    if (selected.size() != kSelected) return {};
+    row[Id] = selected[SelectedId];
+    row[Session] = selected[SelectedSession];
+    row[Dir] = selected[SelectedDir];
+    const auto fields = sqlite_json_values(selected[SelectedFields], kFields);
+    row[Valid] = SqliteValue::of(std::int64_t{fields ? 1 : 0});
+    if (!fields) return row;
+    row[Created] = selected[SelectedCreated].type != SqliteValue::Type::Null ? selected[SelectedCreated]
+                                                                               : (*fields)[FieldCreated];
+    row[Model] = (*fields)[FieldModel];
+    row[Provider] = (*fields)[FieldProvider];
+    for (int i = 0; i < 6; ++i) row[Input + i] = (*fields)[FieldInput + i];
+    return row;
+}
+
 ParseResult read_family(SqliteSource& reader, Source source, const LogFile& file, std::string path) {
     ParseResult result;
     Tally tally;
@@ -181,7 +198,7 @@ ParseResult read_family(SqliteSource& reader, Source source, const LogFile& file
         const bool ok = reader.query(
             sql,
             [&](const std::vector<SqliteValue>& row) {
-                add_row(row, source, file.mtime_unix_ms, result, tally);
+                add_row(columns_of(row), source, file.mtime_unix_ms, result, tally);
                 return true;
             },
             error);
