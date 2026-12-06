@@ -117,6 +117,18 @@ static void write_golden_fixture(const std::filesystem::path& home) {
                          qwen_reply + "}\n");
     test::write_file(qwen / "1a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d.jsonl",
                      qwen_reply + R"(,"forkedFrom":{"sessionId":"alice","messageUuid":"q1"}})" "\n");
+
+    // Kimi Code also starts off in the window. Only the turn counts, not the session sum after it; the model
+    // has no price, so it is flagged.
+    test::write_file(home / ".kimi-code/sessions/acme/alice/wire.jsonl",
+                     R"({"type":"usage.record","model":"kimi-code/kimi-for-coding","usageScope":"turn",)"
+                     R"("usage":{"inputOther":600,"output":40,"inputCacheRead":900,"inputCacheCreation":0},)"
+                     R"("time":1796212800000})"
+                     "\n"
+                     R"({"type":"usage.record","model":"kimi-code/kimi-for-coding","usageScope":"session",)"
+                     R"("usage":{"inputOther":600,"output":40,"inputCacheRead":900,"inputCacheCreation":0},)"
+                     R"("time":1796212801000})"
+                     "\n");
 }
 
 int main(int argc, char** argv) {

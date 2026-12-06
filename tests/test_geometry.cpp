@@ -10,6 +10,7 @@
 #include "burndot/scan.hpp"
 #include "burndot/source.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <initializer_list>
 #include <string>
@@ -265,7 +266,10 @@ TEST(the_panel_layout_fits_and_does_not_overlap) {
     std::vector<int> expected = {2, 3, 4, 10, 11, 12, 16};
     for (int i = 0; i < burndot::kSourceCount; ++i) expected.push_back(kRow + i);
     expected.push_back(30);
-    for (int avail = 420; avail <= 700; avail += 20) {
+    // With every source in use, the full card (chart included) fits in 700 DIPs for ten sources; each
+    // further source adds one 30-DIP row.
+    const int full_at = 700 + 30 * std::max(0, burndot::kSourceCount - 10);
+    for (int avail = 420; avail <= full_at + 20; avail += 20) {
         for (int expanded : {-1, 0, 4}) {
             const auto layout = burndot::layout_panel(model, expanded, avail);
             CHECK(layout.height <= avail);
@@ -291,7 +295,7 @@ TEST(the_panel_layout_fits_and_does_not_overlap) {
                     if (i > 0) CHECK_EQ(layout.rows[i].y, layout.rows[i - 1].bottom());
                 }
             }
-            if (avail >= 700 && expanded < 0) {
+            if (avail >= full_at && expanded < 0) {
                 CHECK(layout.compact == burndot::CompactLevel::Full);
                 CHECK(layout.show_chart);
                 CHECK_EQ(layout.focus.size(), expected.size());

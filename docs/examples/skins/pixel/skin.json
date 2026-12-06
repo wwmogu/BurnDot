@@ -25,7 +25,8 @@
       "gemini": "#8FA8F0",
       "copilot": "#C98AE6",
       "hermes": "#D8B36A",
-      "qwen": "#7FC77A"
+      "qwen": "#7FC77A",
+      "kimi": "#E88579"
     }
   },
   "light": {
@@ -51,7 +52,8 @@
       "gemini": "#3D5BB5",
       "copilot": "#8B3DAE",
       "hermes": "#7A5A12",
-      "qwen": "#2F7A3A"
+      "qwen": "#2F7A3A",
+      "kimi": "#A63A2C"
     }
   },
   "metrics": { "cardRadius": 2, "controlRadius": 0, "ballRimWidth": 2 },

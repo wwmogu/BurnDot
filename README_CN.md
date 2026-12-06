@@ -32,12 +32,13 @@ BurnDot 读取各类编程 Agent 已经写在你本机上的使用日志，显�
 | GitHub Copilot CLI（默认关闭） | `COPILOT_HOME`（可用逗号分隔多个），否则 `~/.copilot`（只读 `session-state/*/events.jsonl`） |
 | Hermes Agent（默认关闭） | `HERMES_HOME`（可用逗号分隔多个），否则 `~/.hermes`（只读 `state.db`，以只读方式打开） |
 | Qwen Code（默认关闭） | `QWEN_RUNTIME_DIR`，其次 `QWEN_HOME`（可用逗号分隔多个），否则 `~/.qwen`（只读 `projects/*/chats/<会话>.jsonl` 和 `chats/archive/`） |
+| Kimi CLI 和 Kimi Code（默认关闭） | `KIMI_SHARE_DIR`（可用逗号分隔多个），否则 `~/.kimi` 和 `~/.kimi-code`（只读 `sessions/*/*/wire.jsonl` 及子代理的 `agents/*/wire.jsonl`） |
 
 标着“默认关闭”的来源，窗口程序只有在你于“设置 → 来源”里打开后才读取；`burndot-cli` 会读取所有来源，除非你用对应的目录参数指定只读其中几个。
 
 Windows 上 `~` 指 `USERPROFILE`，Linux 上指 `HOME`。费用是估算值，可能与账单不同。没有已知价格的模型会按名字标出，不会当作免费。
 
-> BurnDot 是独立项目，与 Anthropic、OpenAI、xAI、DeepSeek、Google 以及它所读取日志的其他工具作者没有隶属、认可或赞助关系。Claude、Claude Code、Codex、Grok、Grok Build、Pi、DeepSeek、Antigravity、Gemini、GitHub Copilot、Hermes、Qwen 等名称归各自所有者，此处仅用于说明可读取哪些日志。
+> BurnDot 是独立项目，与 Anthropic、OpenAI、xAI、DeepSeek、Google 以及它所读取日志的其他工具作者没有隶属、认可或赞助关系。Claude、Claude Code、Codex、Grok、Grok Build、Pi、DeepSeek、Antigravity、Gemini、GitHub Copilot、Hermes、Qwen、Kimi 等名称归各自所有者，此处仅用于说明可读取哪些日志。
 
 ## 让 AI 助手带你上手
 
@@ -145,6 +146,7 @@ cmake --build build
 - Hermes Agent：BurnDot 以只读方式打开 `state.db`，只读其 `sessions` 表里的令牌和费用列，从不读消息、标题或 `~/.hermes` 里的其他内容。它从不写入数据库，也不会在旁边创建任何文件。Hermes 每个会话只记一个合计，所以整个会话的用量都算在它开始的那天。费用用 Hermes 记录的值：有服务商实际扣费时用它，否则用 Hermes 自己的估算。
 - Copilot CLI：只读每个会话的 `events.jsonl`，并且其中只读用量回执（`session.usage_record`）和退出时写入的按模型合计，从不读你的提示词、回复，也不读 Copilot 的设置和登录信息。每张回执只计一次，恢复的会话文件里重复出现也一样；只有会话文件里没有回执时（旧版 Copilot CLI），才用它的退出合计。输入令牌数包含缓存读取和写入，会拆分出来。Copilot 按套餐和高级请求计费，所以费用是同样的令牌按该模型 API 价格计算的数。可选的 OpenTelemetry 导出不读取。
 - Qwen Code：只读每个项目 `chats/` 和 `chats/archive/` 里的对话文件（`<会话 id>.jsonl`），并且其中只读回复的令牌数，从不读你的提示词、回复正文、提示词账本，也不读 Qwen Code 的设置和登录文件。提示令牌数包含缓存部分，会拆成缓存读取。思考令牌只算一次输出：服务商已把它算进回复数时不再加，总数显示它另算时才加上。只有总数的记录按输入价计。`/branch` 复制的对话、归档过程中同时出现在 `chats/` 和 `chats/archive/` 的对话都只计一次。价格快照里 Qwen 模型很少，多数会标为无价格，直到 `--update-prices` 拿到它们的价格。
+- Kimi：只读每个会话的 `wire.jsonl`，并且其中只读用量行（Kimi Code 每轮的 `usage.record`、Kimi CLI 的 `StatusUpdate` 令牌数），从不读你的提示词、回复、会话的 `context.jsonl`，也不读可能含 API 密钥的 Kimi 配置文件。Kimi Code 的整会话合计不会重复计入。Kimi CLI 的用量行不写模型名，而配置文件不读，所以这部分令牌记在 "unknown" 下、不计费用；同一步骤重复上报只计一次。价格快照里没有 Kimi 模型，会标为无价格，直到 `--update-prices` 拿到它们的价格。
 - Antigravity：只读纯文本对话记录，不读会话数据库，也不读旧版本加密的 `.pb` 文件。记录里没有缓存写入数，输出令牌已包含思考令牌（两者都按输出价计费，所以费用不受影响）。带思考档位的模型名（如 `gemini-3.8-flash-high`、`claude-opus-5-5-medium`）按基础模型定价。旧版 `agy` 写的记录不带令牌数，这些步骤不计入。Antigravity 多为订阅制，所以费用是同样的令牌按 Gemini API 价格计算的数。
 - 未验证：读屏软件、各种 DPI 缩放、多显示器混合 DPI、Windows 10、ARM64 等，详见英文 README。
 
