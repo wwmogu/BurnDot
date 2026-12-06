@@ -28,7 +28,8 @@
       "qwen": "#7FC77A",
       "kimi": "#EE6F84",
       "amp": "#DB7BDB",
-      "droid": "#DCD35A"
+      "droid": "#DCD35A",
+      "codebuff": "#5ED0E0"
     }
   },
   "light": {
@@ -57,7 +58,8 @@
       "qwen": "#2F7A3A",
       "kimi": "#A82A45",
       "amp": "#962E96",
-      "droid": "#6B6413"
+      "droid": "#6B6413",
+      "codebuff": "#16707C"
     }
   },
   "metrics": { "cardRadius": 2, "controlRadius": 0, "ballRimWidth": 2 },

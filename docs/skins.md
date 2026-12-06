@@ -148,6 +148,7 @@ short form, no names.
 | `source.kimi` | Kimi | `#EE6F84` | `#A82A45` |
 | `source.amp` | Amp | `#DB7BDB` | `#962E96` |
 | `source.droid` | Droid | `#DCD35A` | `#6B6413` |
+| `source.codebuff` | Codebuff | `#5ED0E0` | `#16707C` |
 
 The source colours are written inside a `source` object: `"source": { "claude": "#DB9875" }`.
 

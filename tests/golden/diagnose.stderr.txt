@@ -25,4 +25,6 @@ discover amp
 discover amp files 1 not_opened 0
 discover droid
 discover droid files 1 not_opened 0
-parsing 14/14
+discover codebuff
+discover codebuff files 1 not_opened 0
+parsing 15/15

@@ -38,6 +38,7 @@ body:
         - Kimi
         - Amp
         - Droid
+        - Codebuff
         - Not source specific
   - type: textarea
     id: what

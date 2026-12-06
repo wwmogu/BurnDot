@@ -148,6 +148,13 @@ static void write_golden_fixture(const std::filesystem::path& home) {
                      R"("tokenUsage":{"inputTokens":800,"outputTokens":120,"cacheCreationTokens":0,)"
                      R"("cacheReadTokens":3000,"thinkingTokens":30}})");
     test::write_file(home / ".factory/sessions/-home-alice-acme/alice.jsonl", "{\"type\":\"session_start\"}\n");
+
+    // Codebuff also starts off in the window. One reply's usage; the user's message is never kept.
+    test::write_file(home / ".config/manicode/projects/acme/chats/2026-12-02T14-00-00.000Z/chat-messages.json",
+                     R"([{"id":"u1","variant":"user","content":"synthetic","timestamp":"2026-12-02T14:00:00.000Z"},)"
+                     R"({"id":"a1","variant":"ai","credits":5,"timestamp":"2026-12-02T14:00:20.000Z",)"
+                     R"("metadata":{"model":"claude-sonnet-4-5","usage":{"inputTokens":400,"outputTokens":90,)"
+                     R"("cacheCreationInputTokens":0,"cacheReadInputTokens":1500}}}])");
 }
 
 int main(int argc, char** argv) {
