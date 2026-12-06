@@ -17,8 +17,8 @@
 #include "burndot/time.hpp"
 
 #include "json_util.hpp"
+#include "sqlite_fields.hpp"
 
-#include <cmath>
 #include <unordered_map>
 
 namespace burndot {
@@ -44,32 +44,6 @@ enum Column {
 
 constexpr int kCounts = AccumulatedCacheWrite - Input + 1;
 
-// A token count: a non-negative integer, or absent. A REAL holding a whole number is accepted too.
-std::optional<std::optional<std::int64_t>> count_of(const SqliteValue& value) {
-    using Count = std::optional<std::int64_t>;
-    switch (value.type) {
-        case SqliteValue::Type::Null:
-            return Count{};
-        case SqliteValue::Type::Integer:
-            return Count{value.integer < 0 ? 0 : value.integer};
-        case SqliteValue::Type::Real:
-            if (!std::isfinite(value.real) || value.real != std::floor(value.real) || value.real > 9.0e15)
-                return std::nullopt;
-            return Count{value.real < 0 ? 0 : static_cast<std::int64_t>(value.real)};
-        case SqliteValue::Type::Text:
-            return std::nullopt;
-    }
-    return std::nullopt;
-}
-
-std::string text_of(const SqliteValue& value) {
-    if (value.type != SqliteValue::Type::Text) return {};
-    const auto first = value.text.find_first_not_of(" \t");
-    if (first == std::string::npos) return {};
-    const auto last = value.text.find_last_not_of(" \t");
-    return value.text.substr(first, last - first + 1);
-}
-
 std::string model_of(const std::string& config) {
     if (config.empty()) return "unknown";
     YyDoc doc = parse_json(config);
@@ -86,13 +60,6 @@ bool time_of(std::string text, std::int64_t& out) {
     if (text.size() > 10 && text[10] == ' ') text[10] = 'T';
     if (parse_timestamp_ms(text, out)) return true;
     return parse_timestamp_ms(text + "Z", out);
-}
-
-std::string last_part(const std::string& folder) {
-    std::string trimmed = folder;
-    while (trimmed.size() > 1 && (trimmed.back() == '/' || trimmed.back() == '\\')) trimmed.pop_back();
-    const auto slash = trimmed.find_last_of("/\\");
-    return slash == std::string::npos ? trimmed : trimmed.substr(slash + 1);
 }
 
 std::optional<std::int64_t> billable(const UsageRecord& record) {
@@ -136,7 +103,7 @@ ParseResult parse_goose_sessions(const std::vector<std::vector<SqliteValue>>& ro
         std::optional<std::int64_t> counts[kCounts];
         bool ok = true;
         for (int i = 0; i < kCounts; ++i) {
-            const auto count = count_of(row[Input + i]);
+            const auto count = sqlite_count(row[Input + i]);
             if (!count)
                 ok = false;
             else
@@ -172,16 +139,16 @@ ParseResult parse_goose_sessions(const std::vector<std::vector<SqliteValue>>& ro
         }
         if (total > *counted) record.unexplained_tokens = total - *counted;
         if (*counted == 0 && record.unexplained_tokens == 0) continue;
-        record.session_id = text_of(row[Id]);
+        record.session_id = sqlite_text(row[Id]);
         if (record.session_id.empty()) {
             result.warnings.push_back({path, where + "session has no id", WarningKind::Skipped});
             continue;
         }
-        record.model = model_of(text_of(row[ModelConfig]));
-        record.route_provider = text_of(row[Provider]);
-        record.project = last_part(text_of(row[WorkingDir]));
+        record.model = model_of(sqlite_text(row[ModelConfig]));
+        record.route_provider = sqlite_text(row[Provider]);
+        record.project = last_folder(sqlite_text(row[WorkingDir]));
         record.timestamp_ms = fallback_ms;
-        if (std::int64_t started = 0; time_of(text_of(row[CreatedAt]), started)) record.timestamp_ms = started;
+        if (std::int64_t started = 0; time_of(sqlite_text(row[CreatedAt]), started)) record.timestamp_ms = started;
         record.dedup_key = "goose:" + record.session_id;
         record.sequence = static_cast<std::int64_t>(result.records.size());
         result.records.push_back(std::move(record));
