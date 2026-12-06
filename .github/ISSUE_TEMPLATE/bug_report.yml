@@ -35,6 +35,7 @@ body:
         - Copilot CLI
         - Hermes Agent
         - Qwen Code
+        - Kimi
         - Not source specific
   - type: textarea
     id: what

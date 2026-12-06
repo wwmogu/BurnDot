@@ -155,6 +155,7 @@ bool wanted_log(Source source, const std::string& filename) {
     if (source == Source::Gemini) return ends_with(lower, ".jsonl") || ends_with(lower, ".json");
     if (source == Source::Copilot) return lower == "events.jsonl";
     if (source == Source::Qwen) return qwen_chat_name(lower);
+    if (source == Source::Kimi) return lower == "wire.jsonl";
     if (source == Source::Codex) return jsonl;
     return ends_with(lower, ".jsonl") && !zst;
 }
@@ -1085,6 +1086,48 @@ void discover_qwen_logs(SourceDiscovery& d) {
     }
 }
 
+// Kimi CLI (~/.kimi) and Kimi Code (~/.kimi-code) keep sessions/<group>/<session>/wire.jsonl, and Kimi Code
+// a sub-agent's in <session>/agents/<agent>/wire.jsonl. Only those files are listed: not the session's
+// context.jsonl (the conversation), nor the config file, which can hold API keys.
+void discover_kimi_logs(SourceDiscovery& d) {
+    std::vector<std::filesystem::path> roots = d.options.roots_of(Source::Kimi);
+    const std::string& env = d.options.env_of(Source::Kimi, 0);
+    if (roots.empty() && !blank_text(env)) {
+        for (const auto& part : split_list(env)) {
+            const std::string trimmed = trim_copy(part);
+            if (!blank_text(trimmed)) roots.push_back(expand_user(trimmed, d.options.home));
+        }
+    }
+    if (roots.empty() && !d.options.home.empty() && blank_text(env)) {
+        roots.push_back(d.options.home / ".kimi");
+        roots.push_back(d.options.home / ".kimi-code");
+    }
+    const int slot = static_cast<int>(Source::Kimi);
+    for (const auto& root : roots) {
+        const int before = static_cast<int>(d.result.files.size());
+        // A root is a Kimi home or its sessions folder.
+        const std::filesystem::path sessions = plain_directory(root / "sessions") ? root / "sessions" : root;
+        if (plain_directory(sessions)) {
+            const std::size_t first = d.result.files.size();
+            d.result.not_opened[slot] += walk_files(sessions, Source::Kimi, d.result.files, d.result.warnings, d.tick);
+            // <group>/<session>/wire.jsonl or <group>/<session>/agents/<agent>/wire.jsonl.
+            std::size_t kept = first;
+            for (std::size_t i = first; i < d.result.files.size(); ++i) {
+                LogFile& file = d.result.files[i];
+                std::filesystem::path session = file.path.parent_path();
+                if (session.parent_path().filename() == "agents") session = session.parent_path().parent_path();
+                if (session.parent_path().parent_path() != sessions) continue;
+                file.session_id = path_to_utf8(session.filename());
+                file.project = path_to_utf8(session.parent_path().filename());
+                if (kept != i) d.result.files[kept] = std::move(file);
+                ++kept;
+            }
+            d.result.files.resize(kept);
+        }
+        d.searched(root, before);
+    }
+}
+
 SourceDiscoverFn discover_function(Source source) {
     switch (source) {
         case Source::Claude:
@@ -1107,6 +1150,8 @@ SourceDiscoverFn discover_function(Source source) {
             return discover_hermes_logs;
         case Source::Qwen:
             return discover_qwen_logs;
+        case Source::Kimi:
+            return discover_kimi_logs;
     }
     return nullptr;
 }

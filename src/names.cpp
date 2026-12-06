@@ -80,6 +80,12 @@ const SourceSpec kSources[] = {
      },
      [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_qwen(std::move(records)); }, false,
      false},
+    {Source::Kimi, "kimi", "kimi", 1024, SourceCost::Table, "KIMI_SHARE_DIR", "", "",
+     [](std::string_view text, const LogFile& file, std::string path) {
+         return parse_kimi_wire(text, file.project, file.session_id, std::move(path), file.mtime_unix_ms);
+     },
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_kimi(std::move(records)); }, false,
+     false},
 };
 
 std::span<const SourceSpec> source_registry() { return kSources; }
