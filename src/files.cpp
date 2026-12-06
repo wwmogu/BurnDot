@@ -158,6 +158,7 @@ bool wanted_log(Source source, const std::string& filename) {
     if (source == Source::Kimi) return lower == "wire.jsonl";
     if (source == Source::Amp) return lower.size() > 7 && lower.starts_with("t-") && ends_with(lower, ".json");
     if (source == Source::Droid) return lower.size() > 14 && ends_with(lower, ".settings.json");
+    if (source == Source::Codebuff) return lower == "chat-messages.json";
     if (source == Source::Codex) return jsonl;
     return ends_with(lower, ".jsonl") && !zst;
 }
@@ -1195,6 +1196,51 @@ void discover_droid_logs(SourceDiscovery& d) {
     }
 }
 
+// Codebuff keeps <channel root>/projects/<project>/chats/<chat id>/chat-messages.json, under the channel roots
+// ~/.config/manicode, manicode-dev and manicode-staging. Only those files are listed, not run-state.json or
+// anything else in the channel folder.
+void discover_codebuff_logs(SourceDiscovery& d) {
+    std::vector<std::filesystem::path> roots = d.options.roots_of(Source::Codebuff);
+    const std::string& env = d.options.env_of(Source::Codebuff, 0);
+    if (roots.empty() && !blank_text(env)) {
+        for (const auto& part : split_list(env)) {
+            const std::string trimmed = trim_copy(part);
+            if (!blank_text(trimmed)) roots.push_back(expand_user(trimmed, d.options.home));
+        }
+    }
+    if (roots.empty() && !d.options.home.empty() && blank_text(env)) {
+        for (const char* channel : {"manicode", "manicode-dev", "manicode-staging"}) {
+            roots.push_back(d.options.home / ".config" / channel);
+        }
+    }
+    const int slot = static_cast<int>(Source::Codebuff);
+    for (const auto& root : roots) {
+        const int before = static_cast<int>(d.result.files.size());
+        // A root is a channel folder or its projects folder.
+        const std::filesystem::path projects = plain_directory(root / "projects") ? root / "projects" : root;
+        const std::string channel = path_to_utf8((projects == root ? root.parent_path() : root).filename());
+        if (plain_directory(projects)) {
+            const std::size_t first = d.result.files.size();
+            d.result.not_opened[slot] +=
+                walk_files(projects, Source::Codebuff, d.result.files, d.result.warnings, d.tick);
+            // <project>/chats/<chat id>/chat-messages.json only.
+            std::size_t kept = first;
+            for (std::size_t i = first; i < d.result.files.size(); ++i) {
+                LogFile& file = d.result.files[i];
+                const std::filesystem::path chat = file.path.parent_path();
+                const std::filesystem::path chats = chat.parent_path();
+                if (chats.filename() != "chats" || chats.parent_path().parent_path() != projects) continue;
+                file.project = path_to_utf8(chats.parent_path().filename());
+                file.session_id = channel + "/" + file.project + "/" + path_to_utf8(chat.filename());
+                if (kept != i) d.result.files[kept] = std::move(file);
+                ++kept;
+            }
+            d.result.files.resize(kept);
+        }
+        d.searched(root, before);
+    }
+}
+
 SourceDiscoverFn discover_function(Source source) {
     switch (source) {
         case Source::Claude:
@@ -1223,6 +1269,8 @@ SourceDiscoverFn discover_function(Source source) {
             return discover_amp_logs;
         case Source::Droid:
             return discover_droid_logs;
+        case Source::Codebuff:
+            return discover_codebuff_logs;
     }
     return nullptr;
 }

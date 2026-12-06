@@ -127,6 +127,7 @@ set(CORE_SOURCES
   src/kimi.cpp
   src/amp.cpp
   src/droid.cpp
+  src/codebuff.cpp
   src/pricing.cpp
   src/report_aggregation.cpp
   src/analysis.cpp
@@ -315,6 +316,7 @@ set(TEST_SOURCES
   tests/test_kimi.cpp
   tests/test_amp.cpp
   tests/test_droid.cpp
+  tests/test_codebuff.cpp
   tests/test_codex_grok.cpp
   tests/test_codex_stream.cpp
   tests/test_codex_limit.cpp

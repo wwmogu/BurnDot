@@ -113,6 +113,16 @@ Droid
   Searched <HOME>/.factory/sessions  exists  files 1
   status ok
 
+Codebuff
+  files 1  not opened 0  recent 1  older 0  bytes 313
+  discover <time> ms  parse <time> ms
+  rows 1  tokens 1990
+  latest 2026-12-02T14:00:20.000Z
+  Searched <HOME>/.config/manicode  exists  files 1
+  Searched <HOME>/.config/manicode-dev  (missing)  files 0
+  Searched <HOME>/.config/manicode-staging  (missing)  files 0
+  status ok
+
 Unpriced models
   acme-unpriced
   kimi-for-coding

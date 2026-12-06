@@ -98,6 +98,12 @@ const SourceSpec kSources[] = {
      },
      [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_droid(std::move(records)); }, false,
      false},
+    {Source::Codebuff, "codebuff", "codebuff", 8192, SourceCost::Table, "CODEBUFF_DATA_DIR", "", "",
+     [](std::string_view text, const LogFile& file, std::string path) {
+         return parse_codebuff_chat(text, file.session_id, file.project, std::move(path), file.mtime_unix_ms);
+     },
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_codebuff(std::move(records)); }, false,
+     false},
 };
 
 std::span<const SourceSpec> source_registry() { return kSources; }
