@@ -6,6 +6,7 @@ All notable changes are listed here, newest first. Costs are estimates.
 
 Changed:
 
+- Windows: new default source colours in both built-in skins. With 26 sources several had nearly the same hue; now any two differ clearly in lightness or colour, also for red-green colour blindness, and every one keeps 3:1 contrast on the window in dark and light mode. Claude Code keeps its colour. Skin files keep the colours they set or had (#285).
 - OpenCode, Kilo and OpenClaw databases are read with much less work: each message's JSON is now checked once instead of once per field. A synthetic 830 MB OpenCode database took about 0.8 s to read instead of 2.8 s, and the counts are the same (#298).
 - Zed, Forge and Goose keep no time per request, only running totals. With a data folder, BurnDot now dates what each scan finds added since the scan before, instead of moving a whole Zed thread or Forge conversation to its last update each time it continues (Goose: instead of putting a whole session on its start). Usage from before the first scan with this version still sits on one day, and without a data folder the old dating stays (#319).
 

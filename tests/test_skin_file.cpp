@@ -36,10 +36,31 @@ constexpr std::string_view kPixelJson = R"json({
     "ballRim": "#9AA0AE",
     "source": {
       "claude": "#DB9875",
-      "codex": "#65BBA4",
-      "grok": "#A49CDD",
-      "pi": "#75B9D9",
-      "dsh": "#D397B5"
+      "codex": "#5AE6C6",
+      "grok": "#8B85DE",
+      "pi": "#5DB2CC",
+      "dsh": "#C96FA4",
+      "antigravity": "#909B2F",
+      "gemini": "#B6AAFF",
+      "copilot": "#D0D267",
+      "hermes": "#53A48A",
+      "qwen": "#ACD9A2",
+      "kimi": "#78D9FE",
+      "amp": "#A781B8",
+      "droid": "#C37C76",
+      "codebuff": "#C88FBB",
+      "cline": "#76CF8A",
+      "goose": "#B5C159",
+      "opencode": "#6BCAC9",
+      "kilo": "#7CA2F6",
+      "zcode": "#E89FB5",
+      "openclaw": "#B8A636",
+      "omp": "#7293CA",
+      "devin": "#E680A1",
+      "mux": "#57BC80",
+      "zed": "#E19AE5",
+      "forge": "#B88FE6",
+      "vibe": "#FDADE2"
     }
   },
   "light": {
@@ -57,10 +78,31 @@ constexpr std::string_view kPixelJson = R"json({
     "ballRim": "#8C8778",
     "source": {
       "claude": "#A45431",
-      "codex": "#297864",
-      "grok": "#6858A3",
-      "pi": "#35718C",
-      "dsh": "#965476"
+      "codex": "#00997F",
+      "grok": "#7C76CD",
+      "pi": "#046F87",
+      "dsh": "#812E63",
+      "antigravity": "#818C19",
+      "gemini": "#534294",
+      "copilot": "#565602",
+      "hermes": "#06614B",
+      "qwen": "#66915C",
+      "kimi": "#0391B7",
+      "amp": "#654274",
+      "droid": "#7D3D39",
+      "codebuff": "#834F78",
+      "cline": "#2D8949",
+      "goose": "#626A09",
+      "opencode": "#198585",
+      "kilo": "#3E5FAD",
+      "zcode": "#9F5D72",
+      "openclaw": "#857505",
+      "omp": "#345284",
+      "devin": "#9C3E60",
+      "mux": "#0B7643",
+      "zed": "#9A579E",
+      "forge": "#754D9E",
+      "vibe": "#B5619B"
     }
   },
   "metrics": { "cardRadius": 2, "controlRadius": 0, "ballRimWidth": 2 },
@@ -106,7 +148,19 @@ TEST(skin_format_v1_defaults_equal_todays_bite) {
     // The frozen defaults are a copy of BITE as it was when skin format 1 was defined. If BITE changes
     // on purpose, update this test (the defaults stay as they are, so existing skin files keep their
     // meaning); do not change skin_format_v1_defaults() to make it pass.
-    CHECK(same_skin(burndot::skin_format_v1_defaults(), burndot::builtin_skin()));
+    // #285 gave BITE new source colours (Claude kept its own), so they differ from the frozen ones on purpose.
+    const auto frozen = burndot::skin_format_v1_defaults();
+    auto today = burndot::builtin_skin();
+    int changed = 0;
+    for (int i = 0; i < burndot::kSourceCount; ++i) {
+        const auto role = burndot::source_role(static_cast<burndot::Source>(i));
+        changed += today.dark[role] != frozen.dark[role] ? 1 : 0;
+        today.dark.set(role, frozen.dark[role]);
+        today.light.set(role, frozen.light[role]);
+    }
+    CHECK_EQ(changed, burndot::kSourceCount - 1);
+    CHECK_EQ(burndot::builtin_skin().dark[SkinRole::SourceClaude], frozen.dark[SkinRole::SourceClaude]);
+    CHECK(same_skin(frozen, today));
     CHECK(burndot::skin_format_v1_defaults().mark.empty());
 }
 
