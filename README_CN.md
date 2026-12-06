@@ -36,12 +36,13 @@ BurnDot 读取各类编程 Agent 已经写在你本机上的使用日志，显�
 | Amp（默认关闭） | `AMP_DATA_DIR`（可用逗号分隔多个），否则 `~/.local/share/amp`（只读 `threads/T-*.json`） |
 | Factory Droid（默认关闭） | `DROID_SESSIONS_DIR`（可用逗号分隔多个），否则 `~/.factory/sessions`（只读 `*.settings.json`） |
 | Codebuff（默认关闭） | `CODEBUFF_DATA_DIR`（可用逗号分隔多个），否则 `~/.config/manicode`、`manicode-dev` 和 `manicode-staging`（只读 `projects/*/chats/*/chat-messages.json`） |
+| Cline 和 Roo Code（默认关闭） | `CLINE_DATA_DIR`（可用逗号分隔多个），否则 `~/.cline` 以及 `~/.config` 下 VS Code、VS Code Insiders、Cursor、Windsurf、VSCodium 中 Cline 与 Roo Code 扩展的存储目录（只读 `tasks/*/ui_messages.json` 和 Cline CLI 的 `sessions/*/<id>.messages.json`） |
 
 标着“默认关闭”的来源，窗口程序只有在你于“设置 → 来源”里打开后才读取；`burndot-cli` 会读取所有来源，除非你用对应的目录参数指定只读其中几个。
 
 Windows 上 `~` 指 `USERPROFILE`，Linux 上指 `HOME`。费用是估算值，可能与账单不同。没有已知价格的模型会按名字标出，不会当作免费。
 
-> BurnDot 是独立项目，与 Anthropic、OpenAI、xAI、DeepSeek、Google 以及它所读取日志的其他工具作者没有隶属、认可或赞助关系。Claude、Claude Code、Codex、Grok、Grok Build、Pi、DeepSeek、Antigravity、Gemini、GitHub Copilot、Hermes、Qwen、Kimi、Amp、Droid、Codebuff 等名称归各自所有者，此处仅用于说明可读取哪些日志。
+> BurnDot 是独立项目，与 Anthropic、OpenAI、xAI、DeepSeek、Google 以及它所读取日志的其他工具作者没有隶属、认可或赞助关系。Claude、Claude Code、Codex、Grok、Grok Build、Pi、DeepSeek、Antigravity、Gemini、GitHub Copilot、Hermes、Qwen、Kimi、Amp、Droid、Codebuff、Cline、Roo Code 等名称归各自所有者，此处仅用于说明可读取哪些日志。
 
 ## 让 AI 助手带你上手
 
@@ -153,6 +154,7 @@ cmake --build build
 - Amp：只读 Amp `threads/` 文件夹里的对话文件（`T-*.json`），并且其中只读令牌数，从不读你的提示词、回复，也不读 Amp 的设置和 `secrets.json`。旧版 Amp 写的对话带用量账本，每次模型调用一条；BurnDot 只读这一份，缓存数取自它指向的那条消息。新版在每条回复上记令牌数。只有总数的记录会计入，但不计费用。Amp 按额度计费，所以费用是同样的令牌按该模型 API 价格算出的金额。对话文件会随对话增长被整体重写，扫描时碰上写到一半的文件会跳过，下次扫描再读。
 - Droid：只读每个会话的 `<id>.settings.json`，并且其中只读模型、提供方锁定时间和令牌总数，从不读会话的 `.jsonl`（你的提示词和回复），也不读 Factory 的设置和登录文件。Droid 每个会话只记一份累计总数，所以整个会话的用量记在它开始的时间（提供方锁定时间；缺失时用文件最后修改时间）。思考令牌在输出数之外另记，按输出价计费。Droid 没记下模型的会话记在 "unknown" 下、不计费用。同一会话出现在两个文件夹里只计一次，取最新的那份。Droid 按套餐计费，所以费用是同样的令牌按该模型 API 价格算出的金额。
 - Codebuff：只读每个对话的 `chat-messages.json`，并且其中只读助手消息的令牌数、模型和时间，从不读你的提示词、回复正文、`run-state.json`，也不读 Codebuff 的设置和登录文件。随版本和提供方不同，一条消息的用量记在三个位置之一，取最先找到的那个。OpenAI 风格的提示数包含缓存部分，会拆出来记为缓存读取；AI SDK 的 `cachedInputTokens` 在总数或模型表明它含在输入里时同样拆出。Codebuff 按额度计费，额度不读：费用是同样的令牌按该模型 API 价格算出的金额，只有额度没有令牌的消息不计。三个渠道（正式、dev、staging）里同名的对话算两个对话。
+- Cline 和 Roo Code：只读每个任务的 `ui_messages.json` 和每个 Cline CLI 会话的 `<id>.messages.json`，并且其中只读已完成模型请求的令牌数、费用、模型和时间，从不读你的提示词、回复、任务的对话历史或元数据，也不读扩展的设置。仍在进行的请求、已删除请求或子代理请求的汇总不计。费用取 Cline 记录的值。OpenAI 风格的提供方（OpenAI、OpenRouter、DeepSeek、Gemini 等）报告的输入数包含缓存部分，会根据 Cline 随每次请求记下的提供方拆出；旧版本不记提供方，其请求按 Anthropic 方式读取，所以若用的是 OpenAI 风格提供方，缓存可能被重复计入。没记模型的请求记在 "unknown" 下。在 Windows 上，编辑器把扩展数据放在 BurnDot 暂不默认搜索的目录里：请把 `CLINE_DATA_DIR` 设为扩展的 `globalStorage` 目录。
 - Antigravity：只读纯文本对话记录，不读会话数据库，也不读旧版本加密的 `.pb` 文件。记录里没有缓存写入数，输出令牌已包含思考令牌（两者都按输出价计费，所以费用不受影响）。带思考档位的模型名（如 `gemini-3.8-flash-high`、`claude-opus-5-5-medium`）按基础模型定价。旧版 `agy` 写的记录不带令牌数，这些步骤不计入。Antigravity 多为订阅制，所以费用是同样的令牌按 Gemini API 价格计算的数。
 - 未验证：读屏软件、各种 DPI 缩放、多显示器混合 DPI、Windows 10、ARM64 等，详见英文 README。
 

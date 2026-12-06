@@ -155,6 +155,13 @@ static void write_golden_fixture(const std::filesystem::path& home) {
                      R"({"id":"a1","variant":"ai","credits":5,"timestamp":"2026-12-02T14:00:20.000Z",)"
                      R"("metadata":{"model":"claude-sonnet-4-5","usage":{"inputTokens":400,"outputTokens":90,)"
                      R"("cacheCreationInputTokens":0,"cacheReadInputTokens":1500}}}])");
+
+    // Cline also starts off in the window. One finished request with the cost Cline logged.
+    test::write_file(home / ".cline/data/tasks/1796220000000/ui_messages.json",
+                     R"([{"ts":1796220000000,"type":"say","say":"text","text":"synthetic"},)"
+                     R"({"ts":1796220005000,"type":"say","say":"api_req_started","modelInfo":)"
+                     R"({"modelId":"claude-sonnet-4-5"},"text":"{\"tokensIn\":300,\"tokensOut\":60,)"
+                     R"(\"cacheWrites\":0,\"cacheReads\":2000,\"cost\":0.0024}"}])");
 }
 
 int main(int argc, char** argv) {

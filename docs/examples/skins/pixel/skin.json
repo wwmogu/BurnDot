@@ -29,7 +29,8 @@
       "kimi": "#EE6F84",
       "amp": "#DB7BDB",
       "droid": "#DCD35A",
-      "codebuff": "#5ED0E0"
+      "codebuff": "#5ED0E0",
+      "cline": "#4FD08C"
     }
   },
   "light": {
@@ -59,7 +60,8 @@
       "kimi": "#A82A45",
       "amp": "#962E96",
       "droid": "#6B6413",
-      "codebuff": "#16707C"
+      "codebuff": "#16707C",
+      "cline": "#1B7046"
     }
   },
   "metrics": { "cardRadius": 2, "controlRadius": 0, "ballRimWidth": 2 },
