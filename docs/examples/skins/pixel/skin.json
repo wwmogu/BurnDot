@@ -22,7 +22,8 @@
       "pi": "#75B9D9",
       "dsh": "#D397B5",
       "antigravity": "#A9C46C",
-      "gemini": "#8FA8F0"
+      "gemini": "#8FA8F0",
+      "copilot": "#C98AE6"
     }
   },
   "light": {
@@ -45,7 +46,8 @@
       "pi": "#35718C",
       "dsh": "#965476",
       "antigravity": "#56702A",
-      "gemini": "#3D5BB5"
+      "gemini": "#3D5BB5",
+      "copilot": "#8B3DAE"
     }
   },
   "metrics": { "cardRadius": 2, "controlRadius": 0, "ballRimWidth": 2 },

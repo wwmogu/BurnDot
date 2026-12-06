@@ -572,6 +572,8 @@ TEST(skin_source_added_after_format_one_never_rejects_an_old_skin) {
     CHECK(result.ok());
     CHECK_EQ(result.skin->skin.dark[SkinRole::SourceGemini], 0x202020u);   // the file's muted ink
     CHECK_EQ(result.skin->skin.light[SkinRole::SourceGemini], 0x3D5BB5u);  // the default passes there
+    CHECK_EQ(result.skin->skin.dark[SkinRole::SourceCopilot], 0x202020u);
+    CHECK_EQ(result.skin->skin.light[SkinRole::SourceCopilot], 0x8B3DAEu);
 
     // A Gemini colour the file sets is checked as usual.
     result = parse(skin(R"("dark":{"source":{"gemini":"#303030"}})"));

@@ -106,6 +106,7 @@ set(CORE_SOURCES
   src/dsh.cpp
   src/antigravity.cpp
   src/gemini.cpp
+  src/copilot.cpp
   src/pricing.cpp
   src/report_aggregation.cpp
   src/analysis.cpp
@@ -286,6 +287,7 @@ set(TEST_SOURCES
   tests/test_main.cpp
   tests/test_claude.cpp
   tests/test_gemini.cpp
+  tests/test_copilot.cpp
   tests/test_codex_grok.cpp
   tests/test_codex_stream.cpp
   tests/test_codex_limit.cpp

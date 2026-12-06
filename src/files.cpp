@@ -142,6 +142,7 @@ bool wanted_log(Source source, const std::string& filename) {
     const bool jsonl = ends_with(lower, ".jsonl") || zst;
     if (source == Source::Grok) return lower == "updates.jsonl";
     if (source == Source::Gemini) return ends_with(lower, ".jsonl") || ends_with(lower, ".json");
+    if (source == Source::Copilot) return lower == "events.jsonl";
     if (source == Source::Codex) return jsonl;
     return ends_with(lower, ".jsonl") && !zst;
 }
@@ -184,7 +185,8 @@ int consider_file(const std::filesystem::path& path, Source source, std::uintmax
     file.mtime_ns = mtime_ns;
     file.mtime_unix_ms = mtime_unix_ms;
     if (source == Source::Claude) file.project = project;
-    if (source == Source::Grok) file.session_id = path_to_utf8(path.parent_path().filename());
+    if (source == Source::Grok || source == Source::Copilot)
+        file.session_id = path_to_utf8(path.parent_path().filename());
     out.push_back(std::move(file));
     return 0;
 }
@@ -942,6 +944,37 @@ void discover_gemini_logs(SourceDiscovery& d) {
     }
 }
 
+// Copilot CLI keeps one folder per session in <home>/session-state/, each with an events.jsonl. Only that
+// file is listed: not the session's other files, nor config.json or anything else in the Copilot home.
+void discover_copilot_logs(SourceDiscovery& d) {
+    std::vector<std::filesystem::path> roots = d.options.roots_of(Source::Copilot);
+    const std::string& env = d.options.env_of(Source::Copilot, 0);
+    if (roots.empty() && !blank_text(env)) {
+        for (const auto& part : split_list(env)) {
+            const std::string trimmed = trim_copy(part);
+            if (!blank_text(trimmed)) roots.push_back(expand_user(trimmed, d.options.home));
+        }
+    }
+    if (roots.empty() && !d.options.home.empty() && blank_text(env)) roots.push_back(d.options.home / ".copilot");
+    const int slot = static_cast<int>(Source::Copilot);
+    for (const auto& root : roots) {
+        const int before = static_cast<int>(d.result.files.size());
+        // A root is the Copilot home or its session-state folder.
+        const std::filesystem::path sessions = plain_directory(root / "session-state") ? root / "session-state" : root;
+        if (plain_directory(sessions)) {
+            const std::size_t first = d.result.files.size();
+            d.result.not_opened[slot] +=
+                walk_files(sessions, Source::Copilot, d.result.files, d.result.warnings, d.tick);
+            // Only <session>/events.jsonl, one level down: the folder name is the session id.
+            const auto stray =
+                std::remove_if(d.result.files.begin() + static_cast<std::ptrdiff_t>(first), d.result.files.end(),
+                               [&](const LogFile& file) { return file.path.parent_path().parent_path() != sessions; });
+            d.result.files.erase(stray, d.result.files.end());
+        }
+        d.searched(root, before);
+    }
+}
+
 SourceDiscoverFn discover_function(Source source) {
     switch (source) {
         case Source::Claude:
@@ -958,6 +991,8 @@ SourceDiscoverFn discover_function(Source source) {
             return discover_antigravity_logs;
         case Source::Gemini:
             return discover_gemini_logs;
+        case Source::Copilot:
+            return discover_copilot_logs;
     }
     return nullptr;
 }

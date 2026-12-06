@@ -142,6 +142,7 @@ short form, no names.
 | `source.dsh` | DeepSeek Harness | `#D397B5` | `#965476` |
 | `source.antigravity` | Google Antigravity | `#A9C46C` | `#56702A` |
 | `source.gemini` | Gemini CLI | `#8FA8F0` | `#3D5BB5` |
+| `source.copilot` | Copilot CLI | `#C98AE6` | `#8B3DAE` |
 
 The source colours are written inside a `source` object: `"source": { "claude": "#DB9875" }`.
 
