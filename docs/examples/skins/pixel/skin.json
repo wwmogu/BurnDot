@@ -38,7 +38,8 @@
       "openclaw": "#FF8A70",
       "omp": "#8870EA",
       "devin": "#B47800",
-      "mux": "#F53D3D"
+      "mux": "#F53D3D",
+      "zed": "#E8E8E8"
     }
   },
   "light": {
@@ -77,7 +78,8 @@
       "openclaw": "#B03A20",
       "omp": "#3216A0",
       "devin": "#B9730F",
-      "mux": "#7E0707"
+      "mux": "#7E0707",
+      "zed": "#2B2B2B"
     }
   },
   "metrics": { "cardRadius": 2, "controlRadius": 0, "ballRimWidth": 2 },

@@ -148,6 +148,10 @@ const SourceSpec kSources[] = {
      },
      [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_mux(std::move(records)); }, false,
      false},
+    {Source::Zed, "zed", "zed", 8388608, SourceCost::Table, "ZED_DATA_DIR", "XDG_DATA_HOME", "",
+     nullptr,
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_zed(std::move(records)); }, false,
+     false, SqliteTable{nullptr, {}, "", nullptr, read_zed_database}},
 };
 
 std::span<const SourceSpec> source_registry() { return kSources; }

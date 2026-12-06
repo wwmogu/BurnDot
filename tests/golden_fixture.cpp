@@ -274,6 +274,21 @@ static void write_golden_fixture(const std::filesystem::path& home) {
                      R"("cachedInputTokens":600}}})"
                      "\n");
     test::write_file(home / ".xum/config.json", "{}");
+
+    // Zed also starts off in the window: one agent thread's running totals in threads.db; the messages beside them
+    // are never kept.
+    std::filesystem::create_directories(home / ".local/share/zed/threads");
+    sqlite3* zed = nullptr;
+    sqlite3_open(burndot::path_to_utf8(home / ".local/share/zed/threads/threads.db").c_str(), &zed);
+    sqlite3_exec(zed,
+                 "CREATE TABLE threads (id TEXT PRIMARY KEY, summary TEXT NOT NULL, updated_at TEXT NOT NULL,"
+                 " data_type TEXT NOT NULL, data BLOB NOT NULL, parent_id TEXT, folder_paths TEXT);"
+                 "INSERT INTO threads VALUES ('t-alice', 'acme', '2026-12-02T09:00:00Z', 'json',"
+                 " '{\"messages\":[],\"cumulative_token_usage\":{\"input_tokens\":700,\"output_tokens\":90,"
+                 "\"cache_read_input_tokens\":2000},\"model\":{\"provider\":\"anthropic\","
+                 "\"model\":\"claude-sonnet-4-5\"}}', NULL, '/home/alice/acme');",
+                 nullptr, nullptr, nullptr);
+    sqlite3_close(zed);
 }
 
 int main(int argc, char** argv) {
