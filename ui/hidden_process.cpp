@@ -160,6 +160,7 @@ HiddenRun run_hidden(const HiddenRunOptions& options) {
         DWORD written = 0;
         WriteFile(in_write, options.input.data(), static_cast<DWORD>(options.input.size()), &written, nullptr);
     }
+    if (!options.keep_stdin_open) in_w.reset();
     std::mutex lock;
     std::thread err_reader([&] { drain(err_read, result.err, lock); });
     std::thread out_reader([&] { drain(out_read, result.out, lock); });

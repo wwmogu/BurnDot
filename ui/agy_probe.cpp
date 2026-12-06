@@ -35,6 +35,8 @@ std::int64_t now_ms() {
 
 ProbeResult probe(const std::filesystem::path& data_dir) {
     ProbeResult result;
+    // Only PATH as BurnDot started with it: after installing agy, BurnDot needs a restart to see it, and
+    // the "not found" line says so.
     const std::wstring agy = ui::find_on_path(L"agy.exe");
     if (agy.empty()) {
         result.note = AgyNote::NotFound;

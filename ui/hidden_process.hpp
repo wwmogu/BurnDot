@@ -20,7 +20,10 @@ struct HiddenRun {
 struct HiddenRunOptions {
     std::wstring program;  // full path of an .exe, or of a .cmd run through cmd.exe
     std::wstring arguments;
-    std::string input;  // written to stdin at the start; stdin then stays open until the end
+    std::string input;  // written to stdin at the start
+    // false: stdin is closed right after `input`, so a tool that reads stdin sees its end. true: it stays
+    // open until the run ends (a server such as codex app-server would stop at end of input).
+    bool keep_stdin_open = false;
     unsigned timeout_ms = 30000;
     // Extra variables, each NAME=value, set over the current environment.
     std::vector<std::wstring> environment;

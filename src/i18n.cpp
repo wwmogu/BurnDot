@@ -238,7 +238,7 @@ const Line kLines[] = {
     {"agyRunning", "Asking agy…", "正在询问 agy…"},
     {"agyOk", "Read {n} min ago.", "{n} 分钟前读到。"},
     {"agyNoWeekly", "agy answered {n} min ago with no weekly quota.", "{n} 分钟前 agy 已回复，没有周额度。"},
-    {"agyNotFound", "agy.exe not found on PATH. Turn off and on to retry.", "PATH 里找不到 agy.exe。关掉再打开可重试。"},
+    {"agyNotFound", "agy.exe not found. After installing it, restart BurnDot.", "找不到 agy.exe。安装后请重启 BurnDot。"},
     {"agyTooOld", "agy is older than 1.5.22. Update it, then turn off and on.", "agy 低于 1.5.22，请更新后关掉再打开。"},
     {"agySignIn", "agy wants a sign-in. Run agy, then turn off and on.", "agy 需要登录。先运行一次 agy，再关掉再打开。"},
     {"agyModelTurn", "Stopped: agy replied with a model turn. Toggle to retry.", "已停止：agy 回复了一次模型对话。关掉再打开可重试。"},
