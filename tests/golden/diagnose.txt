@@ -158,6 +158,14 @@ OpenCode
   Searched <HOME>/.local/share/opencode  exists  files 1
   status ok
 
+Kilo
+  files 1  not opened 0  recent 1  older 0  bytes 20480
+  discover <time> ms  parse <time> ms
+  rows 1  tokens 240
+  latest 2026-12-02T17:30:00.000Z
+  Searched <HOME>/.local/share/kilo  exists  files 1
+  status ok
+
 Unpriced models
   acme-unpriced
   kimi-for-coding

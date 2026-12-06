@@ -32,7 +32,8 @@
       "codebuff": "#5ED0E0",
       "cline": "#4FD08C",
       "goose": "#C8E04A",
-      "opencode": "#A8B8C8"
+      "opencode": "#A8B8C8",
+      "kilo": "#F2A65A"
     }
   },
   "light": {
@@ -65,7 +66,8 @@
       "codebuff": "#16707C",
       "cline": "#1B7046",
       "goose": "#5A6B00",
-      "opencode": "#4A5A6A"
+      "opencode": "#4A5A6A",
+      "kilo": "#8A4A10"
     }
   },
   "metrics": { "cardRadius": 2, "controlRadius": 0, "ballRimWidth": 2 },

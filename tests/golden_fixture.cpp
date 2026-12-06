@@ -192,6 +192,20 @@ static void write_golden_fixture(const std::filesystem::path& home) {
                  "{\"input\":600,\"output\":70,\"reasoning\":30,\"cache\":{\"read\":400,\"write\":0}}}');",
                  nullptr, nullptr, nullptr);
     sqlite3_close(opencode);
+
+    // Kilo CLI also starts off in the window: OpenCode's older message table in kilo.db.
+    std::filesystem::create_directories(home / ".local/share/kilo");
+    sqlite3* kilo = nullptr;
+    sqlite3_open(burndot::path_to_utf8(home / ".local/share/kilo/kilo.db").c_str(), &kilo);
+    sqlite3_exec(kilo,
+                 "CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT);"
+                 "CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, data TEXT);"
+                 "INSERT INTO session VALUES ('ses_alice', '/home/alice/acme');"
+                 "INSERT INTO message VALUES ('msg_1', 'ses_alice', 1796232600000,"
+                 " '{\"role\":\"assistant\",\"modelID\":\"claude-sonnet-4-5\",\"providerID\":\"anthropic\","
+                 "\"tokens\":{\"input\":200,\"output\":40,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}}}');",
+                 nullptr, nullptr, nullptr);
+    sqlite3_close(kilo);
 }
 
 int main(int argc, char** argv) {

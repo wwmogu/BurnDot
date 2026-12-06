@@ -15,6 +15,7 @@
 #include <cerrno>
 #include <cstring>
 #include <fstream>
+#include <initializer_list>
 #include <sstream>
 #include <system_error>
 
@@ -1321,13 +1322,15 @@ void discover_goose_logs(SourceDiscovery& d) {
     }
 }
 
-// OpenCode keeps everything in <data>/opencode.db, or opencode-<channel>.db for other release channels. Only
-// those files are listed, never the rest of its data folder (sign-in, snapshots, logs). Its data folder is
-// the XDG data home plus "opencode" (~/.local/share/opencode, also on Windows).
-void discover_opencode_logs(SourceDiscovery& d) {
-    std::vector<std::filesystem::path> roots = d.options.roots_of(Source::OpenCode);
-    const std::string& env = d.options.env_of(Source::OpenCode, 0);
-    const std::string& data_home = d.options.env_of(Source::OpenCode, 1);
+// OpenCode keeps everything in <data>/opencode.db, or opencode-<channel>.db for other release channels; Kilo
+// CLI, its fork, in <data>/kilo.db or kilo-<channel>.db (opencode-<channel>.db from before its rename). Only
+// those files are listed, never the rest of the data folder (sign-in, snapshots, logs). The data folder is
+// the XDG data home plus the app's name (~/.local/share/opencode or ~/.local/share/kilo, also on Windows).
+void discover_opencode_family(SourceDiscovery& d, Source source, const char* app,
+                              std::initializer_list<const char*> prefixes) {
+    std::vector<std::filesystem::path> roots = d.options.roots_of(source);
+    const std::string& env = d.options.env_of(source, 0);
+    const std::string& data_home = d.options.env_of(source, 1);
     if (roots.empty() && !blank_text(env)) {
         for (const auto& part : split_list(env)) {
             const std::string trimmed = trim_copy(part);
@@ -1335,11 +1338,12 @@ void discover_opencode_logs(SourceDiscovery& d) {
         }
     }
     if (roots.empty() && blank_text(env) && !blank_text(data_home)) {
-        roots.push_back(expand_user(trim_copy(data_home), d.options.home) / "opencode");
+        roots.push_back(expand_user(trim_copy(data_home), d.options.home) / app);
     }
     if (roots.empty() && !d.options.home.empty() && blank_text(env) && blank_text(data_home)) {
-        roots.push_back(d.options.home / ".local" / "share" / "opencode");
+        roots.push_back(d.options.home / ".local" / "share" / app);
     }
+    const std::string main_name = std::string(app) + ".db";
     for (const auto& root : roots) {
         const int before = static_cast<int>(d.result.files.size());
         tick_walk(d.tick);
@@ -1352,19 +1356,26 @@ void discover_opencode_logs(SourceDiscovery& d) {
         const auto options = std::filesystem::directory_options::skip_permission_denied;
         for (std::filesystem::directory_iterator it(root, options, error), end; it != end; it.increment(error)) {
             if (error) {
-                d.result.warnings.push_back(
-                    {path_to_utf8(root), "Could not list the OpenCode folder", WarningKind::Info});
+                d.result.warnings.push_back({path_to_utf8(root), "Could not list the data folder", WarningKind::Info});
                 break;
             }
             const std::string name = lower_copy(path_to_utf8(it->path().filename()));
-            if (name == "opencode.db" || (name.starts_with("opencode-") && name.ends_with(".db")))
-                databases.push_back(it->path());
+            bool wanted = name == main_name;
+            for (const char* prefix : prefixes)
+                wanted = wanted || (name.starts_with(std::string(prefix) + "-") && name.ends_with(".db"));
+            if (wanted) databases.push_back(it->path());
         }
         std::sort(databases.begin(), databases.end());
-        for (const auto& db : databases) list_database(d, db, Source::OpenCode);
+        for (const auto& db : databases) list_database(d, db, source);
         d.searched(root, before);
     }
 }
+
+void discover_opencode_logs(SourceDiscovery& d) {
+    discover_opencode_family(d, Source::OpenCode, "opencode", {"opencode"});
+}
+
+void discover_kilo_logs(SourceDiscovery& d) { discover_opencode_family(d, Source::Kilo, "kilo", {"kilo", "opencode"}); }
 
 SourceDiscoverFn discover_function(Source source) {
     switch (source) {
@@ -1402,6 +1413,8 @@ SourceDiscoverFn discover_function(Source source) {
             return discover_goose_logs;
         case Source::OpenCode:
             return discover_opencode_logs;
+        case Source::Kilo:
+            return discover_kilo_logs;
     }
     return nullptr;
 }

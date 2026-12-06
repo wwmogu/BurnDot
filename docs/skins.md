@@ -152,6 +152,7 @@ short form, no names.
 | `source.cline` | Cline | `#4FD08C` | `#1B7046` |
 | `source.goose` | Goose | `#C8E04A` | `#5A6B00` |
 | `source.opencode` | OpenCode | `#A8B8C8` | `#4A5A6A` |
+| `source.kilo` | Kilo | `#F2A65A` | `#8A4A10` |
 
 The source colours are written inside a `source` object: `"source": { "claude": "#DB9875" }`.
 

@@ -42,6 +42,7 @@ body:
         - Cline
         - Goose
         - OpenCode
+        - Kilo
         - Not source specific
   - type: textarea
     id: what
