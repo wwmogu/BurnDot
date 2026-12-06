@@ -86,6 +86,12 @@ const SourceSpec kSources[] = {
      },
      [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_kimi(std::move(records)); }, false,
      false},
+    {Source::Amp, "amp", "amp", 2048, SourceCost::Table, "AMP_DATA_DIR", "", "",
+     [](std::string_view text, const LogFile& file, std::string path) {
+         return parse_amp_thread(text, file.session_id, std::move(path), file.mtime_unix_ms);
+     },
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_amp(std::move(records)); }, false,
+     false},
 };
 
 std::span<const SourceSpec> source_registry() { return kSources; }

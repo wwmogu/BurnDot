@@ -51,6 +51,9 @@ ParseResult parse_qwen_chat(std::string_view text, std::string project, std::str
 // One Kimi CLI or Kimi Code wire.jsonl. project is the session's group folder, session_id its folder name.
 ParseResult parse_kimi_wire(std::string_view text, std::string project, std::string session_id, std::string path,
                             std::int64_t fallback_ms);
+// One Amp thread (threads/T-<id>.json). fallback_thread (the file name) is used when the thread has no id.
+ParseResult parse_amp_thread(std::string_view text, std::string fallback_thread, std::string path,
+                             std::int64_t fallback_ms);
 std::vector<UsageRecord> dedup_pi(std::vector<UsageRecord> records);
 // Same dedup key: keep the copy with more billable tokens, then more output tokens.
 std::vector<UsageRecord> dedup_dsh(std::vector<UsageRecord> records);
@@ -70,6 +73,8 @@ std::vector<UsageRecord> dedup_hermes(std::vector<UsageRecord> records);
 std::vector<UsageRecord> dedup_qwen(std::vector<UsageRecord> records);
 // Key: a Kimi CLI step's message id within its session. Keeps the copy with output, then more tokens.
 std::vector<UsageRecord> dedup_kimi(std::vector<UsageRecord> records);
+// Key: thread id + message or ledger event id, across roots. Keeps the copy with more tokens.
+std::vector<UsageRecord> dedup_amp(std::vector<UsageRecord> records);
 
 struct ZstdResult {
     std::string text;

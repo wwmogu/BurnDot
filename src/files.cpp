@@ -156,6 +156,7 @@ bool wanted_log(Source source, const std::string& filename) {
     if (source == Source::Copilot) return lower == "events.jsonl";
     if (source == Source::Qwen) return qwen_chat_name(lower);
     if (source == Source::Kimi) return lower == "wire.jsonl";
+    if (source == Source::Amp) return lower.size() > 7 && lower.starts_with("t-") && ends_with(lower, ".json");
     if (source == Source::Codex) return jsonl;
     return ends_with(lower, ".jsonl") && !zst;
 }
@@ -200,7 +201,7 @@ int consider_file(const std::filesystem::path& path, Source source, std::uintmax
     if (source == Source::Claude) file.project = project;
     if (source == Source::Grok || source == Source::Copilot)
         file.session_id = path_to_utf8(path.parent_path().filename());
-    if (source == Source::Qwen) file.session_id = path_to_utf8(path.stem());
+    if (source == Source::Qwen || source == Source::Amp) file.session_id = path_to_utf8(path.stem());
     out.push_back(std::move(file));
     return 0;
 }
@@ -1128,6 +1129,37 @@ void discover_kimi_logs(SourceDiscovery& d) {
     }
 }
 
+// Amp keeps one file per thread, <root>/threads/T-<id>.json. Only those are listed, one level down: not
+// Amp's settings, secrets or other files in its data folder.
+void discover_amp_logs(SourceDiscovery& d) {
+    std::vector<std::filesystem::path> roots = d.options.roots_of(Source::Amp);
+    const std::string& env = d.options.env_of(Source::Amp, 0);
+    if (roots.empty() && !blank_text(env)) {
+        for (const auto& part : split_list(env)) {
+            const std::string trimmed = trim_copy(part);
+            if (!blank_text(trimmed)) roots.push_back(expand_user(trimmed, d.options.home));
+        }
+    }
+    if (roots.empty() && !d.options.home.empty() && blank_text(env)) {
+        roots.push_back(d.options.home / ".local" / "share" / "amp");
+    }
+    const int slot = static_cast<int>(Source::Amp);
+    for (const auto& root : roots) {
+        const int before = static_cast<int>(d.result.files.size());
+        // A root is the Amp data folder or its threads folder.
+        const std::filesystem::path threads = plain_directory(root / "threads") ? root / "threads" : root;
+        if (plain_directory(threads)) {
+            const std::size_t first = d.result.files.size();
+            d.result.not_opened[slot] += walk_files(threads, Source::Amp, d.result.files, d.result.warnings, d.tick);
+            const auto stray =
+                std::remove_if(d.result.files.begin() + static_cast<std::ptrdiff_t>(first), d.result.files.end(),
+                               [&](const LogFile& file) { return file.path.parent_path() != threads; });
+            d.result.files.erase(stray, d.result.files.end());
+        }
+        d.searched(root, before);
+    }
+}
+
 SourceDiscoverFn discover_function(Source source) {
     switch (source) {
         case Source::Claude:
@@ -1152,6 +1184,8 @@ SourceDiscoverFn discover_function(Source source) {
             return discover_qwen_logs;
         case Source::Kimi:
             return discover_kimi_logs;
+        case Source::Amp:
+            return discover_amp_logs;
     }
     return nullptr;
 }
