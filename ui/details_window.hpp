@@ -7,10 +7,13 @@
 #include "dialog_paint.hpp"
 #include "pixel_text.hpp"
 #include "burndot/analysis.hpp"
+#include "burndot/scan.hpp"
 #include "burndot/settings.hpp"
 
+#include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace ui {
 class DetailsWindow {
@@ -28,17 +31,20 @@ public:
 
     HWND hwnd{};
     // Opens the window, or brings the open one forward. `anchor`: the ball and the open card, in screen
-    // pixels. `settings` and `analysis` are the app's own, read on every rebuild.
+    // pixels. `settings`, `analysis` and `scan` (for the weekly limits) are the app's own, read on every rebuild.
     void show(HWND owner, RECT anchor, HMONITOR monitor, const DialogStyle&, const burndot::Settings& settings,
-              const burndot::Analysis& analysis, Host);
+              const burndot::Analysis& analysis, const burndot::ScanStats& scan, Host);
     // Shows the app's data again after a scan or a settings change. Nothing when closed.
     void refresh();
     static LRESULT CALLBACK proc(HWND, UINT, WPARAM, LPARAM);
 
     // For burndot_card_shots: builds the window's content without a window, with the range `window_index`
     // (into kAnalysisWindowDays) and cost or tokens, and `hover_day` (an index into the range's days, or -1)
-    // under the mouse. Then paint() draws it.
-    void preview(const burndot::Settings&, const burndot::Analysis&, int window_index, bool tokens, int hover_day);
+    // under the mouse, at the instant `now_ms` (for the weekly limits), scrolled as `scroll` says. Then paint()
+    // draws it.
+    enum class PreviewScroll { Top, Models, End };
+    void preview(const burndot::Settings&, const burndot::Analysis&, const burndot::ScanStats&, std::int64_t now_ms,
+                 int window_index, bool tokens, int hover_day, PreviewScroll scroll = PreviewScroll::Top);
     void paint(ID2D1RenderTarget&, const Fonts&, PixelText* pixel_text);
 
 private:
@@ -46,9 +52,11 @@ private:
     DialogStyle style{};
     const burndot::Settings* settings{};
     const burndot::Analysis* analysis{};
-    int range = 1;        // index into kAnalysisWindowDays; 30 days at first
-    bool tokens = false;  // the numbers and the chart show tokens instead of cost
-    int hover_day = -1;   // the chart's day under the mouse, from the range's first day; -1 for none
+    const burndot::ScanStats* scan{};
+    std::int64_t now_ms = 0;  // when the page was built; the weekly limits are told against it
+    int range = 1;            // index into kAnalysisWindowDays; 30 days at first
+    bool tokens = false;      // the numbers and the chart show tokens instead of cost
+    int hover_day = -1;       // the chart's day under the mouse, from the range's first day; -1 for none
     kit::Page page;
     PixelText pixel_text;
     std::optional<POINT> moved_to;  // where the person last moved the window, this run
@@ -57,10 +65,23 @@ private:
         int total_y = 0;
         burndot::DipRect chart;
         int legend_y = 0;
+        // Small shapes beside the text of the sections below the chart: source dots and share bars.
+        struct Mark {
+            burndot::DipRect rect;
+            Role role = Role::Accent;
+        };
+        std::vector<Mark> marks;
     } layout;
 
     std::wstring label(const char* key) const;
     void build();
+    struct TableRow;
+    void build_table(int& y, int header_id, const char* title, const char* first_column,
+                     const std::vector<TableRow>& rows);
+    void build_models(int& y);
+    void build_projects(int& y);
+    void build_cost(int& y);
+    void build_limits(int& y);
     void handle(const kit::Event&);
     void repaint(bool focus_changed = false, int changed_id = 0);
     void key(WPARAM vk);

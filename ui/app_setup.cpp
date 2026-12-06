@@ -196,7 +196,7 @@ void open_details() {
     RECT card{};
     if (g.panel_open && g.panel && GetWindowRect(g.panel, &card)) UnionRect(&anchor, &anchor, &card);
     // Closing it wakes the ball as closing Settings does.
-    g.details_ui.show(g.ball, anchor, monitor_for_ball(), dialog_style(), g.settings_data, g.analysis,
+    g.details_ui.show(g.ball, anchor, monitor_for_ball(), dialog_style(), g.settings_data, g.analysis, g.stats,
                       {details_fonts, settings_closed});
 }
 

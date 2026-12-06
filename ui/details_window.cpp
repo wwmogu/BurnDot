@@ -48,7 +48,8 @@ void DetailsWindow::handle(const kit::Event& event) {
 }
 
 void DetailsWindow::show(HWND owner, RECT anchor, HMONITOR monitor, const DialogStyle& dialog,
-                         const burndot::Settings& data, const burndot::Analysis& usage, Host callbacks) {
+                         const burndot::Settings& data, const burndot::Analysis& usage, const burndot::ScanStats& stats,
+                         Host callbacks) {
     if (hwnd) {
         if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
         SetForegroundWindow(hwnd);
@@ -58,6 +59,7 @@ void DetailsWindow::show(HWND owner, RECT anchor, HMONITOR monitor, const Dialog
     style = dialog;
     settings = &data;
     analysis = &usage;
+    scan = &stats;
     hover_day = -1;
     page = {};
     // Owned by the ball, like Settings: above the ball, and above other windows only while the ball is.
