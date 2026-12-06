@@ -28,6 +28,9 @@ BurnDot 读取各类编程 Agent 已经写在你本机上的使用日志，显�
 | Pi | `PI_CODING_AGENT_SESSION_DIR`、`PI_CODING_AGENT_DIR/sessions`、`PI_AGENT_DIR/sessions`，否则 `~/.pi/agent/sessions` |
 | DeepSeek Harness | `DSH_HOME`，否则 `~/.dsh`（`sessions/`） |
 | Google Antigravity（App、IDE、`agy` 命令行） | `ANTIGRAVITY_DATA_DIR`（可用逗号分隔多个），否则 `~/.gemini` 下的 `antigravity`、`antigravity-cli`、`antigravity-ide`、`antigravity-insiders`、`antigravity-backup`（只读 `brain/*/.system_generated/logs/transcript_full.jsonl`） |
+| Gemini CLI（默认关闭） | `GEMINI_DATA_DIR`（可用逗号分隔多个），否则 `~/.gemini/tmp`（只读 `*/chats/**/*.json` 和 `*.jsonl`） |
+
+标着“默认关闭”的来源，窗口程序只有在你于“设置 → 来源”里打开后才读取；`burndot-cli` 会读取所有来源，除非你用对应的目录参数指定只读其中几个。
 
 Windows 上 `~` 指 `USERPROFILE`，Linux 上指 `HOME`。费用是估算值，可能与账单不同。没有已知价格的模型会按名字标出，不会当作免费。
 
@@ -135,6 +138,7 @@ cmake --build build
 - Codex 日志按流式逐行读取，任意大小的日志都会计入，且不会整份读进内存。单行超过 64 MB 时跳过该行并给出警告。其他来源仍会跳过大于 512 MB 的日志。
 - Windows：BurnDot 只从 System32 加载 DLL，放在程序旁边的同名 DLL 不会被加载。这样一来，在 BurnDot 进程里运行的第三方输入法（例如搜狗、QQ、微信、百度输入法）可能找不到自己的辅助 DLL，在设置窗口里可能无法用它打字。微软拼音已验证可用。这是已知问题，如果你遇到了，请反馈。
 - DeepSeek 价格按 2026-12-01 的官方页面；`deepseek-chat`、`deepseek-reasoner` 没有价格，按 $0 并标记。中国节假日表含 2026 年和 2027 年。
+- Gemini CLI：只读每个项目 `chats/` 文件夹里的对话文件，从不读 `logs.json`（你输入的提示词），也不读 `~/.gemini` 里的设置和登录文件。提示令牌数包含缓存部分，会拆成缓存读取；思考令牌算作输出。回退（rewind）掉的回复仍计入，因为令牌已经花掉了。从旧版 `.json` 文件恢复的对话只计一次。
 - Antigravity：只读纯文本对话记录，不读会话数据库，也不读旧版本加密的 `.pb` 文件。记录里没有缓存写入数，输出令牌已包含思考令牌（两者都按输出价计费，所以费用不受影响）。带思考档位的模型名（如 `gemini-3.8-flash-high`、`claude-opus-5-5-medium`）按基础模型定价。旧版 `agy` 写的记录不带令牌数，这些步骤不计入。Antigravity 多为订阅制，所以费用是同样的令牌按 Gemini API 价格计算的数。
 - 未验证：读屏软件、各种 DPI 缩放、多显示器混合 DPI、Windows 10、ARM64 等，详见英文 README。
 

@@ -10,6 +10,7 @@ Changed:
 
 Added:
 
+- Gemini CLI is a new source, off by default: turn it on in Settings → Sources. BurnDot reads only the chat files under `~/.gemini/tmp/*/chats/` (`GEMINI_DATA_DIR` or `--gemini` to choose another folder), never `logs.json` with your typed prompts or Gemini's settings and sign-in files, and prices them with the Gemini rows in the price snapshot (#249).
 - Codex weekly limit: open the Codex row in the card to see how much of the weekly limit is used and how long until it resets, read from Codex's own logs. It is as fresh as your last Codex run, so the line says how old it is, and says the limit has reset once the reset time has passed. The text output prints the same line and the JSON summary has `codexWeeklyLimit` (#230).
 - Claude weekly limit: set `burndot-cli --statusline` as Claude Code's status line and the Claude row shows how much of the weekly limit is used and when it resets; the status line shows it too. Saved in `account-limits.json` in the data folder; the JSON summary has `claudeWeeklyLimit`. Only while Claude Code runs on this computer (#233).
 - Antigravity weekly quota (off by default): Settings → Sources → "Antigravity weekly quota" runs the official `agy usage --json` every 15 minutes and on Refresh, and the Antigravity row shows the weekly percent and reset time. This includes Remote Agents that run in Google's cloud and leave no local log. agy uses its own login; BurnDot reads none of its files. The JSON summary has `antigravityWeeklyLimit` (#234).

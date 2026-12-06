@@ -11,4 +11,6 @@ discover dsh
 discover dsh files 1 not_opened 0
 discover antigravity
 discover antigravity files 1 not_opened 0
-parsing 6/6
+discover gemini
+discover gemini files 1 not_opened 0
+parsing 7/7

@@ -261,7 +261,10 @@ TEST(the_panel_layout_fits_and_does_not_overlap) {
         row.tokens = 1000 * (i + 1);
         model.rows.push_back(row);
     }
-    const int expected[] = {2, 3, 4, 10, 11, 12, 16, kRow, kRow + 1, kRow + 2, kRow + 3, kRow + 4, kRow + 5, 30};
+    // The header and period controls, one row per source, then Sources.
+    std::vector<int> expected = {2, 3, 4, 10, 11, 12, 16};
+    for (int i = 0; i < burndot::kSourceCount; ++i) expected.push_back(kRow + i);
+    expected.push_back(30);
     for (int avail = 420; avail <= 700; avail += 20) {
         for (int expanded : {-1, 0, 4}) {
             const auto layout = burndot::layout_panel(model, expanded, avail);
@@ -291,7 +294,7 @@ TEST(the_panel_layout_fits_and_does_not_overlap) {
             if (avail >= 700 && expanded < 0) {
                 CHECK(layout.compact == burndot::CompactLevel::Full);
                 CHECK(layout.show_chart);
-                CHECK_EQ(layout.focus.size(), sizeof(expected) / sizeof(expected[0]));
+                CHECK_EQ(layout.focus.size(), expected.size());
                 for (std::size_t i = 0; i < layout.focus.size(); ++i) CHECK_EQ(layout.focus[i].id, expected[i]);
             }
             if (avail < 500) CHECK(layout.compact != burndot::CompactLevel::Full);

@@ -196,12 +196,13 @@ TEST(source_roles_follow_source_order) {
 
 TEST(high_contrast_gives_every_role_a_system_colour) {
     using H = HighContrastColor;
-    // In role order: surfaces, text and lines, highlighted marks, the error colour, then the six sources,
+    // In role order: surfaces, text and lines, highlighted marks, the error colour, then the seven sources,
     // then the ball's rim, an outline like Border.
     constexpr H expected[burndot::kSkinRoleCount] = {
         H::Window,     H::Window,    H::WindowText, H::WindowText, H::WindowText, H::Highlight,
         H::WindowText, H::Highlight, H::Highlight,  H::Highlight,  H::HotLight,   H::Highlight,
-        H::Highlight,  H::Highlight, H::Highlight,  H::Highlight,  H::Highlight,  H::WindowText,
+        H::Highlight,  H::Highlight, H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,
+        H::WindowText,
     };
     for (std::size_t i = 0; i < burndot::kSkinRoleCount; ++i) {
         CHECK(burndot::high_contrast_color(role_at(i)) == expected[i]);

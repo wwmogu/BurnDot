@@ -60,6 +60,17 @@ static void write_golden_fixture(const std::filesystem::path& home) {
         R"({"step_index":1,"source":"MODEL","created_at":"2026-12-01T10:00:02Z",)"
         R"("model":"gemini-3.8-flash-high","input_tokens":400,"cache_read_tokens":1600,"output_tokens":50})"
         "\n");
+
+    // Gemini CLI starts off in the window, but the CLI reads every source. The reply is saved again once its
+    // counts arrive; the second copy wins.
+    test::write_file(home / ".gemini/tmp/acme/chats/session-alice.jsonl",
+                     R"({"sessionId":"alice","projectHash":"acme","startTime":"2026-12-02T09:00:00Z"})"
+                     "\n"
+                     R"({"id":"m1","timestamp":"2026-12-02T09:00:05Z","type":"gemini","model":"gemini-2.5-flash"})"
+                     "\n"
+                     R"({"id":"m1","timestamp":"2026-12-02T09:00:05Z","type":"gemini","model":"gemini-2.5-flash",)"
+                     R"("tokens":{"input":900,"output":60,"cached":600,"thoughts":20,"tool":0,"total":980}})"
+                     "\n");
 }
 
 int main(int argc, char** argv) {

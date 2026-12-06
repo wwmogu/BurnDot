@@ -21,7 +21,8 @@
       "grok": "#A49CDD",
       "pi": "#75B9D9",
       "dsh": "#D397B5",
-      "antigravity": "#A9C46C"
+      "antigravity": "#A9C46C",
+      "gemini": "#8FA8F0"
     }
   },
   "light": {
@@ -43,7 +44,8 @@
       "grok": "#6858A3",
       "pi": "#35718C",
       "dsh": "#965476",
-      "antigravity": "#56702A"
+      "antigravity": "#56702A",
+      "gemini": "#3D5BB5"
     }
   },
   "metrics": { "cardRadius": 2, "controlRadius": 0, "ballRimWidth": 2 },

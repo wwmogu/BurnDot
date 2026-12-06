@@ -56,6 +56,14 @@ Antigravity
   Searched <HOME>/.gemini/antigravity-backup/brain  (missing)  files 0
   status ok
 
+Gemini CLI
+  files 1  not opened 0  recent 1  older 0  bytes 341
+  discover <time> ms  parse <time> ms
+  rows 1  tokens 980
+  latest 2026-12-02T09:00:05.000Z
+  Searched <HOME>/.gemini/tmp  exists  files 1
+  status ok
+
 Unpriced models
   acme-unpriced
 

@@ -545,7 +545,7 @@ TEST(skin_contrast_failures_name_the_pair) {
         "inkMuted":"#D0D0D0","accent":"#FFB080","focus":"#FFFFFF","success":"#80E0A0","warning":"#F0C070",
         "error":"#FF9090","ballRim":"#B0B0B0",
         "source":{"claude":"#E0A080","codex":"#70C0A0","grok":"#B0A0E0","pi":"#80C0E0","dsh":"#E0A0C0",
-        "antigravity":"#B8D080"}})"));
+        "antigravity":"#B8D080","gemini":"#A0B8F8"}})"));
     CHECK(!result.ok());
     CHECK_EQ(result.error.field, std::string("light.ballRim"));
     CHECK_EQ(result.error.other_field, std::string("#FFFFFF"));
