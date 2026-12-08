@@ -33,6 +33,12 @@ ctest --test-dir build --output-on-failure
 `ctest` runs the unit tests and every check named below. Other builds (Windows, sanitizers, golden
 updates, card screenshots): [CONTRIBUTING.md](CONTRIBUTING.md#build-and-test).
 
+**As a subproject.** Another CMake project may add this directory (`add_subdirectory`, or FetchContent at a
+tag) and link `burndot_core`, `burndot_platform` and, with `BURNDOT_WITH_NET=ON`, `burndot_net`. The tests are
+off there (`BURNDOT_BUILD_TESTS`). So name BurnDot's own files with `CMAKE_CURRENT_SOURCE_DIR`, never
+`CMAKE_SOURCE_DIR`, which is the parent's. The C++ headers are not a stable interface before 1.0: they may
+change in any release, and a user pins a tag. The stable interface is the JSON output (promise 6).
+
 ## Product promises
 
 A change that breaks one is rejected. A check only reports after the fact.

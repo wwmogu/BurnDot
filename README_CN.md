@@ -151,6 +151,8 @@ cmake --build build
 ./build/burndot_tests
 ```
 
+**在别的 CMake 项目里使用：**用 `add_subdirectory` 或 FetchContent（固定在某个 tag）加入本目录，链接 `burndot_core` 和 `burndot_platform`（`BURNDOT_WITH_NET=ON` 时还有 `burndot_net`）。这时不会构建 BurnDot 的测试，除非设置 `BURNDOT_BUILD_TESTS=ON`。1.0 之前 C++ 头文件可能在任何版本中变化；稳定的接口是 JSON 输出。
+
 单元测试只用合成日志。Windows 上用 `ctest --test-dir build -C Release` 运行。`burndot_tests` 不链接价格客户端；`burndot_net_tests` 会链接。通过 shell 调用命令行程序的那部分测试（`tests/test_cli.cpp`）只在 Linux 上、并且只在构建了命令行程序时才构建。
 
 ## 已知限制

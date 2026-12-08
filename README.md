@@ -183,6 +183,8 @@ cmake --build build
 ./build/burndot_tests
 ```
 
+**Inside another CMake project:** add this directory with `add_subdirectory` or FetchContent at a tag and link `burndot_core` and `burndot_platform` (`burndot_net` too with `BURNDOT_WITH_NET=ON`). BurnDot's tests are then not built unless you set `BURNDOT_BUILD_TESTS=ON`. The C++ headers can change in any release before 1.0; the JSON output is the stable interface.
+
 The unit tests use synthetic logs only. On Windows run them with `ctest --test-dir build -C Release`. `burndot_tests` does not link the price client; `burndot_net_tests` does. The tests that drive the command-line program through a shell (`tests/test_cli.cpp`) are built on Linux only, and only together with the CLI.
 
 ## What is and is not verified

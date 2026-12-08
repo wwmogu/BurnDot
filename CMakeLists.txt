@@ -30,7 +30,7 @@ endif()
 
 # Vendored zstd, trimmed to common/, compress/ and decompress/. The programs only decompress
 # (.jsonl.zst Codex logs); the compressor is built for the tests alone.
-set(ZSTD_LIB ${CMAKE_SOURCE_DIR}/third_party/zstd/lib)
+set(ZSTD_LIB ${CMAKE_CURRENT_SOURCE_DIR}/third_party/zstd/lib)
 set(ZSTD_DEFINITIONS ZSTD_LEGACY_SUPPORT=0 ZSTD_DISABLE_ASM=1 XXH_NAMESPACE=ZSTD_)
 add_library(burndot_zstd STATIC
   ${ZSTD_LIB}/common/debug.c
@@ -73,7 +73,7 @@ endif()
 # Vendored SQLite amalgamation, used only to read other programs' databases read-only
 # (src/sqlite_read.cpp). No extensions, temp tables in memory, no shared cache.
 add_library(burndot_sqlite STATIC third_party/sqlite/sqlite3.c)
-target_include_directories(burndot_sqlite PUBLIC ${CMAKE_SOURCE_DIR}/third_party/sqlite)
+target_include_directories(burndot_sqlite PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/sqlite)
 target_compile_definitions(burndot_sqlite PRIVATE
   SQLITE_THREADSAFE=1 SQLITE_OMIT_LOAD_EXTENSION SQLITE_OMIT_SHARED_CACHE SQLITE_OMIT_DEPRECATED
   SQLITE_DQS=0 SQLITE_DEFAULT_MEMSTATUS=0 SQLITE_TEMP_STORE=3)
@@ -90,18 +90,18 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(EMBEDDED_PRICES_INC ${CMAKE_CURRENT_BINARY_DIR}/embedded_prices.inc)
 add_custom_command(
   OUTPUT ${EMBEDDED_PRICES_INC}
-  COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/embed_prices.py
-          ${CMAKE_SOURCE_DIR}/data/model_prices.json ${EMBEDDED_PRICES_INC}
-  DEPENDS ${CMAKE_SOURCE_DIR}/data/model_prices.json ${CMAKE_SOURCE_DIR}/scripts/embed_prices.py
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/embed_prices.py
+          ${CMAKE_CURRENT_SOURCE_DIR}/data/model_prices.json ${EMBEDDED_PRICES_INC}
+  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/data/model_prices.json ${CMAKE_CURRENT_SOURCE_DIR}/scripts/embed_prices.py
   VERBATIM
 )
 
 set(EMBEDDED_TZ_INC ${CMAKE_CURRENT_BINARY_DIR}/embedded_tz.inc)
 add_custom_command(
   OUTPUT ${EMBEDDED_TZ_INC}
-  COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/embed_blob.py
-          ${CMAKE_SOURCE_DIR}/data/tzdata.bin ${EMBEDDED_TZ_INC} kEmbeddedTz
-  DEPENDS ${CMAKE_SOURCE_DIR}/data/tzdata.bin ${CMAKE_SOURCE_DIR}/scripts/embed_blob.py
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/embed_blob.py
+          ${CMAKE_CURRENT_SOURCE_DIR}/data/tzdata.bin ${EMBEDDED_TZ_INC} kEmbeddedTz
+  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/data/tzdata.bin ${CMAKE_CURRENT_SOURCE_DIR}/scripts/embed_blob.py
   VERBATIM
 )
 
@@ -263,7 +263,7 @@ if(BURNDOT_WITH_NET AND WIN32)
   string(REPLACE "." "," BURNDOT_VERSION_CSV "${PROJECT_VERSION}")
   # The copyright line in the file properties comes from LICENSE, so the owner is named in one place.
   file(STRINGS LICENSE BURNDOT_COPYRIGHT REGEX "^Copyright \\(c\\)" LIMIT_COUNT 1)
-  set(BURNDOT_ICON "${CMAKE_SOURCE_DIR}/ui/burndot.ico")
+  set(BURNDOT_ICON "${CMAKE_CURRENT_SOURCE_DIR}/ui/burndot.ico")
   configure_file(ui/app.rc.in ${CMAKE_CURRENT_BINARY_DIR}/burndot.rc @ONLY)
   configure_file(ui/version.rc.in ${CMAKE_CURRENT_BINARY_DIR}/burndot_version.rc @ONLY)
   add_executable(burndot WIN32
@@ -318,6 +318,17 @@ endif()
 # burndot_net. tests/test_price_update.cpp is the only test target that does.
 # tests/test_cli.cpp runs the command-line program through a POSIX shell, so it
 # is left out on Windows and when the programs are not built.
+#
+# Another project that adds this directory (add_subdirectory or FetchContent) wants the libraries
+# only, so the tests are on by default only when BurnDot is the top-level project.
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  option(BURNDOT_BUILD_TESTS "Build the tests and register them with CTest" ON)
+else()
+  option(BURNDOT_BUILD_TESTS "Build the tests and register them with CTest" OFF)
+endif()
+if(NOT BURNDOT_BUILD_TESTS)
+  return()
+endif()
 enable_testing()
 set(TEST_SOURCES
   tests/test_main.cpp
@@ -377,7 +388,7 @@ endif()
 add_executable(burndot_tests ${TEST_SOURCES})
 target_link_libraries(burndot_tests PRIVATE burndot_platform burndot_zstd_compress burndot_sqlite)
 target_include_directories(burndot_tests PRIVATE ${CMAKE_CURRENT_BINARY_DIR} tests)
-target_compile_definitions(burndot_tests PRIVATE BURNDOT_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_compile_definitions(burndot_tests PRIVATE BURNDOT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 if(MSVC)
   target_compile_options(burndot_tests PRIVATE /W4)
   target_compile_definitions(burndot_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -411,19 +422,19 @@ if(BURNDOT_WITH_NET)
   else()
     target_compile_options(burndot_golden_cli PRIVATE -Wall -Wextra -Wpedantic)
   endif()
-  add_test(NAME cli_golden COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/check_cli_golden.py
+  add_test(NAME cli_golden COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_cli_golden.py
            $<TARGET_FILE:burndot_golden_cli>)
 endif()
 # The privacy gate (network isolation and personal data) also runs with the tests.
-add_test(NAME privacy COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_privacy.py)
-add_test(NAME privacy_account_names COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_personal_data.py)
-add_test(NAME privacy_commit_emails COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_commit_emails.py)
-add_test(NAME layers COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_layers.py)
-add_test(NAME check_scripts COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_check_scripts.py)
-add_test(NAME repo_consistency COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_repo.py)
-add_test(NAME repo_consistency_examples COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_check_repo.py)
-add_test(NAME ui_colours COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/check_colors.py)
-add_test(NAME ui_colours_examples COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_check_colors.py)
+add_test(NAME privacy COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_privacy.py)
+add_test(NAME privacy_account_names COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_personal_data.py)
+add_test(NAME privacy_commit_emails COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_commit_emails.py)
+add_test(NAME layers COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_layers.py)
+add_test(NAME check_scripts COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_check_scripts.py)
+add_test(NAME repo_consistency COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_repo.py)
+add_test(NAME repo_consistency_examples COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_check_repo.py)
+add_test(NAME ui_colours COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_colors.py)
+add_test(NAME ui_colours_examples COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_check_colors.py)
 
 # Windows only: renders the card and the ball off-screen to PNG files from fixed synthetic inputs,
 # through the same painters as burndot.exe. The pictures are review material for ui/ changes; the
@@ -436,7 +447,7 @@ if(WIN32)
     d2d1 dwrite windowscodecs ole32 oleaut32 uuid gdi32 user32)
   target_compile_definitions(burndot_card_shots PRIVATE
     NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE _WIN32_WINNT=0x0A00
-    BURNDOT_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+    BURNDOT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   if(MSVC)
     target_compile_options(burndot_card_shots PRIVATE /W4)
   else()
