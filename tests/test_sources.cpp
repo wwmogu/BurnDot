@@ -813,6 +813,31 @@ TEST(antigravity_prices_a_thinking_level_at_its_base_gemini_model) {
     CHECK(table.cost_for(record, "standard").found);
     record.model = "gemini-9-imaginary-high";
     CHECK(!table.cost_for(record, "standard").found);
+    record.model = "gemini-9-imaginary-tiered-high";
+    CHECK(!table.cost_for(record, "standard").found);
+}
+
+TEST(antigravity_prices_a_tiered_subagent_model_at_its_base_gemini_model) {
+    const auto table = prices();
+    burndot::UsageRecord record;
+    record.source = burndot::Source::Antigravity;
+    record.input_tokens = 1'000'000;
+    record.cache_read_tokens = 1'000'000;
+    record.output_tokens = 1'000'000;
+    record.model = "gemini-4-hydrogen";
+    const auto base = table.cost_for(record, "standard");
+    CHECK(base.found);
+    // Subagent aliases: flash -> "-tiered-high", pro -> "-tiered-xhigh"; older builds wrote "gemini-3.8-flash-tiered".
+    for (const char* name : {"gemini-4-hydrogen-tiered-high", "gemini-4-hydrogen-tiered-xhigh"}) {
+        record.model = name;
+        const auto quote = table.cost_for(record, "standard");
+        CHECK(quote.found);
+        CHECK_NEAR(quote.usd, base.usd, 1e-9);
+    }
+    record.model = "gemini-3.8-flash-tiered";
+    const auto flash = table.cost_for(record, "standard");
+    CHECK(flash.found);
+    CHECK_NEAR(flash.usd, 0.75 + 0.075 + 3.75, 1e-9);
 }
 
 TEST(antigravity_prices_claude_models_without_their_thinking_level) {

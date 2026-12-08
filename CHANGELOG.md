@@ -11,6 +11,7 @@ Changed:
 Fixed:
 
 - Windows: turning off "Codex live weekly limit", "Claude live weekly limit" or "Antigravity weekly quota" in Settings → Sources now hides that source's weekly limit in the card and in Details at once, including a limit read from Codex's logs, the Claude status line or an earlier check. Turning it on shows it again. The command line is unchanged (#344).
+- Antigravity subagents (such as the browser subagent) now have a cost. Antigravity logs their model as `gemini-4-hydrogen-tiered-high` or `-tiered-xhigh` (older builds: `gemini-3.8-flash-tiered`), which is Gemini 4 Hydrogen (or Gemini 3.8 Flash) and is now priced as that model instead of showing "no price" (#346).
 
 ## 0.8.0 - 2026-12-08
 
