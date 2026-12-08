@@ -4,6 +4,10 @@ All notable changes are listed here, newest first. Costs are estimates.
 
 ## Unreleased
 
+Changed:
+
+- Chinese text: "token" is no longer translated as 令牌 ("access token"). The app and README_CN now write token, the word Chinese model vendors use in their consoles and docs (#345).
+
 Fixed:
 
 - Windows: turning off "Codex live weekly limit", "Claude live weekly limit" or "Antigravity weekly quota" in Settings → Sources now hides that source's weekly limit in the card and in Details at once, including a limit read from Codex's logs, the Claude status line or an earlier check. Turning it on shows it again. The command line is unchanged (#344).
