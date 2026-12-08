@@ -13,6 +13,7 @@ Changed:
 Added:
 
 - GLM (ZCode), Qwen (Qwen Code) and Kimi models now have a cost: list prices from Z.ai, Alibaba Cloud Model Studio (international) and Moonshot. Qwen models whose price grows with the prompt, such as `qwen3-coder-plus`, are priced per request at the band the prompt falls in. Plan aliases with no list price, such as `kimi-for-coding` and `coder-model`, are still flagged as unpriced (#301).
+- Another CMake project can add BurnDot with `add_subdirectory` or FetchContent and link the `burndot_core` and `burndot_platform` libraries (and `burndot_net`). It failed at configure time before. BurnDot's tests are left out there unless the project sets `BURNDOT_BUILD_TESTS=ON`. The C++ headers may still change in any release before 1.0, so pin a tag; the JSON output remains the stable interface (#340).
 - Mistral Vibe sessions now have a cost: Mistral models (Mistral Medium and Large, Devstral, Codestral and others) use Mistral's list prices, and Vibe 2's `devstral-2` and `devstral-small` aliases are priced as Devstral 2 and Devstral Small (#321).
 
 Fixed:
