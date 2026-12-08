@@ -5,7 +5,7 @@
 namespace burndot {
 
 inline constexpr int kSchemaVersion = 1;
-inline constexpr const char* kVersion = "0.7.0";
+inline constexpr const char* kVersion = "0.8.0";
 // Opened in the browser only after the user reviews a report. The program does not post it.
 // No GitHub repository was named for this project, so this is the single place to change.
 inline constexpr const char* kReportIssueUrl = "https://github.com/wwmogu/BurnDot/issues/new";

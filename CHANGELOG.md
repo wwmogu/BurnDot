@@ -2,7 +2,14 @@
 
 All notable changes are listed here, newest first. Costs are estimates.
 
-## Unreleased
+## 0.8.0 - 2026-12-08
+
+BurnDot can now be added to another CMake project as a library, GLM, Qwen, Kimi and Mistral models have a cost, and a batch of fixes for Details, file saving and three sources.
+
+Changes that may surprise you after 0.7.0 (allowed in a `0.y` minor release, see CONTRIBUTING.md):
+
+- Windows: most sources have new default colours (Claude Code keeps its colour; skin files keep theirs).
+- Zed, Forge and Goose usage found from now on is dated by the scan that first sees it, so new usage no longer jumps to a thread's last update.
 
 Changed:
 
