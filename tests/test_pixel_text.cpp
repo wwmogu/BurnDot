@@ -342,24 +342,24 @@ TEST(pixel_line_layout_sets_glyphs_a_cell_apart_and_measures_chinese_runs) {
         runs.emplace_back(run);
         return 12 * static_cast<int>(run.size());
     };
-    // "1" (5 cells), "令牌" (24 px at 1x), " ", "x" (5 cells).
-    const auto line = burndot::layout_pixel_line(U"1令牌 x", style, advance);
+    // "1" (5 cells), "费用" (24 px at 1x), " ", "x" (5 cells).
+    const auto line = burndot::layout_pixel_line(U"1费用 x", style, advance);
     CHECK(line.ok);
     CHECK_EQ(line.pieces.size(), 4u);
     CHECK_EQ(runs.size(), 1u);
-    CHECK(runs[0] == U"令牌");
+    CHECK(runs[0] == U"费用");
     CHECK_EQ(line.pieces[0].x, 0);
     CHECK_EQ(line.pieces[0].width, 10);
     CHECK_EQ(line.pieces[1].x, 12);  // a cell after the glyph
     CHECK_EQ(line.pieces[1].width, 48);
-    CHECK(line.pieces[1].cjk == U"令牌");
+    CHECK(line.pieces[1].cjk == U"费用");
     CHECK_EQ(line.pieces[2].x, 60);  // the run's advance includes its own spacing
     CHECK_EQ(line.pieces[3].x, 60 + 6 + 2);
     CHECK_EQ(line.width, 60 + 6 + 2 + 10);
     // Nothing is dropped: every character is in a piece, in order.
     std::u32string again;
     for (const auto& piece : line.pieces) again += piece.glyph ? std::u32string(1, piece.glyph->ch) : piece.cjk;
-    CHECK(again == U"1令牌 x");
+    CHECK(again == U"1费用 x");
     // The empty string is an empty line.
     const auto empty = burndot::layout_pixel_line(U"", style, advance);
     CHECK(empty.ok);
