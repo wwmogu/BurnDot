@@ -173,6 +173,8 @@ add_custom_target(embed_tz DEPENDS ${EMBEDDED_TZ_INC})
 set_source_files_properties(src/pricing.cpp PROPERTIES OBJECT_DEPENDS ${EMBEDDED_PRICES_INC})
 set_source_files_properties(src/time.cpp PROPERTIES OBJECT_DEPENDS ${EMBEDDED_TZ_INC})
 target_link_libraries(burndot_core PUBLIC burndot_zstd)
+# The public headers need C++20 (std::span), also in a parent project that set no standard.
+target_compile_features(burndot_core PUBLIC cxx_std_20)
 if(MSVC)
   target_compile_options(burndot_core PRIVATE /W4)
 else()
