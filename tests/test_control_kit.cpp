@@ -233,4 +233,22 @@ TEST(only_report_settings_rescan) {
         CHECK(burndot::settings_need_rescan(base, changed));
     }
 }
+
+// A weekly limit shows only while its live switch is on, whatever wrote it (#344).
+TEST(weekly_limit_follows_its_switch) {
+    using burndot::Source;
+    burndot::Settings settings;
+    CHECK(!burndot::weekly_limit_shown(settings, Source::Codex));
+    CHECK(!burndot::weekly_limit_shown(settings, Source::Claude));
+    CHECK(!burndot::weekly_limit_shown(settings, Source::Antigravity));
+    settings.codex_quota = true;
+    CHECK(burndot::weekly_limit_shown(settings, Source::Codex));
+    CHECK(!burndot::weekly_limit_shown(settings, Source::Claude));
+    settings.claude_quota = true;
+    settings.antigravity_quota = true;
+    CHECK(burndot::weekly_limit_shown(settings, Source::Claude));
+    CHECK(burndot::weekly_limit_shown(settings, Source::Antigravity));
+    // The switches do not start a scan; the window hides or shows the line at once.
+    CHECK(!burndot::settings_need_rescan(burndot::Settings{}, settings));
+}
 }  // namespace

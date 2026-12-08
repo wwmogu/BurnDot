@@ -356,8 +356,13 @@ void DetailsWindow::build_cost(int& y) {
 
 void DetailsWindow::build_limits(int& y) {
     if (!scan) return;
+    // Only the limits whose switch is on in Settings (#344).
+    const auto shown = [&](const burndot::SourceSpec& spec) {
+        return scan->weekly_limits[burndot::source_index(spec.id)].has_value() &&
+               burndot::weekly_limit_shown(*settings, spec.id);
+    };
     bool any = false;
-    for (const auto& limit : scan->weekly_limits) any = any || limit.has_value();
+    for (const auto& spec : burndot::source_registry()) any = any || shown(spec);
     if (!any) return;
     const std::string& language = settings->language;
     auto header = section_header(kLimitsHeader, y, label("detailsLimits"));
@@ -365,8 +370,8 @@ void DetailsWindow::build_limits(int& y) {
     y += 36;
     constexpr int kTextLeft = kLeft + 164;
     for (const auto& spec : burndot::source_registry()) {
+        if (!shown(spec)) continue;
         const auto& limit = scan->weekly_limits[burndot::source_index(spec.id)];
-        if (!limit) continue;
         const std::wstring name = label(spec.label_key);
         const std::wstring status = widen(burndot::weekly_limit_text(*limit, now_ms, language));
         page.captions.push_back({{kLeft, y, kTextLeft - kLeft - 8, kTableRow}, name});
