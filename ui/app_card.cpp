@@ -41,6 +41,10 @@ burndot::PanelModelInput make_model_input(burndot::PanelPeriod view) {
     input.week = g.summary.week;
     input.pace = g.summary.pace;
     input.scan = g.stats;
+    for (const auto& spec : burndot::source_registry()) {
+        if (!burndot::weekly_limit_shown(g.settings_data, spec.id))
+            input.scan.weekly_limits[burndot::source_index(spec.id)].reset();
+    }
     input.warnings = g.warnings;
     input.face = burndot::ball_face_from_name(g.settings_data.ball_face);
     input.source_mask = g.settings_data.ball_sources;
