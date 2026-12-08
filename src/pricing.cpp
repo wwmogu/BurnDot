@@ -136,7 +136,7 @@ std::string price_identity(const UsageRecord& record) {
 
 // strip_levels: the name may end in a thinking level, as Antigravity and Devin write it ("gemini-3.8-flash-high",
 // "claude-opus-5-5-medium"). The level does not change the per-token price, so the name without it is
-// tried too. Gemini names are always tried that way.
+// tried too, and so is the name without Antigravity's subagent "-tiered" mark. Gemini names are always tried that way.
 std::vector<std::string> candidates_for(const std::string& model, bool strip_levels) {
     std::vector<std::string> names;
     auto add = [&](std::string value) {
@@ -154,6 +154,9 @@ std::vector<std::string> candidates_for(const std::string& model, bool strip_lev
         const std::string base = names[i];
         if (base.size() > 6 && base.compare(base.size() - 6, 6, "-build") == 0) add(base.substr(0, base.size() - 6));
         if (!strip_levels && base.rfind("gemini-", 0) != 0) continue;
+        // Antigravity runs its subagents on "tiered" aliases ("gemini-4-hydrogen-tiered-high" is shown as
+        // "Gemini 4 Hydrogen (High)"); the tier is not part of the priced model name.
+        if (base.size() > 7 && base.compare(base.size() - 7, 7, "-tiered") == 0) add(base.substr(0, base.size() - 7));
         for (const char* level :
              {"-extra-low", "-minimal", "-medium", "-xhigh", "-high", "-low", "-max", "-thinking"}) {
             const std::size_t n = std::char_traits<char>::length(level);
