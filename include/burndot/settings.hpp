@@ -85,6 +85,22 @@ inline bool settings_need_rescan(const Settings& before, const Settings& after) 
            before.language != after.language || before.exclude_cn_holidays != after.exclude_cn_holidays;
 }
 
+// Whether the window shows `source`'s weekly limit. Claude, Codex and Antigravity show theirs only while their
+// live weekly-limit switch is on, whatever wrote the value (logs, the status line or an earlier live check),
+// because the user reads the switch as "show it or not" (#344). Other sources have no switch.
+inline bool weekly_limit_shown(const Settings& settings, Source source) {
+    switch (source) {
+        case Source::Claude:
+            return settings.claude_quota;
+        case Source::Codex:
+            return settings.codex_quota;
+        case Source::Antigravity:
+            return settings.antigravity_quota;
+        default:
+            return true;
+    }
+}
+
 // Missing file yields defaults and writes nothing.
 // default_language is used when settings.json is missing or has no valid language.
 Settings load_settings(const std::filesystem::path& data_dir, std::string_view default_language = "en");
