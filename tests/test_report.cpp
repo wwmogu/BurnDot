@@ -163,6 +163,18 @@ TEST(mistral_models_and_vibe_aliases_use_mistral_list_prices) {
     CHECK(!table.cost_for(record(burndot::Source::MistralVibe, "local", day, 1, 1), "standard").found);
 }
 
+TEST(gpt_6_3_astra_uses_openais_list_price) {
+    auto table = prices();
+    const auto day = stamp("2026-12-12T00:00:00Z");
+    // $8 input, $40 output, $0.40 cache read per million tokens, as GPT-6.2 Astra.
+    auto astra = record(burndot::Source::Codex, "gpt-6.3-astra", day, 100000, 10000);
+    CHECK_NEAR(table.cost_for(astra, "standard").usd, 0.8 + 0.4, 1e-9);
+    astra.input_tokens = 0;
+    astra.output_tokens = 0;
+    astra.cache_read_tokens = 100000;
+    CHECK_NEAR(table.cost_for(astra, "standard").usd, 0.04, 1e-9);
+}
+
 TEST(a_tiered_price_needs_ordered_bands) {
     burndot::PriceTable table;
     std::string error;
