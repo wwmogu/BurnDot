@@ -4,6 +4,10 @@ All notable changes are listed here, newest first. Costs are estimates.
 
 ## Unreleased
 
+## 0.8.1 - 2026-12-12
+
+GPT-6.3 Astra and Antigravity subagents now have a cost, the weekly-limit switches hide the limit at once, and Chinese text writes token.
+
 Changed:
 
 - Chinese text: "token" is no longer translated as 令牌 ("access token"). The app and README_CN now write token, the word Chinese model vendors use in their consoles and docs (#345).
