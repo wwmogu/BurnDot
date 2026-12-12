@@ -1,8 +1,8 @@
 {
   "_burndot": {
-    "entries": 459,
+    "entries": 460,
     "license": "MIT (Berri AI / LiteLLM), subset plus bare model-id aliases and vendor list prices",
-    "retrieved": "2026-12-01 (gemini rows 2026-12-03); zai/, moonshot/, dashscope/ rows 2026-12-06; mistral/ rows 2026-12-06",
+    "retrieved": "2026-12-01 (gemini rows 2026-12-03); zai/, moonshot/, dashscope/ rows 2026-12-06; mistral/ rows 2026-12-06; gpt-6.3-astra rows 2026-12-12",
     "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
   },
   "anthropic.claude-3-5-haiku-20241022-v1:0": {
@@ -2763,6 +2763,30 @@
     "output_cost_per_token_above_272k_tokens": 1.5e-05,
     "output_cost_per_token_above_272k_tokens_priority": 3e-05,
     "output_cost_per_token_priority": 2e-05
+  },
+  "gpt-6.3-astra": {
+    "cache_creation_input_token_cost": 1e-05,
+    "cache_creation_input_token_cost_above_12hr": 2e-05,
+    "cache_creation_input_token_cost_above_12hr_above_272k_tokens": 4e-05,
+    "cache_creation_input_token_cost_above_12hr_above_272k_tokens_priority": 8e-05,
+    "cache_creation_input_token_cost_above_12hr_priority": 4e-05,
+    "cache_creation_input_token_cost_above_272k_tokens": 2e-05,
+    "cache_creation_input_token_cost_above_272k_tokens_priority": 4e-05,
+    "cache_creation_input_token_cost_priority": 2e-05,
+    "cache_read_input_token_cost": 4e-07,
+    "cache_read_input_token_cost_above_272k_tokens": 8e-07,
+    "cache_read_input_token_cost_above_272k_tokens_priority": 1.6e-06,
+    "cache_read_input_token_cost_priority": 8e-07,
+    "input_cost_per_token": 8e-06,
+    "input_cost_per_token_above_272k_tokens": 1.6e-05,
+    "input_cost_per_token_above_272k_tokens_priority": 3.2e-05,
+    "input_cost_per_token_priority": 1.6e-05,
+    "max_input_tokens": 922000,
+    "max_output_tokens": 128000,
+    "output_cost_per_token": 4e-05,
+    "output_cost_per_token_above_272k_tokens": 6e-05,
+    "output_cost_per_token_above_272k_tokens_priority": 0.00012,
+    "output_cost_per_token_priority": 8e-05
   },
   "gpt-audio": {
     "input_cost_per_token": 2.5e-06,
