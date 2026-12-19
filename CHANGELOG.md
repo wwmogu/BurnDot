@@ -7,6 +7,7 @@ All notable changes are listed here, newest first. Costs are estimates.
 Fixed:
 
 - Antigravity chats started from Orca are now counted. Orca runs `agy` with a store of its own for each chat (`orca/agy-sessions/<chat>` in the roaming AppData folder, `~/.config` or `~/Library/Application Support`, or `~/.gemini/sessions/<chat>`), which BurnDot did not look in (#354).
+- Codex: a forked or sub-agent session is no longer counted twice when its parent had logged the same token count twice in a row. The fork's copy of the parent's history could not be lined up with the parent, so the rest of the copy was counted again and BurnDot warned "copied history could not be aligned" (#356).
 
 ## 0.8.1 - 2026-12-12
 
