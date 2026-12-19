@@ -910,6 +910,43 @@ void discover_dsh_logs(SourceDiscovery& d) {
     }
 }
 
+namespace {
+
+// Orca runs agy with a store of its own for each chat: <Orca data>/agy-sessions/<chat>/, or
+// ~/.gemini/sessions/<chat>/ when its data folder is on another drive. Its older built-in chat used
+// <Orca data>/antigravity-chat/antigravity-acp/. Each is an ordinary store with brain/ inside. Orca's
+// data folder is orca under the roaming application data folder on Windows, ~/Library/Application
+// Support/orca on macOS and ~/.config/orca elsewhere. Only stores that exist are added, so an absent Orca
+// adds nothing to the searched list.
+void add_orca_antigravity_stores(const SourceDiscovery& d, std::vector<std::filesystem::path>& roots) {
+    std::vector<std::filesystem::path> data;
+    if (!d.options.roaming.empty()) data.push_back(d.options.roaming / "orca");
+    data.push_back(d.options.home / "Library" / "Application Support" / "orca");
+    data.push_back(d.options.home / ".config" / "orca");
+    std::vector<std::filesystem::path> slot_parents{d.options.home / ".gemini" / "sessions"};
+    for (const auto& folder : data) {
+        if (!plain_directory(folder)) continue;
+        const auto chat = folder / "antigravity-chat" / "antigravity-acp";
+        if (plain_directory(chat / "brain")) roots.push_back(chat);
+        slot_parents.push_back(folder / "agy-sessions");
+    }
+    for (const auto& parent : slot_parents) {
+        if (!plain_directory(parent)) continue;
+        std::vector<std::filesystem::path> slots;
+        std::error_code error;
+        const auto options = std::filesystem::directory_options::skip_permission_denied;
+        for (std::filesystem::directory_iterator it(parent, options, error), end; it != end; it.increment(error)) {
+            tick_walk(d.tick);
+            if (error) break;
+            if (plain_directory(it->path() / "brain")) slots.push_back(it->path());
+        }
+        std::sort(slots.begin(), slots.end());
+        roots.insert(roots.end(), slots.begin(), slots.end());
+    }
+}
+
+}  // namespace
+
 void discover_antigravity_logs(SourceDiscovery& d) {
     std::vector<std::filesystem::path> roots = d.options.roots_of(Source::Antigravity);
     const std::string& env = d.options.env_of(Source::Antigravity, 0);
@@ -925,6 +962,7 @@ void discover_antigravity_logs(SourceDiscovery& d) {
              {"antigravity", "antigravity-cli", "antigravity-ide", "antigravity-insiders", "antigravity-backup"}) {
             roots.push_back(d.options.home / ".gemini" / store);
         }
+        add_orca_antigravity_stores(d, roots);
     }
     for (const auto& root : roots) {
         // A root is a store (with brain/ inside) or a brain folder itself.

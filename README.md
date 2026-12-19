@@ -25,7 +25,7 @@ Supported sources:
 | Grok Build | `GROK_HOME`, otherwise `~/.grok` (`sessions/**/updates.jsonl`) |
 | Pi | `PI_CODING_AGENT_SESSION_DIR`, `PI_CODING_AGENT_DIR/sessions`, `PI_AGENT_DIR/sessions`, otherwise `~/.pi/agent/sessions` |
 | DeepSeek Harness | `DSH_HOME`, otherwise `~/.dsh` (`sessions/`) |
-| Google Antigravity (app, IDE, `agy` CLI) | `ANTIGRAVITY_DATA_DIR` (comma-separated), otherwise `~/.gemini/antigravity`, `antigravity-cli`, `antigravity-ide`, `antigravity-insiders` and `antigravity-backup` (only `brain/*/.system_generated/logs/transcript_full.jsonl`) |
+| Google Antigravity (app, IDE, `agy` CLI) | `ANTIGRAVITY_DATA_DIR` (comma-separated), otherwise `~/.gemini/antigravity`, `antigravity-cli`, `antigravity-ide`, `antigravity-insiders` and `antigravity-backup`, plus the stores Orca runs `agy` with (`orca/agy-sessions/*` in the roaming AppData folder, `~/.config` or `~/Library/Application Support`, and `~/.gemini/sessions/*`) (only `brain/*/.system_generated/logs/transcript_full.jsonl`) |
 | Gemini CLI (off by default) | `GEMINI_DATA_DIR` (comma-separated), otherwise `~/.gemini/tmp` (only `*/chats/**/*.json` and `*.jsonl`) |
 | GitHub Copilot CLI (off by default) | `COPILOT_HOME` (comma-separated), otherwise `~/.copilot` (only `session-state/*/events.jsonl`) |
 | Hermes Agent (off by default) | `HERMES_HOME` (comma-separated), otherwise `~/.hermes` (only `state.db`, read-only) |

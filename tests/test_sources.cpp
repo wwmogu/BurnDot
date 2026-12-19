@@ -797,6 +797,45 @@ TEST(antigravity_discovery_reads_only_transcripts_and_dedups_across_stores) {
     std::filesystem::remove_all(home);
 }
 
+TEST(antigravity_discovery_finds_the_stores_orca_runs_agy_with) {
+    const auto home = scratch("antigravity-orca");
+    const auto roaming = home / "roaming";
+    // Orca gives each chat its own store under its data folder, plus the older built-in chat's store.
+    write_file(ag_transcript(roaming / "orca" / "agy-sessions" / "slot-1", "conv-o1"),
+               ag_model_step(1, "2026-12-19T01:00:05Z", "gemini-3.8-flash-high", 100, 0, 10));
+    write_file(ag_transcript(roaming / "orca" / "agy-sessions" / "slot-2", "conv-o2"),
+               ag_model_step(1, "2026-12-19T02:00:05Z", "gemini-3.8-flash-high", 200, 0, 20));
+    write_file(ag_transcript(roaming / "orca" / "antigravity-chat" / "antigravity-acp", "conv-o3"),
+               ag_model_step(1, "2026-12-19T03:00:05Z", "gemini-3.8-flash-high", 300, 0, 30));
+    // The fallback slot folder under ~/.gemini, and Orca's folder on Linux.
+    write_file(ag_transcript(home / ".gemini" / "sessions" / "slot-3", "conv-o4"),
+               ag_model_step(1, "2026-12-19T04:00:05Z", "gemini-3.8-flash-high", 400, 0, 40));
+    write_file(ag_transcript(home / ".config" / "orca" / "agy-sessions" / "slot-4", "conv-o5"),
+               ag_model_step(1, "2026-12-19T05:00:05Z", "gemini-3.8-flash-high", 500, 0, 50));
+    // A slot without brain/ is not a store, and Orca's other files are never listed.
+    write_file(roaming / "orca" / "agy-sessions" / "slot-5" / "history.jsonl", "{}");
+    write_file(roaming / "orca" / "codex-runtime-home" / "home" / "config.toml", "");
+
+    burndot::DiscoverOptions options;
+    options.home = home;
+    options.roaming = roaming;
+    for (const auto& spec : burndot::source_registry())
+        options.set_loaded(spec.id, spec.id == burndot::Source::Antigravity);
+    const auto found = burndot::discover_logs(options);
+    CHECK_EQ(found.files.size(), 5u);
+    for (const auto& file : found.files) CHECK_EQ(file.path.filename().string(), "transcript_full.jsonl");
+    int searched = 0;
+    for (const auto& dir : found.searched) searched += dir.source == burndot::Source::Antigravity ? 1 : 0;
+    CHECK_EQ(searched, 10);
+
+    // ANTIGRAVITY_DATA_DIR still replaces every default, Orca's stores included.
+    burndot::DiscoverOptions custom = options;
+    custom.env_of(burndot::Source::Antigravity, 0) =
+        burndot::path_to_utf8(roaming / "orca" / "agy-sessions" / "slot-1");
+    CHECK_EQ(burndot::discover_logs(custom).files.size(), 1u);
+    std::filesystem::remove_all(home);
+}
+
 TEST(antigravity_prices_a_thinking_level_at_its_base_gemini_model) {
     const auto table = prices();
     burndot::UsageRecord record;
