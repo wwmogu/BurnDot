@@ -829,6 +829,29 @@ TEST(codex_fork_copy_of_a_later_part_of_the_parent_is_stripped) {
     CHECK(warnings.empty());
 }
 
+TEST(codex_fork_copy_aligns_when_the_parent_repeated_a_token_count) {
+    // The parent wrote the same counts twice at different times. The copy re-stamps both with the fork time,
+    // so the parser keeps one, and the copy is a row shorter than the parent run.
+    std::vector<burndot::UsageRecord> records;
+    records.push_back(codex_row("P", "", "a", 1000, 1));
+    records.push_back(codex_row("P", "", "b", 1001, 2));
+    records.push_back(codex_row("P", "", "b", 1002, 3));
+    records.push_back(codex_row("P", "", "c", 1003, 4));
+    records.push_back(codex_row("P", "", "c", 1004, 5));
+    records.push_back(codex_row("P", "", "d", 1005, 6));
+    records.push_back(codex_row("F", "P", "a", 5000, 1));
+    records.push_back(codex_row("F", "P", "b", 5000, 2));
+    records.push_back(codex_row("F", "P", "c", 5000, 3));
+    records.push_back(codex_row("F", "P", "d", 5000, 4));
+    records.push_back(codex_row("F", "P", "e", 5001, 5));
+    std::vector<burndot::Warning> warnings;
+    auto kept = burndot::dedup_codex(std::move(records), warnings);
+    std::string seen;
+    for (const auto& row : kept) seen += row.fingerprint;
+    CHECK_EQ(seen, "abbccde");
+    CHECK(warnings.empty());
+}
+
 TEST(codex_sub_agent_without_copied_usage_is_not_flagged) {
     std::vector<burndot::UsageRecord> records;
     records.push_back(codex_row("P", "", "a", 1000, 1));

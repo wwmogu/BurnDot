@@ -255,13 +255,22 @@ std::vector<UsageRecord> dedup_codex(std::vector<UsageRecord> records, std::vect
         // The copied history is the child's first rows, re-stamped with the fork time. It matches a run of the
         // parent's rows that need not start at the parent's first row (the parent may have compacted before the
         // fork), so take the longest run of the parent that the child starts with.
+        // The parent can write the same counts twice in a row at different times. In the copy both get the fork
+        // time, so the parser keeps one of them; a parent row that repeats the one before it may be missing.
         const auto& parent_rows = parent_events->second;
         std::size_t prefix = 0;
         for (std::size_t start = 0; start < parent_rows.size() && prefix < child.size(); ++start) {
             std::size_t run = 0;
-            while (run < child.size() && start + run < parent_rows.size() &&
-                   child[run].fingerprint == parent_rows[start + run].fingerprint) {
-                ++run;
+            std::size_t at = start;
+            while (run < child.size() && at < parent_rows.size()) {
+                if (child[run].fingerprint == parent_rows[at].fingerprint) {
+                    ++run;
+                    ++at;
+                } else if (at > start && parent_rows[at].fingerprint == parent_rows[at - 1].fingerprint) {
+                    ++at;
+                } else {
+                    break;
+                }
             }
             prefix = std::max(prefix, run);
         }
