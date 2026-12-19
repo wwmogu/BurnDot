@@ -27,7 +27,7 @@ BurnDot 读取各类编程 Agent 已经写在你本机上的使用日志，显�
 | Grok Build | `GROK_HOME`，否则 `~/.grok`（`sessions/**/updates.jsonl`） |
 | Pi | `PI_CODING_AGENT_SESSION_DIR`、`PI_CODING_AGENT_DIR/sessions`、`PI_AGENT_DIR/sessions`，否则 `~/.pi/agent/sessions` |
 | DeepSeek Harness | `DSH_HOME`，否则 `~/.dsh`（`sessions/`） |
-| Google Antigravity（App、IDE、`agy` 命令行） | `ANTIGRAVITY_DATA_DIR`（可用逗号分隔多个），否则 `~/.gemini` 下的 `antigravity`、`antigravity-cli`、`antigravity-ide`、`antigravity-insiders`、`antigravity-backup`（只读 `brain/*/.system_generated/logs/transcript_full.jsonl`） |
+| Google Antigravity（App、IDE、`agy` 命令行） | `ANTIGRAVITY_DATA_DIR`（可用逗号分隔多个），否则 `~/.gemini` 下的 `antigravity`、`antigravity-cli`、`antigravity-ide`、`antigravity-insiders`、`antigravity-backup`，以及 Orca 运行 `agy` 时用的目录（漫游 AppData、`~/.config` 或 `~/Library/Application Support` 下的 `orca/agy-sessions/*`，和 `~/.gemini/sessions/*`）（只读 `brain/*/.system_generated/logs/transcript_full.jsonl`） |
 | Gemini CLI（默认关闭） | `GEMINI_DATA_DIR`（可用逗号分隔多个），否则 `~/.gemini/tmp`（只读 `*/chats/**/*.json` 和 `*.jsonl`） |
 | GitHub Copilot CLI（默认关闭） | `COPILOT_HOME`（可用逗号分隔多个），否则 `~/.copilot`（只读 `session-state/*/events.jsonl`） |
 | Hermes Agent（默认关闭） | `HERMES_HOME`（可用逗号分隔多个），否则 `~/.hermes`（只读 `state.db`，以只读方式打开） |

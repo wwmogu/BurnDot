@@ -4,6 +4,10 @@ All notable changes are listed here, newest first. Costs are estimates.
 
 ## Unreleased
 
+Fixed:
+
+- Antigravity chats started from Orca are now counted. Orca runs `agy` with a store of its own for each chat (`orca/agy-sessions/<chat>` in the roaming AppData folder, `~/.config` or `~/Library/Application Support`, or `~/.gemini/sessions/<chat>`), which BurnDot did not look in (#354).
+
 ## 0.8.1 - 2026-12-12
 
 GPT-6.3 Astra and Antigravity subagents now have a cost, the weekly-limit switches hide the limit at once, and Chinese text writes token.
