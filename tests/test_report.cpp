@@ -191,6 +191,22 @@ TEST(claude_opus_5_6_uses_anthropics_list_price) {
     CHECK_NEAR(table.cost_for(opus, "standard").usd, 5.0, 1e-9);
 }
 
+TEST(claude_sonnet_5_6_uses_anthropics_list_price) {
+    auto table = prices();
+    // $2 input, $10 output, $0.10 cache read, $2.50 five-minute cache write per million tokens, as Sonnet 5.5.
+    auto sonnet = record(burndot::Source::Claude, "claude-sonnet-5-6", stamp("2026-12-22T00:00:00Z"), 1000000, 100000);
+    auto quote = table.cost_for(sonnet, "standard");
+    CHECK(quote.found);
+    CHECK_NEAR(quote.usd, 2.0 + 1.0, 1e-9);
+    sonnet.input_tokens = 0;
+    sonnet.output_tokens = 0;
+    sonnet.cache_read_tokens = 1000000;
+    CHECK_NEAR(table.cost_for(sonnet, "standard").usd, 0.10, 1e-9);
+    sonnet.cache_read_tokens = 0;
+    sonnet.cache_creation_tokens = 1000000;
+    CHECK_NEAR(table.cost_for(sonnet, "standard").usd, 2.5, 1e-9);
+}
+
 TEST(a_tiered_price_needs_ordered_bands) {
     burndot::PriceTable table;
     std::string error;
