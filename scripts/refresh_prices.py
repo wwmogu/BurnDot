@@ -43,11 +43,13 @@ FIRST_PARTY = {
     "dashscope/": ("qwen", "qwq-"),
     "mistral/": ("mistral-", "devstral-", "codestral-", "magistral-", "ministral-", "pixtral-", "open-mistral-",
                  "open-mixtral-"),
+    # Text models only: LiteLLM lists MiniMax's speech, video and image models under the same prefix.
+    "minimax/": ("minimax-m",),
 }
 # Rows and cache-hit prices the vendors publish that LiteLLM lacks, added over its rows (USD per token).
 # Read 2026-12-06 from https://docs.z.ai/guides/overview/pricing,
 # https://www.alibabacloud.com/help/en/model-studio/model-pricing (International) and
-# https://platform.kimi.ai/docs/pricing/chat.
+# https://platform.kimi.ai/docs/pricing/chat; MiniMax 2026-12-22 from https://platform.minimax.io/docs/pricing/overview.
 OFFICIAL = {
     "zai/glm-5.4": {"input_cost_per_token": 1.4e-6, "cache_read_input_token_cost": 0.26e-6,
                     "output_cost_per_token": 4.4e-6},
@@ -78,6 +80,15 @@ OFFICIAL = {
     "dashscope/qwen3.5-flash": {"input_cost_per_token": 0.1e-6, "output_cost_per_token": 0.4e-6},
     "moonshot/kimi-k2.7-code-highspeed": {"input_cost_per_token": 1.9e-6, "cache_read_input_token_cost": 0.38e-6,
                                           "output_cost_per_token": 8.0e-6},
+    "minimax/MiniMax-M3": {"tiered_pricing": [
+        {"range": [0, 512000.0], "input_cost_per_token": 0.3e-6, "cache_read_input_token_cost": 0.06e-6,
+         "output_cost_per_token": 1.2e-6},
+        {"range": [512000.0, 1000000.0], "input_cost_per_token": 0.6e-6, "cache_read_input_token_cost": 0.12e-6,
+         "output_cost_per_token": 2.4e-6}]},
+    "minimax/MiniMax-M4": {"input_cost_per_token": 0.8e-6, "cache_read_input_token_cost": 0.05e-6,
+                           "output_cost_per_token": 3.1e-6},
+    "minimax/MiniMax-M4-Highspeed": {"input_cost_per_token": 1.6e-6, "cache_read_input_token_cost": 0.1e-6,
+                                     "output_cost_per_token": 6.2e-6},
 }
 TOKEN_KEYS = (
     "input_cost_per_token",
