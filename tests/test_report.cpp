@@ -100,6 +100,26 @@ TEST(pricing_uses_the_embedded_snapshot) {
     CHECK_NEAR(table.cost_for(grok, "standard").usd, 2.0, 1e-9);
 }
 
+TEST(minimax_models_use_minimaxs_list_prices) {
+    auto table = prices();
+    const auto day = stamp("2026-12-22T00:00:00Z");
+    auto m4 = record(burndot::Source::MiniMax, "MiniMax-M4", day, 1000000, 1000000);
+    CHECK_NEAR(table.cost_for(m4, "standard").usd, 0.8 + 3.1, 1e-9);
+    m4.input_tokens = 0;
+    m4.output_tokens = 0;
+    m4.cache_read_tokens = 1000000;
+    CHECK_NEAR(table.cost_for(m4, "standard").usd, 0.05, 1e-9);
+    CHECK_NEAR(table.cost_for(record(burndot::Source::OpenCode, "minimax-m3.1-flash", day, 1000000, 0), "standard").usd,
+               0.15, 1e-9);
+    // The whole request is billed at twice the rate above 512K input tokens.
+    CHECK_NEAR(table.cost_for(record(burndot::Source::MiniMax, "MiniMax-M3", day, 512000, 1000), "standard").usd,
+               0.1536 + 0.0012, 1e-9);
+    CHECK_NEAR(table.cost_for(record(burndot::Source::MiniMax, "MiniMax-M3", day, 600000, 1000), "standard").usd,
+               0.36 + 0.0024, 1e-9);
+    // Not a text model.
+    CHECK(!table.cost_for(record(burndot::Source::MiniMax, "MiniMax-H3-Image", day, 1, 1), "standard").found);
+}
+
 TEST(glm_qwen_and_kimi_use_their_vendors_list_prices) {
     auto table = prices();
     const auto day = stamp("2026-12-01T00:00:00Z");

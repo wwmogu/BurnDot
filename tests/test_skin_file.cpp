@@ -60,7 +60,8 @@ constexpr std::string_view kPixelJson = R"json({
       "mux": "#57BC80",
       "zed": "#E19AE5",
       "forge": "#B88FE6",
-      "vibe": "#FDADE2"
+      "vibe": "#FDADE2",
+      "minimax": "#DE4E5A"
     }
   },
   "light": {
@@ -102,7 +103,8 @@ constexpr std::string_view kPixelJson = R"json({
       "mux": "#0B7643",
       "zed": "#9A579E",
       "forge": "#754D9E",
-      "vibe": "#B5619B"
+      "vibe": "#B5619B",
+      "minimax": "#720024"
     }
   },
   "metrics": { "cardRadius": 2, "controlRadius": 0, "ballRimWidth": 2 },
@@ -149,6 +151,7 @@ TEST(skin_format_v1_defaults_equal_todays_bite) {
     // on purpose, update this test (the defaults stay as they are, so existing skin files keep their
     // meaning); do not change skin_format_v1_defaults() to make it pass.
     // #285 gave BITE new source colours (Claude kept its own), so they differ from the frozen ones on purpose.
+    // A source added after #285 (MiniMax Code) starts with the same colour in both.
     const auto frozen = burndot::skin_format_v1_defaults();
     auto today = burndot::builtin_skin();
     int changed = 0;
@@ -158,8 +161,9 @@ TEST(skin_format_v1_defaults_equal_todays_bite) {
         today.dark.set(role, frozen.dark[role]);
         today.light.set(role, frozen.light[role]);
     }
-    CHECK_EQ(changed, burndot::kSourceCount - 1);
+    CHECK_EQ(changed, burndot::kSourceCount - 2);
     CHECK_EQ(burndot::builtin_skin().dark[SkinRole::SourceClaude], frozen.dark[SkinRole::SourceClaude]);
+    CHECK_EQ(burndot::builtin_skin().dark[SkinRole::SourceMiniMax], frozen.dark[SkinRole::SourceMiniMax]);
     CHECK(same_skin(frozen, today));
     CHECK(burndot::skin_format_v1_defaults().mark.empty());
 }
@@ -663,6 +667,8 @@ TEST(skin_source_added_after_format_one_never_rejects_an_old_skin) {
     CHECK_EQ(result.skin->skin.light[SkinRole::SourceForge], 0x269B08u);
     CHECK_EQ(result.skin->skin.dark[SkinRole::SourceMistralVibe], 0x202020u);
     CHECK_EQ(result.skin->skin.light[SkinRole::SourceMistralVibe], 0x7E0746u);
+    CHECK_EQ(result.skin->skin.dark[SkinRole::SourceMiniMax], 0x202020u);
+    CHECK_EQ(result.skin->skin.light[SkinRole::SourceMiniMax], 0x720024u);
 
     // A Gemini colour the file sets is checked as usual.
     result = parse(skin(R"("dark":{"source":{"gemini":"#303030"}})"));

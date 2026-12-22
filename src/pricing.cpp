@@ -181,6 +181,7 @@ std::vector<std::string> candidates_for(const std::string& model, bool strip_lev
         if (lower.rfind("glm-", 0) == 0) add("zai/" + base);
         if (lower.rfind("kimi-", 0) == 0 || lower.rfind("moonshot-", 0) == 0) add("moonshot/" + base);
         if (lower.rfind("qwen", 0) == 0 || lower.rfind("qwq-", 0) == 0) add("dashscope/" + base);
+        if (lower.rfind("minimax-m", 0) == 0) add("minimax/" + base);
         for (const char* family : {"mistral-", "devstral-", "codestral-", "magistral-", "ministral-", "pixtral-",
                                    "open-mistral-", "open-mixtral-"}) {
             if (lower.rfind(family, 0) == 0) {

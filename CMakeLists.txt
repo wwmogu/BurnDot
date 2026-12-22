@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(burndot VERSION 0.8.2 LANGUAGES C CXX)
+project(burndot VERSION 0.9.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -139,6 +139,7 @@ set(CORE_SOURCES
   src/zed.cpp
   src/forge.cpp
   src/vibe.cpp
+  src/minimax.cpp
   src/pricing.cpp
   src/report_aggregation.cpp
   src/analysis.cpp
@@ -355,6 +356,7 @@ set(TEST_SOURCES
   tests/test_zed.cpp
   tests/test_forge.cpp
   tests/test_vibe.cpp
+  tests/test_minimax.cpp
   tests/test_codex_grok.cpp
   tests/test_codex_stream.cpp
   tests/test_codex_limit.cpp

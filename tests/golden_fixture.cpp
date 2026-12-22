@@ -314,6 +314,21 @@ static void write_golden_fixture(const std::filesystem::path& home) {
           "\"end_time\":\"2026-12-02T10:00:00Z\",\"stats\":{\"steps\":3,\"session_prompt_tokens\":1500,"
           "\"session_completion_tokens\":200,\"session_cached_tokens\":1000},\"system_prompt\":{\"content\":"
           "\"hello\",\"role\":\"system\"},\"config\":{\"active_model\":\"devstral-2\"}}\n");
+
+    // MiniMax Code also starts off in the window: one call through a provider the user added.
+    std::filesystem::create_directories(home / ".minimax/v2/sqlite");
+    sqlite3* minimax = nullptr;
+    sqlite3_open(burndot::path_to_utf8(home / ".minimax/v2/sqlite/runtime-state.sqlite").c_str(), &minimax);
+    sqlite3_exec(minimax,
+                 "CREATE TABLE local_runtime_sessions (session_id TEXT PRIMARY KEY, workspace_dir TEXT);"
+                 "CREATE TABLE local_runtime_token_usage (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT,"
+                 " model TEXT, ts INTEGER, input_tokens INTEGER, output_tokens INTEGER, reasoning_tokens INTEGER,"
+                 " cache_read_tokens INTEGER, cache_write_tokens INTEGER, cost_usd REAL, raw TEXT);"
+                 "INSERT INTO local_runtime_sessions VALUES ('session_alice', '/home/alice/acme');"
+                 "INSERT INTO local_runtime_token_usage VALUES (1, 'session_alice',"
+                 " 'custom_provider:deepseek/deepseek-flash', 1796205600000, 400, 90, 0, 3000, 0, 0.0, '{}');",
+                 nullptr, nullptr, nullptr);
+    sqlite3_close(minimax);
 }
 
 int main(int argc, char** argv) {
