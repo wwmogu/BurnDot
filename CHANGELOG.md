@@ -7,6 +7,7 @@ All notable changes are listed here, newest first. Costs are estimates.
 Fixed:
 
 - Claude Opus 5.6 now has a cost instead of showing "no price": $4 input, $0.20 cache read, $5 cache write (5 minutes; $8 for 1 hour) and $20 output per million tokens, the same as Claude Opus 5.5 (#358).
+- Claude Sonnet 5.6 now has a cost instead of showing "no price": $2 input, $0.10 cache read, $2.50 cache write (5 minutes; $4 for 1 hour) and $10 output per million tokens, the same as Claude Sonnet 5.5 (#360).
 - Antigravity chats started from Orca are now counted. Orca runs `agy` with a store of its own for each chat (`orca/agy-sessions/<chat>` in the roaming AppData folder, `~/.config` or `~/Library/Application Support`, or `~/.gemini/sessions/<chat>`), which BurnDot did not look in (#354).
 - Codex: a forked or sub-agent session is no longer counted twice when its parent had logged the same token count twice in a row. The fork's copy of the parent's history could not be lined up with the parent, so the rest of the copy was counted again and BurnDot warned "copied history could not be aligned" (#356).
 
