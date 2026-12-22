@@ -175,6 +175,22 @@ TEST(gpt_6_3_astra_uses_openais_list_price) {
     CHECK_NEAR(table.cost_for(astra, "standard").usd, 0.04, 1e-9);
 }
 
+TEST(claude_opus_5_6_uses_anthropics_list_price) {
+    auto table = prices();
+    // $4 input, $20 output, $0.20 cache read, $5 five-minute cache write per million tokens, as Opus 5.5.
+    auto opus = record(burndot::Source::Claude, "claude-opus-5-6", stamp("2026-12-22T00:00:00Z"), 1000000, 100000);
+    auto quote = table.cost_for(opus, "standard");
+    CHECK(quote.found);
+    CHECK_NEAR(quote.usd, 4.0 + 2.0, 1e-9);
+    opus.input_tokens = 0;
+    opus.output_tokens = 0;
+    opus.cache_read_tokens = 1000000;
+    CHECK_NEAR(table.cost_for(opus, "standard").usd, 0.20, 1e-9);
+    opus.cache_read_tokens = 0;
+    opus.cache_creation_tokens = 1000000;
+    CHECK_NEAR(table.cost_for(opus, "standard").usd, 5.0, 1e-9);
+}
+
 TEST(a_tiered_price_needs_ordered_bands) {
     burndot::PriceTable table;
     std::string error;
