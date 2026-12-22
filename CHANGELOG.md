@@ -7,6 +7,7 @@ All notable changes are listed here, newest first. Costs are estimates.
 Added:
 
 - MiniMax Code is a new source, off by default. BurnDot opens `v2/sqlite/runtime-state.sqlite` in its data folder (`~/.minimax`, `MINIMAX_DATA_DIR` or `--minimax` to choose another folder) read-only and reads only each model call's token counts, model and time and the session's folder, never messages, titles or MiniMax's settings (#364).
+- MiniMax models (M2 to M4) now have a cost in every source instead of showing "no price". MiniMax-M4 is $0.80 input, $0.05 cache read and $3.10 output per million tokens; MiniMax-M3 doubles for a request above 512K input tokens (#365).
 
 Fixed:
 
