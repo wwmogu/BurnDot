@@ -4,6 +4,10 @@ All notable changes are listed here, newest first. Costs are estimates.
 
 ## Unreleased
 
+## 0.9.0 - 2026-12-22
+
+MiniMax Code is a new source, MiniMax models, Claude Opus 5.6 and Claude Sonnet 5.6 now have a cost, Antigravity chats started from Orca are counted, and a forked Codex session is no longer counted twice.
+
 Added:
 
 - MiniMax Code is a new source, off by default. BurnDot opens `v2/sqlite/runtime-state.sqlite` in its data folder (`~/.minimax`, `MINIMAX_DATA_DIR` or `--minimax` to choose another folder) read-only and reads only each model call's token counts, model and time and the session's folder, never messages, titles or MiniMax's settings (#364).
