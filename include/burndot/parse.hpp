@@ -94,6 +94,9 @@ ParseResult read_forge_database(SqliteSource& db, const LogFile& file, std::stri
 // Mistral Vibe: a Vibe 2 session's meta.json (stats) or a Vibe 3 session's latest checkpoint.json
 // (committed_token_usage); one total per session.
 ParseResult parse_vibe_session(std::string_view text, const LogFile& file, std::string path);
+// MiniMax Code's v2/sqlite/runtime-state.sqlite: one local_runtime_token_usage row per model call, with the
+// session's folder.
+ParseResult read_minimax_database(SqliteSource& db, const LogFile& file, std::string path);
 std::vector<UsageRecord> dedup_pi(std::vector<UsageRecord> records);
 // Same dedup key: keep the copy with more billable tokens, then more output tokens.
 std::vector<UsageRecord> dedup_dsh(std::vector<UsageRecord> records);
@@ -143,6 +146,8 @@ std::vector<UsageRecord> dedup_zed(std::vector<UsageRecord> records);
 std::vector<UsageRecord> dedup_forge(std::vector<UsageRecord> records);
 // Key: the session id, across roots. Keeps the copy saved last.
 std::vector<UsageRecord> dedup_vibe(std::vector<UsageRecord> records);
+// Key: session id and row id, across roots.
+std::vector<UsageRecord> dedup_minimax(std::vector<UsageRecord> records);
 
 struct ZstdResult {
     std::string text;

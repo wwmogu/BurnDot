@@ -41,7 +41,8 @@
       "mux": "#57BC80",
       "zed": "#E19AE5",
       "forge": "#B88FE6",
-      "vibe": "#FDADE2"
+      "vibe": "#FDADE2",
+      "minimax": "#DE4E5A"
     }
   },
   "light": {
@@ -83,7 +84,8 @@
       "mux": "#0B7643",
       "zed": "#9A579E",
       "forge": "#754D9E",
-      "vibe": "#B5619B"
+      "vibe": "#B5619B",
+      "minimax": "#720024"
     }
   },
   "metrics": { "cardRadius": 2, "controlRadius": 0, "ballRimWidth": 2 },

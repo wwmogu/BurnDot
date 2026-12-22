@@ -51,6 +51,7 @@ body:
         - Zed
         - Forge
         - Mistral Vibe
+        - MiniMax Code
         - Not source specific
   - type: textarea
     id: what

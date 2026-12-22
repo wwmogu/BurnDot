@@ -4,6 +4,10 @@ All notable changes are listed here, newest first. Costs are estimates.
 
 ## Unreleased
 
+Added:
+
+- MiniMax Code is a new source, off by default. BurnDot opens `v2/sqlite/runtime-state.sqlite` in its data folder (`~/.minimax`, `MINIMAX_DATA_DIR` or `--minimax` to choose another folder) read-only and reads only each model call's token counts, model and time and the session's folder, never messages, titles or MiniMax's settings (#364).
+
 Fixed:
 
 - Claude Opus 5.6 now has a cost instead of showing "no price": $4 input, $0.20 cache read, $5 cache write (5 minutes; $8 for 1 hour) and $20 output per million tokens, the same as Claude Opus 5.5 (#358).
