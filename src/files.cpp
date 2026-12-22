@@ -1795,6 +1795,30 @@ void discover_vibe_logs(SourceDiscovery& d) {
     }
 }
 
+// MiniMax Code keeps its runtime state in <MINIMAX_DATA_DIR or ~/.minimax>/v2/sqlite/runtime-state.sqlite. Only
+// that file is listed, never the rest of the folder (sign-in, config.yaml, session transcripts).
+void discover_minimax_logs(SourceDiscovery& d) {
+    std::vector<std::filesystem::path> roots = d.options.roots_of(Source::MiniMax);
+    // MiniMax Code itself takes MAVIS_DATA_DIR, its older name, only when MINIMAX_DATA_DIR is unset.
+    const std::string& current = d.options.env_of(Source::MiniMax, 0);
+    const std::string& env = blank_text(current) ? d.options.env_of(Source::MiniMax, 1) : current;
+    if (roots.empty() && !blank_text(env)) {
+        for (const auto& part : split_list(env)) {
+            const std::string trimmed = trim_copy(part);
+            if (!blank_text(trimmed)) roots.push_back(expand_user(trimmed, d.options.home));
+        }
+    }
+    if (roots.empty() && blank_text(env) && !d.options.home.empty()) roots.push_back(d.options.home / ".minimax");
+    for (const auto& root : roots) {
+        const int before = static_cast<int>(d.result.files.size());
+        tick_walk(d.tick);
+        const std::filesystem::path folder = root / "v2" / "sqlite";
+        if (plain_directory(root) && plain_directory(root / "v2") && plain_directory(folder))
+            list_database(d, folder / "runtime-state.sqlite", Source::MiniMax);
+        d.searched(root, before);
+    }
+}
+
 SourceDiscoverFn discover_function(Source source) {
     switch (source) {
         case Source::Claude:
@@ -1849,6 +1873,8 @@ SourceDiscoverFn discover_function(Source source) {
             return discover_forge_logs;
         case Source::MistralVibe:
             return discover_vibe_logs;
+        case Source::MiniMax:
+            return discover_minimax_logs;
     }
     return nullptr;
 }

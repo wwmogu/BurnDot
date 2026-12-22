@@ -163,6 +163,10 @@ const SourceSpec kSources[] = {
      },
      [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_vibe(std::move(records)); }, false,
      false},
+    {Source::MiniMax, "minimax", "minimax", 67108864, SourceCost::Table, "MINIMAX_DATA_DIR", "MAVIS_DATA_DIR", "",
+     nullptr,
+     [](std::vector<UsageRecord> records, std::vector<Warning>&) { return dedup_minimax(std::move(records)); },
+     false, false, SqliteTable{nullptr, {}, "", nullptr, read_minimax_database}},
 };
 
 std::span<const SourceSpec> source_registry() { return kSources; }

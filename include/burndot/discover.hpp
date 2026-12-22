@@ -27,6 +27,7 @@ struct DiscoverOptions {
     // Zed: comma-separated like those; the data dir (env0) wins, then the XDG data home (env1) plus "/zed".
     // Forge: comma-separated like those (env0).
     // Mistral Vibe: comma-separated like those (env0).
+    // MiniMax Code: comma-separated like those; MINIMAX_DATA_DIR (env0) wins, then MAVIS_DATA_DIR (env1).
     std::string env[kSourceCount][3];
     // Windows' roaming application data folder, or empty. read_source_env fills it. Cline, Goose and Devin
     // look for their Windows default folders under it when their own variable is unset.
@@ -143,5 +144,6 @@ void discover_mux_logs(SourceDiscovery& discovery);
 void discover_zed_logs(SourceDiscovery& discovery);
 void discover_forge_logs(SourceDiscovery& discovery);
 void discover_vibe_logs(SourceDiscovery& discovery);
+void discover_minimax_logs(SourceDiscovery& discovery);
 
 }  // namespace burndot

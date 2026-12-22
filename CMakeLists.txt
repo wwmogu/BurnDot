@@ -139,6 +139,7 @@ set(CORE_SOURCES
   src/zed.cpp
   src/forge.cpp
   src/vibe.cpp
+  src/minimax.cpp
   src/pricing.cpp
   src/report_aggregation.cpp
   src/analysis.cpp
@@ -355,6 +356,7 @@ set(TEST_SOURCES
   tests/test_zed.cpp
   tests/test_forge.cpp
   tests/test_vibe.cpp
+  tests/test_minimax.cpp
   tests/test_codex_grok.cpp
   tests/test_codex_stream.cpp
   tests/test_codex_limit.cpp

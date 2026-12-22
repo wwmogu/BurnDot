@@ -161,6 +161,7 @@ short form, no names.
 | `source.zed` | Zed | `#E8E8E8` | `#2B2B2B` |
 | `source.forge` | Forge | `#62F53D` | `#269B08` |
 | `source.vibe` | Mistral Vibe | `#F53D9F` | `#7E0746` |
+| `source.minimax` | MiniMax Code | `#DE4E5A` | `#720024` |
 
 The source colours are written inside a `source` object: `"source": { "claude": "#DB9875" }`.
 

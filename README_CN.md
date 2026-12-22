@@ -48,12 +48,13 @@ BurnDot 读取各类编程 Agent 已经写在你本机上的使用日志，显�
 | Zed（默认关闭） | `ZED_DATA_DIR`（可用逗号分隔多个），否则 `XDG_DATA_HOME/zed`，否则 `~/.local/share/zed`；Windows 上还有本地应用数据文件夹里的 `Zed`（只读 `threads/threads.db`，只读方式打开） |
 | Forge（默认关闭） | `FORGE_CONFIG`（可用逗号分隔多个），否则 `~/forge` 和 `~/.forge`（只读 `.forge.db`，只读方式打开） |
 | Mistral Vibe（默认关闭） | `VIBE_HOME`（可用逗号分隔多个），否则 `~/.vibe`：`logs/session/*/meta.json`（Vibe 2），以及 `logs/session/unified/*/generations/*/checkpoint.json` 中最新的一份和该会话的 `meta.json`（Vibe 3） |
+| MiniMax Code（默认关闭） | `MINIMAX_DATA_DIR`，其次 `MAVIS_DATA_DIR`（可用逗号分隔多个），否则 `~/.minimax`（只读 `v2/sqlite/runtime-state.sqlite`，只读方式打开） |
 
 标着“默认关闭”的来源，窗口程序只有在你于“设置 → 来源”里打开后才读取；`burndot-cli` 会读取所有来源，除非你用对应的目录参数指定只读其中几个。
 
 Windows 上 `~` 指 `USERPROFILE`，Linux 上指 `HOME`。费用是估算值，可能与账单不同。没有已知价格的模型会按名字标出，不会当作免费。
 
-> BurnDot 是独立项目，与 Anthropic、OpenAI、xAI、DeepSeek、Google 以及它所读取日志的其他工具作者没有隶属、认可或赞助关系。Claude、Claude Code、Codex、Grok、Grok Build、Pi、DeepSeek、Antigravity、Gemini、GitHub Copilot、Hermes、Qwen、Kimi、Amp、Droid、Codebuff、Cline、Roo Code、Goose、OpenCode、Kilo、ZCode、OpenClaw、oh-my-pi、Devin、Mux、Zed、Forge、Mistral Vibe 等名称归各自所有者，此处仅用于说明可读取哪些日志。
+> BurnDot 是独立项目，与 Anthropic、OpenAI、xAI、DeepSeek、Google 以及它所读取日志的其他工具作者没有隶属、认可或赞助关系。Claude、Claude Code、Codex、Grok、Grok Build、Pi、DeepSeek、Antigravity、Gemini、GitHub Copilot、Hermes、Qwen、Kimi、Amp、Droid、Codebuff、Cline、Roo Code、Goose、OpenCode、Kilo、ZCode、OpenClaw、oh-my-pi、Devin、Mux、Zed、Forge、Mistral Vibe、MiniMax Code 等名称归各自所有者，此处仅用于说明可读取哪些日志。
 
 ## 让 AI 助手带你上手
 
@@ -180,6 +181,7 @@ cmake --build build
 - Zed：BurnDot 以只读方式打开 Zed 的 `threads/threads.db`，对每个代理对话只读它的累计 token 数（`cumulative_token_usage`）、模型、最后更新时间和第一个文件夹（显示为项目的最后一级文件夹名），从不读消息、摘要或 Zed 的设置。每个对话的数据是 zstd 压缩的 JSON，需要整体解压，但其中别的内容都不保留。Zed 不记录每次请求的时间，所以 BurnDot 第一次看到的对话用量记在对话最后更新的时间。设置了数据目录（有用量缓存）时，之后每次扫描只把对话比上次扫描新增的用量记在对话新的更新时间，并按当时的模型计，继续一个对话不会再把之前的用量挪到今天。日期取决于 BurnDot 何时扫描：没有数据目录、删除缓存后或换一台电脑时，对话的用量又会记在最后更新的时间。累计数变少（对话被重置或替换）时，整个对话记在最后更新的时间。子代理是单独的对话。Zed 自带模型和其他提供方计费方式不同，所以费用是同样的 token 按该模型 API 价格算出的金额。
 - Forge：BurnDot 以只读方式打开 Forge 的 `.forge.db`。由 SQLite 从保存的对话里只取出每条消息的 token 数（`usage`）和模型，消息、标题和 Forge 的设置都不会到达 BurnDot。提示 token 数包含缓存读取（`cached_tokens`，显示为缓存读取）和缓存写入（Forge 不单独记录，所以算作输入）。Forge 只是估算的 token 数会跳过。费用用 Forge 保存的提供方金额，没有时按该模型 API 价格计算。Forge 不记录每条消息的时间，所以一条消息记在第一次看到它的那次扫描时对话的最后更新时间。设置了数据目录（有用量缓存）时，对话继续后，之前扫描看到的消息保留原来的日期；没有数据目录时，对话的所有消息都记在它最后更新的时间。被压缩替换掉的消息不再计入。
 - Mistral Vibe：BurnDot 对每个会话只读一个累计值。Vibe 2 会话读 `meta.json` 里的 `stats`（`session_prompt_tokens`、`session_completion_tokens`、`session_cached_tokens`）。Vibe 3 会话读最新一次保存的 `checkpoint.json` 里的 `committed_token_usage`，以及该会话 `meta.json` 里的模型名。只保留这些 token 数、模型和时间，消息（Vibe 3 单独存放）、标题、文件夹和 Vibe 的配置都不保留。缓存 token 显示为缓存读取；Vibe 不记录缓存写入。Vibe 3 只计入会话保留下来的回复，被丢弃的回复（中断或重试后）不计入。Vibe 不记录每次请求的时间，所以整个会话的用量记在它最后保存的时间（Vibe 2 用结束时间）。子代理是单独的会话。在 Vibe 配置里用 `save_dir` 指定的会话文件夹不会自动找到，请用 `--vibe` 指定。较新版本的 Vibe 若改用其他存储布局，暂时读不到。费用按 Mistral 的标价计算。Vibe 2 记的是 Vibe 自己的模型别名：`devstral-2` 按 Devstral 2 计价，`devstral-small` 按 Devstral Small 计价；本地模型（`local`）没有标价，会标为无价格。
+- MiniMax Code（命令行 `mcode` 和桌面版）：BurnDot 以只读方式打开 `v2/sqlite/runtime-state.sqlite`，只读其中的 `local_runtime_token_usage` 记录，每次模型调用一行（会话、模型、时间和 token 数），以及每个会话的工作目录（项目显示为最后一级目录名），从不读消息、标题、原始用量、MiniMax 的 `config.yaml` 和登录信息。输入不含缓存读取和写入，输出已包含推理。你自己添加的提供方，MiniMax Code 记录的费用是 0，所以所有行都按价格表计算；价格表还没有 MiniMax 的模型，这些行只显示 token 数、不显示费用。不计入的有：MiniMax Code 没有记在这里的调用（如压缩会话）、回退会话时被它删掉的轮次，以及 `v2` 文件夹出现之前的版本的用量。配置档的文件夹（`~/.minimax-<profile>`）不会自动找到，请用 `--minimax` 指定。
 - Antigravity：只读纯文本对话记录，不读会话数据库，也不读旧版本加密的 `.pb` 文件。记录里没有缓存写入数，输出 token 已包含思考 token（两者都按输出价计费，所以费用不受影响）。带思考档位的模型名（如 `gemini-3.8-flash-high`、`claude-opus-5-5-medium`）按基础模型定价。旧版 `agy` 写的记录不带 token 数，这些步骤不计入。Antigravity 多为订阅制，所以费用是同样的 token 按 Gemini API 价格计算的数。
 - 未验证：读屏软件、各种 DPI 缩放、多显示器混合 DPI、Windows 10、ARM64 等，详见英文 README。
 

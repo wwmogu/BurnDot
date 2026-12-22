@@ -237,7 +237,7 @@ TEST(skin_ids_round_trip_and_unknown_ids_are_bite) {
 TEST(builtin_source_colours_stay_apart_in_every_palette) {
     // Every pair of sources can sit side by side in a stacked bar or the legend, so every pair must differ
     // clearly, also for red-green colour blindness (about 1 in 12 men), in each built-in palette. The
-    // palette was picked for these distances (#285): with 26 sources hue alone runs out, so the colours
+    // palette was picked for these distances (#285): with 27 sources hue alone runs out, so the colours
     // differ in lightness and chroma too. A new source needs a colour that keeps these limits.
     constexpr double kApart = 0.055;          // OKLab distance with full colour vision
     constexpr double kApartRedGreen = 0.03;   // and as seen with protanopia or deuteranopia
@@ -270,13 +270,13 @@ TEST(source_roles_follow_source_order) {
 
 TEST(high_contrast_gives_every_role_a_system_colour) {
     using H = HighContrastColor;
-    // In role order: surfaces, text and lines, highlighted marks, the error colour, then the twenty-six sources,
+    // In role order: surfaces, text and lines, highlighted marks, the error colour, then the twenty-seven sources,
     // then the ball's rim, an outline like Border.
     constexpr H expected[burndot::kSkinRoleCount] = {
         H::Window,     H::Window,    H::WindowText, H::WindowText, H::WindowText, H::Highlight,
         H::WindowText, H::Highlight, H::Highlight,  H::Highlight,  H::HotLight,   H::Highlight,
         H::Highlight,  H::Highlight, H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,
-        H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::WindowText,
+        H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::Highlight,  H::WindowText,
     };
     for (std::size_t i = 0; i < burndot::kSkinRoleCount; ++i) {
         CHECK(burndot::high_contrast_color(role_at(i)) == expected[i]);
