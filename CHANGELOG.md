@@ -4,6 +4,10 @@ All notable changes are listed here, newest first. Costs are estimates.
 
 ## Unreleased
 
+## 0.8.2 - 2026-12-22
+
+Claude Opus 5.6 and Claude Sonnet 5.6 now have a cost, Antigravity chats started from Orca are counted, and a forked Codex session is no longer counted twice.
+
 Fixed:
 
 - Claude Opus 5.6 now has a cost instead of showing "no price": $4 input, $0.20 cache read, $5 cache write (5 minutes; $8 for 1 hour) and $20 output per million tokens, the same as Claude Opus 5.5 (#358).
